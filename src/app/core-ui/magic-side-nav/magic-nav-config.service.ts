@@ -298,7 +298,7 @@ export class MagicNavConfigService {
             id: 'help-feedback',
             label: T.MH.HM.SEND_FEEDBACK,
             icon: 'feedback',
-            href: 'https://github.com/super-productivity/super-productivity/discussions',
+            href: 'https://github.com/Semi-Productive/SPork/discussions',
           },
           // Donation links are disabled on native iOS and every macOS desktop
           // build to keep App Store review behavior deterministic.
@@ -309,7 +309,7 @@ export class MagicNavConfigService {
                   id: 'help-contribute',
                   label: T.MH.HM.CONTRIBUTE,
                   icon: 'volunteer_activism',
-                  href: 'https://github.com/super-productivity/super-productivity/blob/master/CONTRIBUTING.md',
+                  href: 'https://github.com/Semi-Productive/SPork/blob/spork/CONTRIBUTING.md',
                 },
               ]
             : []),

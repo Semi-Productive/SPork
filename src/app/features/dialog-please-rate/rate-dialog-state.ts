@@ -50,9 +50,9 @@ const HOW_TO_RATE_URL =
 // there instead of the near-zero-conversion "how to rate" doc.
 const GITHUB_REPO_URL = 'https://github.com/super-productivity/super-productivity';
 export const DISCUSSIONS_URL =
-  'https://github.com/super-productivity/super-productivity/discussions/new';
+  'https://github.com/Semi-Productive/SPork/discussions/new/choose';
 export const CONTRIBUTING_URL =
-  'https://github.com/super-productivity/super-productivity/blob/master/CONTRIBUTING.md';
+  'https://github.com/Semi-Productive/SPork/blob/spork/CONTRIBUTING.md';
 
 export interface RateDialogState {
   lastShownAppStartDay: number;
