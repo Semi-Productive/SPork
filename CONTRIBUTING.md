@@ -1,33 +1,29 @@
-:hearts: :hearts::hearts: :hearts::hearts: :hearts::hearts: :hearts::hearts: :hearts::hearts:
+# Contributing to SPork
 
-Welcome you awesome human being! You want to contribute to this repository? This is gonna be great!
+SPork is a personal fork of [Super Productivity](https://github.com/super-productivity/super-productivity), so most contributions help more people upstream.
 
-If you want to discuss something private, please write an email to contact@super-productivity.com.
+## Where to send it
 
-### Code of conduct
+- **Upstream:** bugs that also happen in the official app, general features, translations and documentation. See [upstream's contributing guide](https://github.com/super-productivity/super-productivity/blob/master/CONTRIBUTING.md).
+- **Here:** bugs and ideas that only concern [what SPork changes](README.md#whats-different). [Open an issue](https://github.com/Semi-Productive/SPork/issues) first, since changes that don't fit the maintainer's own workflow may be declined.
 
-Don't be a d\*\*\*!
+## Making a change
 
-### Options for contributing
+1. Branch from `spork` and open the pull request against `spork`. For a change meant for upstream, branch from `master` instead.
+2. Prefer new files or a plugin to editing upstream code. Every edited upstream file can conflict on the next merge.
+3. Run `npm run checkFile <files...>` on the `.ts` and `.scss` files you changed.
+4. Run `npm run test:affected -- --base origin/spork` to test only your own changes. Without `--base`, it compares against `master` and includes everything SPork has changed.
 
-In case you want to contribute, but you wouldn't know how, here are some suggestions:
+If your change touches synced state (effects, reducers or bulk dispatches), read the [contributor sync model](docs/sync-and-op-log/contributor-sync-model.md) first.
 
-1. **Spread the word:** More users means more people testing and contributing to the app which in turn means better stability and possibly more and better features. You can vote for Super Productivity on [Slant](https://www.slant.co/topics/14021/viewpoints/7/~productivity-tools-for-linux~super-productivity), [Product Hunt](https://www.producthunt.com/posts/super-productivity), [Softpedia](https://www.softpedia.com/get/Office-tools/Diary-Organizers-Calendar/Super-Productivity.shtml) or on [AlternativeTo](https://alternativeto.net/software/super-productivity/), you can [tweet about it](https://twitter.com/intent/tweet?text=I%20like%20Super%20Productivity%20%20https%3A%2F%2Fsuper-productivity.com), share it on [LinkedIn](http://www.linkedin.com/shareArticle?mini=true&url=https://super-productivity.com&title=I%20like%20Super%20Productivity&), [reddit](http://www.reddit.com/submit?url=https%3A%2F%2Fsuper-productivity.com&title=I%20like%20Super%20Productivity) or any of your favorite social media platforms. Every little bit helps!
+## Commit messages
 
-2. **Provide a Pull Request:** Here is a list of [the most popular community requests](https://github.com/super-productivity/super-productivity/issues?q=is%3Aissue+is%3Aopen+sort%3Areactions-%2B1-desc) and here some info on **[how to run the development build](https://super-productivity.com/docs/contributing/run-the-development-server/)**. Please make sure that you're following the commit message format documented in [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md#commit-message-format) and to also include the issue number in your commit message, if you're fixing a particular issue (e.g.: `feat: add nice feature #31`). If your change touches synced state (effects, reducers, bulk dispatches), read the [Contributor Sync Model](docs/sync-and-op-log/contributor-sync-model.md) first — one invariant, partly lint-enforced.
+Use the Angular format, `type(scope): description`, the same as upstream.
 
-3. **[Answer questions](https://github.com/super-productivity/super-productivity/discussions)**: You know the answer to another user's problem? Share your knowledge!
+**Types:** `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`
 
-4. **[Provide your opinion](https://github.com/super-productivity/super-productivity/issues?q=is%3Aissue+is%3Aopen+sort%3Areactions-%2B1-desc+label%3A%22community+feedback+wanted%22):** Some community suggestions are controversial. Your input might be helpful even if it is just an up- or down-vote.
+- `feat(tasks): add recurring task support`
+- `fix(sync): handle network timeout gracefully`
+- `test(e2e): fix flaky sync tests`
 
-5. **[Provide a more refined UI spec for existing feature requests](https://github.com/super-productivity/super-productivity/issues?q=is%3Aissue+is%3Aopen+label%3A%22needs+concept+and%2For+ui+spec%22)**
-
-6. **[Report bugs](https://github.com/super-productivity/super-productivity/issues/new)**
-
-7. **[Make a feature or improvement request](https://github.com/super-productivity/super-productivity/issues/new)**: Something can be done better? Something essential missing? Let us know!
-
-8. **[Translations](docs/TRANSLATING.md)**: You don't have to be programmer to help. See our [translation guide](docs/TRANSLATING.md) for details on how to contribute translations.
-
-9. **[Sponsor the project](https://github.com/sponsors/johannesjo)**
-
-:hearts: :hearts::hearts: :hearts::hearts: :hearts::hearts: :hearts::hearts: :hearts::hearts:
+Use `test:`, not `fix(test):`, for test changes. If the commit fixes an issue, include its number.

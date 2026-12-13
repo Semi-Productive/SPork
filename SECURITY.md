@@ -1,7 +1,8 @@
 # Security Policy
 
-I am a web developer with a frontend focus and no security expert. I tried to follow the best practices as much as possible and I update electron often, but I can offer no guarantees. Any help with this subject by more dedicated experts would be very much appreciated!
+SPork is a personal fork of [Super Productivity](https://github.com/super-productivity/super-productivity), maintained by one person with no security guarantees.
 
 ## Reporting a Vulnerability
 
-Please report any vulnerabilities using the [form here on github](https://github.com/super-productivity/super-productivity/security/advisories/new).
+- **If it also affects the official app**, report it privately to upstream with [their security form](https://github.com/super-productivity/super-productivity/security/advisories/new). SPork gets the fix when it merges upstream.
+- **If it only affects SPork**, [open an issue](https://github.com/Semi-Productive/SPork/issues) asking for a private way to share it. Don't include any details in the issue.
