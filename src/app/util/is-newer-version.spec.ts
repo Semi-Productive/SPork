@@ -39,6 +39,19 @@ describe('isNewerVersion()', () => {
     expect(isNewerVersion('18.13.0-RC2', '18.13.0-RC1')).toBe(false);
   });
 
+  it('should order SPork releases of the same upstream version', () => {
+    expect(isNewerVersion('20.3.2-spork.2', '20.3.2-spork.1')).toBe(true);
+    expect(isNewerVersion('20.3.2-spork.10', '20.3.2-spork.9')).toBe(true);
+    expect(isNewerVersion('20.3.2-spork.1', '20.3.2-spork.1')).toBe(false);
+    expect(isNewerVersion('20.3.2-spork.1', '20.3.2-spork.2')).toBe(false);
+    expect(isNewerVersion('20.4.0-spork.1', '20.3.2-spork.9')).toBe(true);
+  });
+
+  it('should only tell a source build about a newer upstream version', () => {
+    expect(isNewerVersion('20.3.2-spork.1', '20.3.2')).toBe(false);
+    expect(isNewerVersion('20.4.0-spork.1', '20.3.2')).toBe(true);
+  });
+
   it('should tolerate display-only channel suffixes on the current version', () => {
     expect(isNewerVersion('18.12.1', '18.12.0AI')).toBe(true);
     expect(isNewerVersion('18.12.0', '18.12.0MAS')).toBe(false);

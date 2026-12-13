@@ -23,15 +23,15 @@ import {
 } from '../shared-with-frontend/get-dist-channel';
 import { setDueTaskBadge } from '../due-task-badge';
 
-// On Linux, packaged builds ship a shell wrapper (`superproductivity`) next
-// to the Electron ELF (`superproductivity-bin`) that injects
+// On Linux, packaged builds ship a shell wrapper (`spork`) next
+// to the Electron ELF (`spork-bin`) that injects
 // `--ozone-platform=x11` on Snap+Wayland — see tools/afterPack.js. A raw
 // app.relaunch() re-runs process.execPath, which is the renamed ELF, so
 // the wrapper is bypassed and Snap+Wayland launches would re-crash after
 // relaunch. Point execPath at the sibling wrapper when it's present.
 const getRelaunchExecPath = (): string | undefined => {
   if (process.platform !== 'linux') return undefined;
-  const wrapperPath = join(dirname(process.execPath), 'superproductivity');
+  const wrapperPath = join(dirname(process.execPath), 'spork');
   return existsSync(wrapperPath) ? wrapperPath : undefined;
 };
 
@@ -42,7 +42,7 @@ const getLinuxAutostartPath = (): string => {
       ? configHome
       : join(app.getPath('home'), '.config'),
     'autostart',
-    'superproductivity.desktop',
+    'spork.desktop',
   );
 };
 
@@ -137,7 +137,7 @@ export const initAppControlIpc = (): void => {
         await mkdir(dirname(entryPath), { recursive: true });
         await writeFile(
           entryPath,
-          `[Desktop Entry]\nType=Application\nName=Super Productivity\nExec="${executable}"\nTerminal=false\n`,
+          `[Desktop Entry]\nType=Application\nName=SPork\nExec="${executable}"\nTerminal=false\n`,
           'utf8',
         );
       } else {

@@ -112,6 +112,12 @@ android {
         fdroid {
             dimension "version"
         }
+        // SPork's own app ID, so it installs next to the official app. The rest of
+        // its identity is in src/spork.
+        spork {
+            dimension "version"
+            applicationId "io.github.semiproductive.spork"
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21

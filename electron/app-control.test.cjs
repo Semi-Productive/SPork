@@ -372,18 +372,14 @@ test('synced settings never change the login item (#5572)', async () => {
 test('Linux native autostart uses XDG config and the packaged launcher (#5572)', async () => {
   nextDistChannel = 'linux-native';
   Object.defineProperty(process, 'platform', { value: 'linux' });
-  const binDir = path.join(tempHome, 'Super Productivity');
+  const binDir = path.join(tempHome, 'SPork');
   fs.mkdirSync(binDir);
   Object.defineProperty(process, 'execPath', {
-    value: path.join(binDir, 'superproductivity-bin'),
+    value: path.join(binDir, 'spork-bin'),
   });
-  const wrapper = path.join(binDir, 'superproductivity');
+  const wrapper = path.join(binDir, 'spork');
   fs.writeFileSync(wrapper, '');
-  const entryPath = path.join(
-    process.env.XDG_CONFIG_HOME,
-    'autostart',
-    'superproductivity.desktop',
-  );
+  const entryPath = path.join(process.env.XDG_CONFIG_HOME, 'autostart', 'spork.desktop');
   const { initAppControlIpc } = loadAppControlModule();
   initAppControlIpc();
   const get = ipcHandlers.get('GET_OPEN_AT_LOGIN');
@@ -393,7 +389,7 @@ test('Linux native autostart uses XDG config and the packaged launcher (#5572)',
   assert.equal(await set({}, true), true);
   assert.equal(
     fs.readFileSync(entryPath, 'utf8'),
-    `[Desktop Entry]\nType=Application\nName=Super Productivity\nExec="${wrapper}"\nTerminal=false\n`,
+    `[Desktop Entry]\nType=Application\nName=SPork\nExec="${wrapper}"\nTerminal=false\n`,
   );
   for (const disabled of [
     'Hidden=true',
@@ -415,12 +411,7 @@ test('AppImage autostart uses the persistent image and falls back to ~/.config (
   const { initAppControlIpc } = loadAppControlModule();
   initAppControlIpc();
   const set = ipcHandlers.get('SET_OPEN_AT_LOGIN');
-  const entryPath = path.join(
-    tempHome,
-    '.config',
-    'autostart',
-    'superproductivity.desktop',
-  );
+  const entryPath = path.join(tempHome, '.config', 'autostart', 'spork.desktop');
 
   assert.equal(await set({}, true), true);
   assert.equal(

@@ -46,6 +46,7 @@ import { IS_ELECTRON } from '../../app.constants';
 import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../util/is-android-web-view';
 import { getAutomaticBackUpFormCfg } from '../../features/config/form-cfgs/automatic-backups-form.const';
 import { getAppVersionStr } from '../../util/get-app-version-str';
+import { DISCUSSIONS_URL } from '../../features/dialog-please-rate/rate-dialog-state';
 import { UpdateCheckService } from '../../core/update-check/update-check.service';
 import { isUpdateCheckPossible } from '../../core/update-check/is-update-check-possible.util';
 import { ConfigSectionComponent } from '../../features/config/config-section/config-section.component';
@@ -154,6 +155,7 @@ export class ConfigPageComponent implements OnInit {
   readonly focusModeLocalSettingsService = inject(FocusModeLocalSettingsService);
 
   T: typeof T = T;
+  readonly discussionsUrl = DISCUSSIONS_URL;
 
   selectedTabIndex = 0;
   expandedSection: string | null = null;

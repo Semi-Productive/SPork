@@ -47,7 +47,7 @@ const sectionValue = (sectionName, key) => {
 };
 
 test('Windows release builds only the two universal executables', () => {
-  assert.equal(sectionValue('nsis', 'artifactName'), 'Super-Productivity-Setup.${ext}');
+  assert.equal(sectionValue('nsis', 'artifactName'), 'SPork-Setup.${ext}');
   assert.equal(sectionValue('portable', 'artifactName'), '${name}.${ext}');
 });
 

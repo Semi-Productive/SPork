@@ -26,8 +26,8 @@
 # Derive the real ELF path. Inside our snap confinement, $SNAP is the
 # revision mount root and is more reliable than $0 resolution through
 # snapd's wrapper chain. Elsewhere, resolve $0 through symlinks — this
-# handles /usr/bin/superproductivity symlinks from .deb/.rpm installs.
-if [ -n "$SNAP" ] && [ "$SNAP_NAME" = "superproductivity" ]; then
+# handles /usr/bin/spork symlinks from .deb/.rpm installs.
+if [ -n "$SNAP" ] && [ "$SNAP_NAME" = "spork" ]; then
   IS_OUR_SNAP=1
   BIN_DIR="$SNAP"
 else
@@ -35,7 +35,7 @@ else
   SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
   BIN_DIR=$(dirname "$SELF")
 fi
-BIN="$BIN_DIR/superproductivity-bin"
+BIN="$BIN_DIR/spork-bin"
 
 # If the user already supplied --ozone-platform on argv, don't override. Stop
 # scanning at -- so positional args aren't misread as flags.

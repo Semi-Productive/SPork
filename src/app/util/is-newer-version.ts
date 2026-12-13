@@ -23,6 +23,10 @@ const parseVersion = (versionStr: string): ParsedVersion | null => {
   };
 };
 
+/** The N of a SPork version such as `20.3.2-spork.N`, or 0. */
+const sporkRelease = (version: ParsedVersion): number =>
+  Number(version.prerelease?.match(/^spork\.(\d+)$/)?.[1] ?? 0);
+
 /**
  * Whether `candidate` is a strictly newer version than `current`.
  *
@@ -34,6 +38,9 @@ const parseVersion = (versionStr: string): ParsedVersion | null => {
  * GitHub `releases/latest` endpoint never returns prereleases); a stable
  * candidate does outrank a prerelease of the same core version, so RC users
  * are notified of the final release. Full semver ordering if that changes.
+ *
+ * SPork releases are the exception: `-spork.N` counts up on one upstream
+ * version. A source build has no N and isn't told about them.
  */
 export const isNewerVersion = (candidate: string, current: string): boolean => {
   const c = parseVersion(candidate);
@@ -49,6 +56,9 @@ export const isNewerVersion = (candidate: string, current: string): boolean => {
   }
   if (c.patch !== cur.patch) {
     return c.patch > cur.patch;
+  }
+  if (sporkRelease(c) && sporkRelease(cur)) {
+    return sporkRelease(c) > sporkRelease(cur);
   }
   return c.prerelease === null && cur.prerelease !== null;
 };

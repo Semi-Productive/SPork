@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Replaces the strings of the same name in src/main. -->
+<resources>
+  <string name="app_name">SPork</string>
+  <string name="title_activity_fullscreen">SPork</string>
+  <string name="share_saved">Saved to SPork</string>
+</resources>

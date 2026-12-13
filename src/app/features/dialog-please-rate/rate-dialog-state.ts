@@ -1,9 +1,6 @@
 import { LS } from '../../core/persistence/storage-keys.const';
 import { IS_ANDROID_WEB_VIEW, IS_F_DROID_APP } from '../../util/is-android-web-view';
 import { IS_IOS } from '../../util/is-ios';
-import { getAppVersionStr } from '../../util/get-app-version-str';
-import { getOsLabel } from '../../core/util/get-os-label';
-import { PlatformCode, getCurrentPlatformCode } from '../../core/util/generate-client-id';
 
 // Device-local only. localStorage keys are implicitly excluded from sync exports.
 //
@@ -39,7 +36,6 @@ export const ERROR_SUPPRESSION_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 // wall-clock floor of ~this many days. Afterwards the normal cadence resumes.
 export const FEEDBACK_SUPPRESSION_STARTS = 90;
 
-export const MAINTAINER_EMAIL = 'contact@super-productivity.com';
 const PLAY_STORE_URL =
   'https://play.google.com/store/apps/details?id=com.superproductivity.superproductivity';
 const APP_STORE_URL = 'https://apps.apple.com/app/id1482572463';
@@ -187,25 +183,4 @@ export const getPrimaryCta = (): PrimaryCta => {
   // Web / Electron: no app store to rank in — a GitHub star is the equivalent
   // discovery signal for the desktop distribution.
   return { labelKey: 'F.D_RATE.BTN_STAR_GITHUB', url: GITHUB_REPO_URL };
-};
-
-/**
- * Platform line for the feedback mail. Builds on the shared platform code
- * rather than re-checking IS_* flags (#9353); the parameters are test seams.
- */
-export const getPlatformLabel = (
-  platform: PlatformCode = getCurrentPlatformCode(),
-  userAgent: string = navigator.userAgent,
-): string => {
-  if (platform === 'E') {
-    const os = getOsLabel(userAgent);
-    return os ? `Electron · ${os}` : 'Electron';
-  }
-  return { I: 'iOS', A: 'Android', B: 'Web' }[platform];
-};
-
-export const buildFeedbackMailto = (): string => {
-  const subject = 'Super Productivity feedback';
-  const body = `What I'd like to share:\n\n\n---\nApp version: ${getAppVersionStr()}\nPlatform: ${getPlatformLabel()}`;
-  return `mailto:${MAINTAINER_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 };

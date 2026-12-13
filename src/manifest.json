@@ -1,6 +1,6 @@
 {
-  "name": "Super Productivity",
-  "short_name": "sup",
+  "name": "SPork",
+  "short_name": "SPork",
   "theme_color": "#6495ED",
   "background_color": "#fff",
   "start_url": "./index.html",

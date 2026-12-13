@@ -7,10 +7,10 @@
 set -euo pipefail
 
 DEB_FILE="${1:?usage: assert-deb-desktop-exec.sh <file.deb>}"
-EXPECTED='Exec=/usr/bin/superproductivity %U'
+EXPECTED='Exec=/usr/bin/spork %U'
 
 dpkg-deb --fsys-tarfile "$DEB_FILE" \
-  | tar -xO ./usr/share/applications/superproductivity.desktop \
+  | tar -xO ./usr/share/applications/spork.desktop \
   | grep -qxF "$EXPECTED" || {
   echo "::error::.deb desktop entry lacks '$EXPECTED' -- the app-builder-lib patch was not applied (#11117)"
   exit 1

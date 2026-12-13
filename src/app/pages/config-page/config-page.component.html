@@ -336,7 +336,7 @@
   class="version-footer"
   title="Rev {{ versions?.revision }} {{ versions?.branch }} {{ versions?.version }}"
 >
-  Super Productivity
+  SPork
   <a
     class="version"
     [matTooltip]="T.PS.CLICK_TO_COPY_VERSION | translate"
@@ -346,7 +346,7 @@
   >
   –
   <a
-    href="https://github.com/super-productivity/super-productivity/releases/latest"
+    href="https://github.com/Semi-Productive/SPork/releases/latest"
     target="_blank"
     >Changelog</a
   >
@@ -372,7 +372,7 @@
   >
   –
   <a
-    href="https://github.com/super-productivity/super-productivity/discussions/new"
+    [href]="discussionsUrl"
     target="_blank"
     >{{ T.PS.PROVIDE_FEEDBACK | translate }}</a
   >
