@@ -1,0 +1,58 @@
+# Project tools and environment, managed by https://mise.jdx.dev
+# New clone: `mise trust && mise install && mise run setup`
+
+[settings]
+# Versions come from .nvmrc and package.json, so upstream's bumps apply here too.
+idiomatic_version_file_enable_tools = ["node", "npm"]
+
+[tools]
+# Installers for the UI/UX skills below. Kept out of package.json: the app does
+# not use them, and lockfile changes conflict with upstream.
+"npm:impeccable" = "4.13.11"
+"npm:ui-ux-pro-max-cli" = "2.15.0"
+
+# Chrome for the unit tests (Karma). Separate from Playwright's browser, which
+# changes with every Playwright update. When bumping the version, update the checksum:
+# https://googlechromelabs.github.io/chrome-for-testing/
+[tools."http:chrome"]
+version = "159.0.8154.59"
+os = ["linux/x64"]
+strip_components = 1
+
+[tools."http:chrome".platforms.linux-x64]
+url = "https://storage.googleapis.com/chrome-for-testing-public/{{version}}/linux64/chrome-linux64.zip"
+checksum = "sha256:90a50ae501264dcba9ebacf3986475a8ca4fc42c455d06e431da85bea4cca423"
+
+[env]
+# Keeps your own CHROME_BIN, or stays empty, where this Chrome isn't installed;
+# when it's empty, Karma looks for a system Chrome.
+CHROME_BIN = { value = "{% set t = tools | get(key='http:chrome', default='') %}{% if t is map %}{{ t | get(key='path', default='') }}/chrome{% else %}{{ env.CHROME_BIN | default(value='') }}{% endif %}", tools = true }
+
+[tasks.setup]
+description = "Install dependencies and the browser used by E2E tests"
+run = ["npm ci", "npx --no-install playwright install chromium"]
+
+[tasks.ai-skills]
+description = "Install or update the UI/UX skills for Claude Code (Impeccable, UI/UX Pro Max)"
+depends = ["ai-skills:check"]
+run = [
+  "uipro init --ai claude --force",
+  "impeccable install --yes --project --providers=claude --force",
+]
+
+# UI/UX Pro Max also installs skills with generic names, and git ignores .claude,
+# so one of your own that it overwrote would be lost. The ui-ux-pro-max folder
+# shows that the others came from an earlier install. Uses Node to work on Windows.
+[tasks."ai-skills:check"]
+hide = true
+shell = "node -e"
+run = '''
+const { existsSync } = require('node:fs');
+const dir = '.claude/skills/';
+const bundled = ['banner-design', 'brand', 'design', 'design-system', 'slides', 'ui-styling'];
+const own = existsSync(dir + 'ui-ux-pro-max') ? [] : bundled.filter((name) => existsSync(dir + name));
+if (own.length) {
+  console.error('Not installing: this would overwrite your own skills in ' + dir + ': ' + own.join(', ') + '. Rename or move them first.');
+  process.exit(1);
+}
+'''
