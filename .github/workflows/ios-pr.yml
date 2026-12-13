@@ -5,6 +5,7 @@ on:
     branches:
       - master
       - main
+      - spork
     paths:
       - 'ios/**'
       - 'src/app/features/widget/**'

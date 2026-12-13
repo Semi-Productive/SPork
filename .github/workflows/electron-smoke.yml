@@ -21,7 +21,7 @@ name: Electron Packaging Smoke Test
 
 on:
   pull_request:
-    branches: [master, main]
+    branches: [master, main, spork]
     # Trigger broadly — #7320's root cause was a file under src/app/util/
     # that electron/ imported, so narrowing to electron/** would have let
     # the exact bug this workflow exists to prevent slip through again.

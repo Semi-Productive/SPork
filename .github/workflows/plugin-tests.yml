@@ -4,6 +4,7 @@ on:
     branches:
       - master
       - main
+      - spork
     paths:
       - 'packages/plugin-dev/**'
       - 'packages/plugin-api/**'

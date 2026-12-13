@@ -19,7 +19,7 @@ name: 'E2E Sync (PR Gate)'
 
 on:
   pull_request:
-    branches: [master, main]
+    branches: [master, main, spork]
     # ready_for_review: drafts skip the suites (see detect) and fail the gates
     # that need them, so the suites must run once the PR leaves draft.
     types: [opened, synchronize, reopened, ready_for_review]

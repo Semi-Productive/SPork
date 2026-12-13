@@ -1,0 +1,108 @@
+# SPork releases
+
+Pushing a `spork-v*` tag runs [`spork-release.yml`](../.github/workflows/spork-release.yml). It checks the code, builds every package and publishes them to [GitHub Releases](https://github.com/Semi-Productive/SPork/releases):
+
+| Platform    | File                                        | Signed                         |
+| ----------- | ------------------------------------------- | ------------------------------ |
+| Linux x64   | `spork-x86_64.AppImage`, `spork-x86_64.rpm` | No                             |
+| Windows x64 | `SPork-Setup.exe`                           | No, so Windows shows a warning |
+| Android     | `spork.apk`                                 | Yes, with SPork's own key      |
+
+There are no macOS or iOS releases. Both need a paid Apple developer account, and iOS still uses upstream's app IDs. Pull requests do check that the iOS app builds.
+
+## Set up once
+
+### Create the Android signing key
+
+Android only installs an update that is signed with the same key as the installed app. **If you lose this key, everyone has to uninstall SPork and lose its local data to get the next version**, so back up the file and its password, for example in a password manager. GitHub never shows a secret again, so the copy there isn't a backup.
+
+Create the key outside this repository. Git doesn't ignore key files here, so one created in the repository could end up in a commit.
+
+```bash
+mkdir -p ~/spork-signing && cd ~/spork-signing
+keytool -genkeypair -keystore spork.jks -storetype PKCS12 -alias spork \
+  -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Then, in the same folder, store it as repository secrets. The commands ask for the two passwords; a PKCS12 key uses the same one for both.
+
+```bash
+base64 -w0 spork.jks | gh secret set SPORK_ANDROID_KEYSTORE_BASE64 -R Semi-Productive/SPork
+gh secret set SPORK_ANDROID_KEY_ALIAS -R Semi-Productive/SPork --body spork
+gh secret set SPORK_ANDROID_KEYSTORE_PASSWORD -R Semi-Productive/SPork
+gh secret set SPORK_ANDROID_KEY_PASSWORD -R Semi-Productive/SPork
+```
+
+Don't use the secret names in upstream's workflows, such as `DROID_KEYSTORE_PASSWORD`: those workflows would then start working.
+
+### Turn off upstream's workflows
+
+SPork inherits workflows that publish to upstream's stores and servers, or that answer issues. Without upstream's secrets they should only fail, but they use up build time. Turn them off on GitHub rather than deleting the files, which would conflict when upstream changes them:
+
+```bash
+for workflow in auto-publish-google-play-on-release build build-android \
+  build-create-windows-store-on-release build-ios build-ios-testflight \
+  build-publish-to-mac-store-on-release build-publish-to-snap-on-release \
+  build-update-web-app-on-release cancel-conflicting-pr-runs claude \
+  community-plugins docs-suggest flathub-update-on-release issue-reproduce \
+  issue-triage master-web-deploy pr-preview-build pr-preview-deploy \
+  publish-ios-testflight publish-mcp-registry publish-plugin-api \
+  publish-to-hub-docker stale stale-discussions supersync-docker \
+  welcome-first-time-contributors wiki-sync; do
+  gh workflow disable "$workflow.yml" -R Semi-Productive/SPork
+done
+```
+
+After an upstream merge, check for new workflows that publish something.
+
+## Make a release
+
+1. [Merge upstream](../README.md#branches-and-upstream-updates) at the commit of its latest release, not at a later one. Otherwise SPork ships changes that upstream hasn't released yet.
+2. Push `spork`, then [run the checks](#run-the-checks-by-hand) and wait for them to pass.
+3. Tag the commit with upstream's version and a SPork number that starts at 1, then push the tag:
+
+   ```bash
+   git tag spork-v20.4.0-spork.1
+   git push origin spork-v20.4.0-spork.1
+   ```
+
+The version in `package.json` stays upstream's. The workflow writes SPork's version into the build, and stops if the tag names a different upstream version.
+
+The workflow publishes the release itself. Don't publish or re-publish one by hand: that would start upstream's release workflows if they are still on.
+
+Desktop apps check for a new release once a day. The Android app doesn't; [Obtainium](https://github.com/ImranR98/Obtainium) can install and update it from GitHub Releases.
+
+## Run the checks by hand
+
+Most checks run only on pull requests, so pushing straight to `spork` skips them. To start them yourself, open **Actions** on GitHub, pick a workflow and choose **Run workflow**, or use:
+
+```bash
+gh workflow run ci.yml -R Semi-Productive/SPork --ref spork              # lint, unit and E2E tests
+gh workflow run spork-release.yml -R Semi-Productive/SPork --ref spork   # Linux, Windows and Android builds
+```
+
+A manual run of `spork-release.yml` never publishes and doesn't use the signing key. You can download its packages from the run's page to try them, but don't keep real data in that APK: it has a temporary signature, so you'd have to uninstall it, and lose its data, before installing a release. If a real release fails halfway, use **Re-run failed jobs** on that run instead.
+
+The other checks you can start this way are `android-tests`, `docs-links`, `e2e-sync-pr`, `electron-smoke`, `ios-pr`, `plugin-tests` and `supersync-server-tests`.
+
+## Move your data from the official app
+
+SPork starts empty, because it doesn't share data with the official app. If you use sync, set up the same sync in SPork. Otherwise, on each device:
+
+1. In the official app, open **Settings → Sync & Backup → Import/Export** and choose **Export Data**.
+2. In SPork, open the same page and choose **Import from File**. This replaces everything in SPork.
+
+**Don't copy the data folder instead.** Both apps would then sync under the same device ID, which can corrupt synced data.
+
+## What SPork shares with the official app
+
+SPork has its own name, icon, app ID (`io.github.semiproductive.spork`) and data folder. These are still upstream's, because changing them would break sign-in or conflict on most merges:
+
+- **Links:** both apps open `superproductivity://` links on desktop and `com.super-productivity.app://` links on Android. On desktop, the app you opened last gets them. Android asks.
+- **Sign-in:** Dropbox and Google Calendar use upstream's registrations, so their sign-in pages say Super Productivity, and upstream could revoke them. Register SPork's own before offering it to many people.
+- **Sync server:** SuperSync uses upstream's server by default.
+- **Synced data:** the format must stay compatible. Follow the [sync rules](sync-and-op-log/contributor-sync-model.md).
+
+## Change the icon
+
+Edit `build/spork-icon.svg` and run `node tools/generate-spork-icons.js`. The script lists the icons it doesn't cover.

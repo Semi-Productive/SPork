@@ -1,0 +1,303 @@
+name: SPork Release
+
+# Pushing a spork-v* tag builds and publishes a SPork release. Pull requests that
+# touch the packaging, and manual runs, do the same builds without the signing
+# key and publish nothing. Publishing depends on the push event, not on the ref,
+# so a manual run started from a tag can't publish either.
+#
+# The release is published with GITHUB_TOKEN on purpose. GitHub starts no
+# workflows for events made with that token, so upstream's "on: release"
+# workflows (Play Store, Snap, Flathub, Docker, npm) stay out of it. Publishing
+# or re-publishing a release by hand would start them. See docs/spork-releases.md.
+on:
+  push:
+    tags:
+      - 'spork-v*'
+  pull_request:
+    branches: [spork]
+    paths:
+      - '.github/workflows/spork-release.yml'
+      - 'electron-builder.yaml'
+      - 'build/linux/**'
+      - 'tools/afterPack.js'
+      - 'tools/stamp-spork-version.js'
+      - 'tools/verify-spork-identity.test.js'
+      - 'android/app/build.gradle'
+      - 'android/app/src/spork/**'
+      - 'android/app/src/main/res/values/strings.xml'
+      - 'android/app/src/main/res/xml/shortcuts.xml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spork-release-${{ github.ref }}
+  # Never cancel a release halfway through publishing.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  prepare:
+    name: Check the tag and SPork's identity
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-electron-build
+
+      - name: Install npm packages
+        run: npm i
+
+      - name: Run the identity tests
+        run: node --test tools/verify-spork-identity.test.js
+
+      - name: Choose the version
+        id: tag
+        env:
+          IS_RELEASE: ${{ github.event_name == 'push' }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ "$IS_RELEASE" = true ]; then
+            TAG="$REF_NAME"
+          else
+            TAG="spork-v$(node -p "require('./package.json').version")-spork.0"
+          fi
+          node tools/stamp-spork-version.js "$TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Check that the tag is on spork and signing is set up
+        if: github.event_name == 'push'
+        env:
+          KEYSTORE: ${{ secrets.SPORK_ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/spork; then
+            echo "::error::This commit is not on the spork branch. Push spork before the tag."
+            exit 1
+          fi
+          if [ -z "$KEYSTORE" ]; then
+            echo "::error::The Android signing key is missing. See docs/spork-releases.md."
+            exit 1
+          fi
+
+  # Pull requests get these from ci.yml. Upstream merges can be pushed to spork
+  # without one, so a release doesn't rely on that.
+  test:
+    name: Lint and test
+    if: github.event_name == 'push'
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-electron-build
+      - run: npm i
+      - run: npm run env
+      - run: npm run lint
+      - run: npm run test:ci
+
+  linux:
+    name: Linux
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-electron-build
+
+      - name: Install npm packages
+        run: npm i
+
+      - name: Set the version
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: node tools/stamp-spork-version.js "$TAG"
+
+      - name: Build the app
+        run: npm run buildFrontend:prod:es6 && npm run electron:build
+        env:
+          NODE_OPTIONS: '--max-old-space-size=4096'
+
+      - name: Package
+        run: npx electron-builder --linux AppImage rpm --x64 --publish never
+
+      - name: Verify the packages
+        run: |
+          set -euo pipefail
+          node tools/verify-electron-requires.js .tmp/app-builds/linux-unpacked/resources/app.asar
+          test -x .tmp/app-builds/linux-unpacked/wayland-idle-helper
+          bash tools/assert-rpm-desktop-exec.sh .tmp/app-builds/spork-x86_64.rpm
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spork-linux
+          path: |
+            .tmp/app-builds/*.AppImage
+            .tmp/app-builds/*.rpm
+          if-no-files-found: error
+
+  windows:
+    name: Windows
+    needs: prepare
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-electron-build
+
+      # npm skips this optional dependency on Windows; see manual-build.yml.
+      - name: Install npm packages
+        run: npm install @nx/nx-win32-x64-msvc && npm i
+
+      - name: Set the version
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          git checkout -- package.json
+          node tools/stamp-spork-version.js "$TAG"
+
+      - name: Build the app
+        run: npm run buildFrontend:prod:es6 && npm run electron:build
+        env:
+          NODE_OPTIONS: '--max-old-space-size=4096'
+
+      # Not signed, so Windows warns before the first start.
+      - name: Package
+        run: npx electron-builder --win nsis --x64 --publish never
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spork-windows
+          path: .tmp/app-builds/SPork-Setup.exe
+          if-no-files-found: error
+
+  android:
+    name: Android
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Only releases use the signing key. r8Test is the release build with a
+      # debug signature.
+      VARIANT: ${{ github.event_name == 'push' && 'release' || 'r8Test' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-electron-build
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
+
+      - name: Install npm packages
+        run: npm i
+
+      - name: Set the version
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: node tools/stamp-spork-version.js "$TAG"
+
+      - name: Build the web app
+        run: npm run buildFrontend:prodWeb && npm run sync:android
+        env:
+          NODE_OPTIONS: '--max-old-space-size=4096'
+
+      - name: Restore the signing key
+        if: github.event_name == 'push'
+        env:
+          KEYSTORE: ${{ secrets.SPORK_ANDROID_KEYSTORE_BASE64 }}
+        run: printf '%s' "$KEYSTORE" | base64 --decode > keystore.jks
+
+      - name: Build the APK
+        working-directory: android
+        env:
+          RELEASE_KEYSTORE_PASSWORD: ${{ github.event_name == 'push' && secrets.SPORK_ANDROID_KEYSTORE_PASSWORD || '' }}
+          RELEASE_KEYSTORE_ALIAS: ${{ github.event_name == 'push' && secrets.SPORK_ANDROID_KEY_ALIAS || '' }}
+          RELEASE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.SPORK_ANDROID_KEY_PASSWORD || '' }}
+        run: ./gradlew ":app:assembleSpork${VARIANT^}"
+
+      - name: Verify the APK
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          node tools/verify-r8-mapping.mjs \
+            "android/app/build/outputs/mapping/spork${VARIANT^}/mapping.txt"
+          cp "android/app/build/outputs/apk/spork/${VARIANT}/app-spork-${VARIANT}.apk" spork.apk
+          TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          BADGING="$("$TOOLS/aapt2" dump badging spork.apk)"
+          PACKAGE="$(head -n 1 <<< "$BADGING")"
+          echo "$PACKAGE"
+          [[ "$PACKAGE" == *"name='io.github.semiproductive.spork'"* ]]
+          [[ "$PACKAGE" == *"versionName='${TAG#spork-v}'"* ]]
+          "$TOOLS/apksigner" verify spork.apk
+          "$TOOLS/zipalign" -c -P 16 4 spork.apk
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spork-android
+          path: spork.apk
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    if: github.event_name == 'push'
+    needs: [prepare, test, linux, windows, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v4
+        with:
+          pattern: spork-*
+          path: release
+          merge-multiple: true
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#spork-v}"
+          UPSTREAM="${VERSION%-spork.*}"
+          cd release
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "SPork $VERSION" --generate-notes \
+            --notes "Based on [Super Productivity $UPSTREAM](https://github.com/super-productivity/super-productivity/releases/tag/v$UPSTREAM). SPork is an unofficial fork.
+
+          - **Linux:** \`spork-x86_64.AppImage\` or \`spork-x86_64.rpm\`
+          - **Windows:** \`SPork-Setup.exe\`. It isn't signed, so Windows warns before the first start.
+          - **Android:** \`spork.apk\`" \
+            -- *

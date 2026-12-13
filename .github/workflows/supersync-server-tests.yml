@@ -8,6 +8,7 @@ on:
     branches:
       - master
       - main
+      - spork
     paths:
       - 'packages/super-sync-server/**'
       - 'packages/shared-schema/**' # @sp/shared-schema is a direct dep

@@ -3,9 +3,10 @@ name: Documentation Links
 
 'on':
   pull_request:
-    branches: [master, main]
+    branches: [master, main, spork]
   push:
     branches: [master, main]
+  workflow_dispatch:
 
 concurrency:
   group: documentation-links-${{ github.ref }}
