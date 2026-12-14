@@ -139,6 +139,21 @@ object WidgetData {
      */
     const val PROJECT_DONE_TASK_GRACE_MS = 5_000L
 
+    // Heights in widget_task_list.xml and widget_task_row.xml, in dp: everything
+    // around the list (61) plus one task row (48) plus the tracking row's padding (8),
+    // and the tracking row's two lines of text (14sp + 12sp), which scale.
+    private const val TRACKING_FIXED_HEIGHT_DP = 117f
+    private const val TRACKING_TEXT_HEIGHT_SP = 35f
+
+    /**
+     * Whether a widget [heightDp] high has room for the tracking row and at least one
+     * whole task row. Below that the tasks win: they are what the widget is for.
+     * 0 means that the launcher has not reported a height; the row then shows.
+     */
+    fun fitsTrackingRow(heightDp: Int, fontScale: Float): Boolean =
+        heightDp <= 0 ||
+            heightDp >= TRACKING_FIXED_HEIGHT_DP + TRACKING_TEXT_HEIGHT_SP * fontScale
+
     /**
      * @param pendingDoneTargets per-task done-state targets queued via
      * [WidgetDoneQueue] but not yet acknowledged by Angular — overlaid so a checkbox

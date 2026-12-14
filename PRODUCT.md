@@ -91,4 +91,4 @@ No formal standard has been chosen. Keep what the app already does:
 
 - Frequent actions can be reached by keyboard, with a [visible focus ring](docs/styling-guide.md#focus-ring).
 - Animations can be switched off in the settings, and the system's reduced-motion preference is respected in several places.
-- The widget's checkboxes are labelled for screen readers and 48dp wide.
+- The widget's checkboxes are labelled for screen readers and 48×48dp.

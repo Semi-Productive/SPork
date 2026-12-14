@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.format.DateUtils
@@ -44,6 +45,16 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         appWidgetIds: IntArray
     ) {
         updateAsync { updateAll(context, appWidgetManager, appWidgetIds) }
+    }
+
+    /** Resized: whether the tracking row fits depends on the height. */
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        updateAsync { updateAll(context, appWidgetManager, intArrayOf(appWidgetId)) }
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -388,7 +399,14 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                     appWidgetId,
                     header = selected?.second ?: snapshot.todayHeader,
                     source = selected?.first,
-                    currentTask = snapshot.currentTask
+                    currentTask = snapshot.currentTask?.takeIf {
+                        WidgetData.fitsTrackingRow(
+                            // MAX_HEIGHT is the height in portrait, MIN_HEIGHT in landscape.
+                            appWidgetManager.getAppWidgetOptions(appWidgetId)
+                                .getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT),
+                            context.resources.configuration.fontScale
+                        )
+                    }
                 )
             }
             // setRemoteAdapter alone does not re-invoke the factory's onDataSetChanged()

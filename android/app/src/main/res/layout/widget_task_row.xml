@@ -7,7 +7,7 @@
     android:gravity="center_vertical"
     android:paddingStart="6dp"
     android:paddingEnd="0dp"
-    android:minHeight="34dp">
+    android:minHeight="48dp">
 
     <ImageView
         android:id="@+id/widget_project_dot"
@@ -27,17 +27,13 @@
         android:maxLines="2"
         android:ellipsize="end" />
 
-    <!-- 48dp wide touch target, centred under the header's "+"; the height
-         stays the row's, so the list keeps its density. The per-row
-         contentDescription is set in TaskListWidgetService. -->
+    <!-- 48dp touch target around the 20dp icon, centred under the header's "+".
+         Icon and contentDescription are set per row in TaskListWidgetService. -->
     <ImageView
         android:id="@+id/widget_done_checkbox"
         android:layout_width="48dp"
-        android:layout_height="34dp"
-        android:paddingStart="14dp"
-        android:paddingEnd="14dp"
-        android:paddingTop="7dp"
-        android:paddingBottom="7dp"
+        android:layout_height="48dp"
+        android:padding="14dp"
         android:src="@drawable/ic_widget_check_outline"
         android:scaleType="fitCenter"
         android:contentDescription="@string/widget_task_done" />

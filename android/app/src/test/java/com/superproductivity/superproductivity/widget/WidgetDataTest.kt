@@ -817,4 +817,24 @@ class WidgetDataTest {
         ).single()
         assertEquals(WidgetCheckboxAction.OPEN_APP, WidgetData.checkboxActionFor(pending))
     }
+
+    @Test
+    fun trackingRowShowsOnlyNextToAtLeastOneWholeTaskRow() {
+        // The widget's default and smallest heights (appwidget_info.xml).
+        assertTrue(WidgetData.fitsTrackingRow(180, 1f))
+        assertFalse(WidgetData.fitsTrackingRow(110, 1f))
+        assertTrue(WidgetData.fitsTrackingRow(152, 1f))
+        assertFalse(WidgetData.fitsTrackingRow(151, 1f))
+    }
+
+    @Test
+    fun largerTextNeedsATallerWidgetForTheTrackingRow() {
+        assertFalse(WidgetData.fitsTrackingRow(155, 1.3f))
+        assertTrue(WidgetData.fitsTrackingRow(163, 1.3f))
+    }
+
+    @Test
+    fun trackingRowShowsWhenTheLauncherReportsNoHeight() {
+        assertTrue(WidgetData.fitsTrackingRow(0, 1f))
+    }
 }

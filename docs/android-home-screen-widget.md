@@ -30,7 +30,13 @@ project available again restores it.
 A screen reader announces each row's checkbox with the task title and what a
 tap does (mark done, mark not done, or, for a pending quick add, open the app),
 decided by `WidgetData.checkboxActionFor`, which also picks the tap's intent.
-The checkbox and the header's "+" are 48dp wide; rows keep their compact height.
+Rows are at least 48dp high, so the checkbox and the header's "+" are 48×48dp
+touch targets.
+
+While a task is tracked, a row above the list names it. A widget too low for that
+row and one whole task row (about 152dp, more with larger text) leaves it out. The
+height is the launcher's portrait height, so in landscape the row can still crowd
+out the list.
 
 Tapping a widget's header or a row opens its list in the app: the project or
 tag, or Today. An Overdue widget opens Today, whose overdue panel lists the same
