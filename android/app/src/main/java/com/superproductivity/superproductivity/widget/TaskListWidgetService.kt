@@ -31,6 +31,9 @@ private class TaskListRemoteViewsFactory(
 
     private var tasks: List<WidgetTask> = emptyList()
 
+    /** Whether a last row says that the list goes on in the app. */
+    private var hasMore = false
+
     /** The list this widget shows, or null for Today; also what a row tap opens. */
     private var source: WidgetSource? = null
 
@@ -38,8 +41,10 @@ private class TaskListRemoteViewsFactory(
 
     override fun onDataSetChanged() {
         source = null
+        val nowMs = System.currentTimeMillis()
+        var json = "{}"
         val snapshot = try {
-            val json = (context.applicationContext as App).keyValStore
+            json = (context.applicationContext as App).keyValStore
                 .get(WidgetData.KEYVAL_KEY, "{}")
             // Same check as the header, so rows and header fall back to Today together.
             source = TaskListWidgetProvider.selectedSource(context, appWidgetId)
@@ -48,14 +53,15 @@ private class TaskListRemoteViewsFactory(
                 json,
                 WidgetDoneQueue.peek(context),
                 source,
-                WidgetDoneQueue.peekDoneTapTimes(context)
+                WidgetDoneQueue.peekDoneTapTimes(context),
+                nowMs
             )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to parse widget data", e)
             emptyList()
         }
         // Separate try: an unreadable inbox must not hide the snapshot's tasks.
-        tasks = try {
+        val allTasks = try {
             WidgetData.withPendingCaptures(
                 snapshot,
                 CaptureInbox.forContext(context).pendingJson(),
@@ -64,16 +70,30 @@ private class TaskListRemoteViewsFactory(
         } catch (e: Exception) {
             Log.e(TAG, "Failed to read pending quick adds", e)
             snapshot
-        }.take(MAX_TASKS)
+        }
+        hasMore = try {
+            WidgetData.hasMoreTasks(allTasks, json, source, nowMs)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to read whether the list goes on", e)
+            false
+        }
+        tasks = allTasks.take(WidgetData.MAX_TASKS)
     }
 
     override fun onDestroy() {
         tasks = emptyList()
+        hasMore = false
     }
 
-    override fun getCount(): Int = tasks.size
+    override fun getCount(): Int = tasks.size + if (hasMore) 1 else 0
 
     override fun getViewAt(position: Int): RemoteViews {
+        if (hasMore && position == tasks.size) {
+            return RemoteViews(context.packageName, R.layout.widget_more_row).apply {
+                setOnClickFillInIntent(R.id.widget_more_row, openListIntent())
+            }
+        }
+
         val rv = RemoteViews(context.packageName, R.layout.widget_task_row)
 
         if (position >= tasks.size) {
@@ -86,9 +106,16 @@ private class TaskListRemoteViewsFactory(
             R.id.widget_task_title,
             context.getColor(if (task.isDone) R.color.widget_ink_muted else R.color.widget_ink)
         )
+        // One decision for icon, tap and label: a row that cannot be checked yet
+        // must not show the circle of one that can.
+        val action = WidgetData.checkboxActionFor(task)
         rv.setImageViewResource(
             R.id.widget_done_checkbox,
-            if (task.isDone) R.drawable.ic_widget_check_done else R.drawable.ic_widget_check_outline
+            when (action) {
+                WidgetCheckboxAction.MARK_DONE -> R.drawable.ic_widget_check_outline
+                WidgetCheckboxAction.MARK_UNDONE -> R.drawable.ic_widget_check_done
+                WidgetCheckboxAction.OPEN_APP -> R.drawable.ic_widget_open_app
+            }
         )
 
         // Project dot: tint with the project color, hide entirely for
@@ -114,13 +141,7 @@ private class TaskListRemoteViewsFactory(
         // the list too, and the app imports the task there. The label names the
         // task and the outcome: every row's checkbox would otherwise read the
         // same to a screen reader.
-        val openList = Intent().apply {
-            putExtra(TaskListWidgetProvider.EXTRA_OPEN_APP, true)
-            WidgetSource.openKey(source)?.let {
-                putExtra(TaskListWidgetProvider.EXTRA_OPEN_PROJECT_ID, it)
-            }
-        }
-        val action = WidgetData.checkboxActionFor(task)
+        val openList = openListIntent()
         rv.setOnClickFillInIntent(
             R.id.widget_done_checkbox,
             when (action) {
@@ -150,13 +171,22 @@ private class TaskListRemoteViewsFactory(
         return rv
     }
 
+    /** Fill-in for a tap that opens the widget's list in the app. */
+    private fun openListIntent(): Intent = Intent().apply {
+        putExtra(TaskListWidgetProvider.EXTRA_OPEN_APP, true)
+        WidgetSource.openKey(source)?.let {
+            putExtra(TaskListWidgetProvider.EXTRA_OPEN_PROJECT_ID, it)
+        }
+    }
+
     override fun getLoadingView(): RemoteViews? = null
-    override fun getViewTypeCount(): Int = 1
+
+    // Task rows and the "more" row.
+    override fun getViewTypeCount(): Int = 2
     override fun getItemId(position: Int): Long = position.toLong()
     override fun hasStableIds(): Boolean = false
 
     companion object {
         private const val TAG = "TaskListWidget"
-        private const val MAX_TASKS = 20
     }
 }

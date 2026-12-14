@@ -387,6 +387,13 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             appWidgetIds: IntArray
         ) {
             val snapshot = readSnapshot(context)
+            val emptyText = context.getString(
+                if (snapshot.json != null && WidgetData.hasSnapshot(snapshot.json)) {
+                    R.string.widget_empty
+                } else {
+                    R.string.widget_not_loaded
+                }
+            )
             for (appWidgetId in appWidgetIds) {
                 // A selection can outlive its list (project deleted, archived or
                 // hidden, tag deleted, possibly on another device): header and list
@@ -399,6 +406,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                     appWidgetId,
                     header = selected?.second ?: snapshot.todayHeader,
                     source = selected?.first,
+                    emptyText = emptyText,
                     currentTask = snapshot.currentTask?.takeIf {
                         WidgetData.fitsTrackingRow(
                             // MAX_HEIGHT is the height in portrait, MIN_HEIGHT in landscape.
@@ -450,11 +458,13 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             appWidgetId: Int,
             header: CharSequence,
             source: WidgetSource?,
+            emptyText: CharSequence,
             currentTask: WidgetCurrentTask?
         ) {
             val views = RemoteViews(context.packageName, R.layout.widget_task_list)
 
             views.setTextViewText(R.id.widget_header_title, header)
+            views.setTextViewText(R.id.widget_empty, emptyText)
 
             if (currentTask != null) {
                 views.setViewVisibility(R.id.widget_tracking_row, View.VISIBLE)

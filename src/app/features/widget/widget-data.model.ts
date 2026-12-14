@@ -37,6 +37,8 @@ export interface WidgetDay {
   /** The end of this day; same rule as WidgetData.validUntil. */
   validUntil: number;
   tasks: WidgetTask[];
+  /** Same as WidgetProject.hasMore. */
+  hasMore?: true;
 }
 
 export interface WidgetCurrentTask {
@@ -66,6 +68,12 @@ export interface WidgetProject {
    * five-second grace after a widget checkbox tap.
    */
   tasks: WidgetTask[];
+  /**
+   * Open tasks were left out of `tasks`, so the widget says that the list goes on. A
+   * marker rather than something native derives from the length: tasks checked while
+   * the app is closed shorten the list, but the left-out ones are still there.
+   */
+  hasMore?: true;
 }
 
 export interface WidgetData {
@@ -140,4 +148,6 @@ export interface WidgetData {
    * not run appear after its next push. May be missing like `tags`.
    */
   overdue: WidgetTask[];
+  /** WidgetProject.hasMore for `overdue`. */
+  overdueHasMore?: true;
 }

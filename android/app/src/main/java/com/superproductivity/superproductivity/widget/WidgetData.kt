@@ -139,6 +139,41 @@ object WidgetData {
      */
     const val PROJECT_DONE_TASK_GRACE_MS = 5_000L
 
+    /** Rows a widget lists; [hasMoreTasks] tells whether its list goes on after them. */
+    const val MAX_TASKS = 20
+
+    /**
+     * Whether there is something left to do that the widget does not list, so it can
+     * say so: an open task in [tasks] past the last row, or one Angular left out of
+     * the snapshot (`hasMore`). The marker matters once tasks are checked while the
+     * app is closed: the list gets shorter, the left-out tasks stay left out.
+     * [selectedSource] and [nowMs] pick the list as in [parse].
+     */
+    fun hasMoreTasks(
+        tasks: List<WidgetTask>,
+        json: String,
+        selectedSource: WidgetSource? = null,
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean =
+        tasks.drop(MAX_TASKS).any { !it.isDone } || isListCut(json, selectedSource, nowMs)
+
+    private fun isListCut(json: String, selectedSource: WidgetSource?, nowMs: Long): Boolean {
+        val root = JSONObject(json)
+        if (root.optInt("v", -1) != SUPPORTED_VERSION) {
+            return false
+        }
+        val source = selectedSource?.takeIf { sourceTasks(root, it) != null }
+        return when (source) {
+            is WidgetSource.Project ->
+                usableList(root, "projects", source.id)?.optBoolean("hasMore") == true
+            is WidgetSource.Tag ->
+                usableList(root, "tags", source.id)?.optBoolean("hasMore") == true
+            WidgetSource.Overdue -> root.optBoolean("overdueHasMore")
+            // The snapshot's own day arrives uncut and has no marker; the next days do.
+            null -> activeDay(root, nowMs).optBoolean("hasMore")
+        }
+    }
+
     // Heights in widget_task_list.xml and widget_task_row.xml, in dp: everything
     // around the list (61) plus one task row (48) plus the tracking row's padding (8),
     // and the tracking row's two lines of text (14sp + 12sp), which scale.
@@ -153,6 +188,17 @@ object WidgetData {
     fun fitsTrackingRow(heightDp: Int, fontScale: Float): Boolean =
         heightDp <= 0 ||
             heightDp >= TRACKING_FIXED_HEIGHT_DP + TRACKING_TEXT_HEIGHT_SP * fontScale
+
+    /**
+     * Whether [json] is a snapshot this version can read. Without one (the app has
+     * not run yet, or wrote a version this one does not know) the tasks are unknown,
+     * which must not read as "No tasks".
+     */
+    fun hasSnapshot(json: String): Boolean = try {
+        JSONObject(json).optInt("v", -1) == SUPPORTED_VERSION
+    } catch (e: Exception) {
+        false
+    }
 
     /**
      * @param pendingDoneTargets per-task done-state targets queued via

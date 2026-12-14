@@ -386,6 +386,7 @@ describe('selectWidgetData', () => {
     );
     expect(result.nextDays[0].tasks.length).toBe(20);
     expect(result.nextDays[0].tasks[19].id).toBe('t19');
+    expect(result.nextDays[0].hasMore).toBe(true);
   });
 
   it('should keep open and recurring tasks ahead of completed tasks when a next day is full', () => {
@@ -420,6 +421,8 @@ describe('selectWidgetData', () => {
       'rpt_r1_2026-07-18',
       ...doneIds.reverse().slice(0, 18),
     ]);
+    // Only done tasks were left out.
+    expect('hasMore' in result.nextDays[0]).toBe(false);
   });
 
   // #9518: a widget instance can show one project instead of Today.
@@ -539,6 +542,17 @@ describe('selectWidgetData', () => {
         Array.from({ length: 20 }, (_, i) => `t${i + 21}`),
       );
       expect(listed.filter((t) => t.isDone).length).toBe(5);
+      expect(result[0].hasMore).toBe(true);
+    });
+
+    it('should not mark a list that fits as having more, whatever is done', () => {
+      const taskIds = Array.from({ length: 30 }, (_, i) => `t${i + 1}`);
+      const result = projectsFor(
+        [project('full', undefined, taskIds)],
+        taskIds.map((id, i) => task(id, { projectId: 'full', isDone: i >= 20 })),
+      );
+      expect(result[0].tasks.filter((t) => !t.isDone).length).toBe(20);
+      expect('hasMore' in result[0]).toBe(false);
     });
 
     it('should append backlog tasks after regular project tasks', () => {
@@ -643,9 +657,9 @@ describe('selectWidgetData', () => {
   });
 
   describe('overdue (#12368)', () => {
-    const overdueFor = (
+    const projectOverdue = (
       overdueTasks: Task[],
-    ): ReturnType<typeof selectWidgetData.projector>['overdue'] =>
+    ): ReturnType<typeof selectWidgetData.projector> =>
       selectWidgetData.projector(
         [],
         {},
@@ -659,7 +673,11 @@ describe('selectWidgetData', () => {
         [],
         [],
         overdueTasks,
-      ).overdue;
+      );
+    const overdueFor = (
+      overdueTasks: Task[],
+    ): ReturnType<typeof selectWidgetData.projector>['overdue'] =>
+      projectOverdue(overdueTasks).overdue;
 
     it('should list overdue tasks oldest first, a timed one by its time', () => {
       expect(
@@ -690,6 +708,15 @@ describe('selectWidgetData', () => {
         ),
       ]).map((entry) => entry.id);
       expect(ids).toEqual(['open', 'd2', 'd3', 'd4', 'd5', 'd6']);
+    });
+
+    it('should mark the list only when open overdue tasks were left out', () => {
+      const open = Array.from({ length: 21 }, (_, i) =>
+        task(`o${i}`, { dueDay: '2026-07-01' }),
+      );
+      expect(projectOverdue(open).overdue.length).toBe(20);
+      expect(projectOverdue(open).overdueHasMore).toBe(true);
+      expect('overdueHasMore' in projectOverdue(open.slice(1))).toBe(false);
     });
   });
 

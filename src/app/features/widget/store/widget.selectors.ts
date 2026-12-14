@@ -199,12 +199,13 @@ const MAX_WIDGET_PROJECT_DONE_TASKS = 5;
 
 /**
  * A project's or tag's widget list: up to 20 open tasks in stored order, plus
- * the few most recently done in their place (see selectWidgetData).
+ * the few most recently done in their place (see selectWidgetData). `hasMore` is
+ * set only when open tasks were left out.
  */
-const toWidgetListTasks = (
+const toWidgetList = (
   tasks: readonly Task[],
   toWidgetTask: (task: Task) => WidgetTask,
-): WidgetTask[] => {
+): Pick<WidgetProject, 'tasks' | 'hasMore'> => {
   const listed: Task[] = [];
   const done: Task[] = [];
   let openCount = 0;
@@ -212,17 +213,19 @@ const toWidgetListTasks = (
     if (task.isDone) {
       done.push(task);
       listed.push(task);
-    } else if (openCount < MAX_WIDGET_PROJECT_TASKS) {
-      openCount++;
+    } else if (++openCount <= MAX_WIDGET_PROJECT_TASKS) {
       listed.push(task);
     }
   }
   const recentlyDone = new Set(
     sortDoneTasksByDoneDate(done).slice(0, MAX_WIDGET_PROJECT_DONE_TASKS),
   );
-  return listed
-    .filter((task) => !task.isDone || recentlyDone.has(task))
-    .map(toWidgetTask);
+  return {
+    tasks: listed
+      .filter((task) => !task.isDone || recentlyDone.has(task))
+      .map(toWidgetTask),
+    ...(openCount > MAX_WIDGET_PROJECT_TASKS && { hasMore: true as const }),
+  };
 };
 
 const toTasks = (taskIds: readonly string[], taskEntities: Dictionary<Task>): Task[] =>
@@ -324,7 +327,7 @@ export const selectWidgetData = createSelector(
     const projects: WidgetProject[] = selectableProjects.map((project) => ({
       id: project.id,
       title: project.title,
-      tasks: toWidgetListTasks(
+      ...toWidgetList(
         toTasks(
           [...(project.taskIds || []), ...(project.backlogTaskIds || [])],
           taskEntities,
@@ -335,11 +338,11 @@ export const selectWidgetData = createSelector(
     const widgetTags: WidgetProject[] = tags.map((tag) => ({
       id: tag.id,
       title: tag.title,
-      tasks: toWidgetListTasks(toTasks(tag.taskIds, taskEntities), toWidgetTask),
+      ...toWidgetList(toTasks(tag.taskIds, taskEntities), toWidgetTask),
     }));
     // The app's own overdue rule (logical day incl. start-of-next-day offset);
     // the sort is stable, so equal due keys keep the selector's order.
-    const overdue = toWidgetListTasks(
+    const overdue = toWidgetList(
       [...overdueTasks].sort((a, b) => getDueSortKey(a) - getDueSortKey(b)),
       toWidgetTask,
     );
@@ -352,29 +355,33 @@ export const selectWidgetData = createSelector(
       // The planner's rule (#8220): a config whose task is already due that day is
       // not listed again; its lastTaskCreationDay can lag behind the task (#7923).
       const coveredRepeatCfgIds = new Set(dayTasks.map((task) => task.repeatCfgId));
+      const open: WidgetTask[] = [
+        ...dayTasks.filter((task) => !task.isDone).map(toWidgetTask),
+        ...plan.repeatCfgs
+          .filter((cfg) => !coveredRepeatCfgIds.has(cfg.id))
+          .map((cfg) =>
+            withProject(
+              {
+                id: getRepeatableTaskId(cfg.id, plan.dayStr),
+                title: cfg.title as string,
+                isDone: false,
+                isPending: true,
+              },
+              cfg.projectId,
+            ),
+          ),
+      ];
       return {
         dayStr: plan.dayStr,
         validUntil: getWidgetValidUntil(plan.dayStr, startOfNextDayDiffMs),
         tasks: [
-          ...dayTasks.filter((task) => !task.isDone).map(toWidgetTask),
-          ...plan.repeatCfgs
-            .filter((cfg) => !coveredRepeatCfgIds.has(cfg.id))
-            .map((cfg) =>
-              withProject(
-                {
-                  id: getRepeatableTaskId(cfg.id, plan.dayStr),
-                  title: cfg.title as string,
-                  isDone: false,
-                  isPending: true,
-                },
-                cfg.projectId,
-              ),
-            ),
           // As on Today, open tasks (including upcoming repeats) get the first rows.
+          ...open,
           ...sortDoneTasksByDoneDate(dayTasks.filter((task) => task.isDone)).map(
             toWidgetTask,
           ),
         ].slice(0, MAX_WIDGET_PROJECT_TASKS),
+        ...(open.length > MAX_WIDGET_PROJECT_TASKS && { hasMore: true as const }),
       };
     });
 
@@ -388,7 +395,8 @@ export const selectWidgetData = createSelector(
       projects,
       nextDays,
       tags: widgetTags,
-      overdue,
+      overdue: overdue.tasks,
+      ...(overdue.hasMore && { overdueHasMore: true as const }),
     };
   },
 );

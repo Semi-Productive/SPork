@@ -6,7 +6,8 @@
 
 The widget displays up to 20 tasks from the app's last snapshot of Today,
 Overdue, Inbox, one selected active project, or one tag and lets the user
-toggle completion.
+toggle completion. When open tasks are left out, a last row says so and opens
+the list in the app.
 It is a native projection of Angular state, not an independent task or calendar
 engine.
 
@@ -31,7 +32,9 @@ A screen reader announces each row's checkbox with the task title and what a
 tap does (mark done, mark not done, or, for a pending quick add, open the app),
 decided by `WidgetData.checkboxActionFor`, which also picks the tap's intent.
 Rows are at least 48dp high, so the checkbox and the header's "+" are 48×48dp
-touch targets.
+touch targets. A task the app still has to create (a pending quick add or a
+recurring task) shows an open-in-app icon instead of the checkbox, because there
+is nothing to check off yet.
 
 While a task is tracked, a row above the list names it. A widget too low for that
 row and one whole task row (about 152dp, more with larger text) leaves it out. The
@@ -75,7 +78,11 @@ the relaunch after a package update, does not repeat the navigation.
   `src/app/features/widget/widget-data.model.ts`.
 - Kotlin parses the versioned `v: 1` shape in
   `android/app/src/main/java/com/superproductivity/superproductivity/widget/WidgetData.kt`.
-  Unknown versions fail closed to an empty list.
+  Unknown versions fail closed to an empty list. Until there is a snapshot it can
+  read, the widget asks to open the app instead of saying "No tasks".
+- Angular cuts every list except the snapshot's own Today to 20 open tasks and
+  then sets `hasMore` on it (`overdueHasMore` for Overdue). Native cannot derive
+  this from the length: tasks checked while the app is closed shorten the list.
 - Native checkbox taps write only to `WidgetDoneQueue`. The renderer overlays
   queued target states immediately; Angular later drains, deduplicates, and
   applies those intents. Native code must never rewrite the snapshot.
@@ -146,7 +153,7 @@ re-renders.
   seconds. Undo it later from the app's done list.
 - Archived projects and projects hidden from the menu are not selectable.
 - Native widget chrome is English-only and uses fixed styling.
-- At most 20 tasks are rendered.
+- At most 20 tasks are rendered. The row for left-out tasks gives no count.
 - After more than seven days without the app running, a Today widget shows the
   last snapshot's list labelled outdated.
 - A reminder notification's "Done" (`ReminderDoneQueue`) is not shown on the

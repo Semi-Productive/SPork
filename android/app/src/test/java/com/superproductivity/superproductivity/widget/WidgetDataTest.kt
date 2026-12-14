@@ -818,6 +818,78 @@ class WidgetDataTest {
         assertEquals(WidgetCheckboxAction.OPEN_APP, WidgetData.checkboxActionFor(pending))
     }
 
+    /** A Today snapshot listing [open] open tasks, then [done] done ones. */
+    private fun todayBlob(open: Int, done: Int = 0): String {
+        val tasks = List(open) { """{"id": "o$it", "title": "Open $it", "isDone": false}""" } +
+            List(done) { """{"id": "d$it", "title": "Done $it", "isDone": true}""" }
+        return """{"v": 1, "tasks": [${tasks.joinToString()}]}"""
+    }
+
+    private fun hasMore(json: String, source: WidgetSource? = null, nowMs: Long = 0L): Boolean =
+        WidgetData.hasMoreTasks(
+            WidgetData.parse(json, selectedSource = source, nowMs = nowMs), json, source, nowMs
+        )
+
+    @Test
+    fun todayHasMoreOnlyWhenAnOpenTaskIsPastTheLastRow() {
+        assertFalse(hasMore(todayBlob(open = 0)))
+        assertFalse(hasMore(todayBlob(open = WidgetData.MAX_TASKS)))
+        assertTrue(hasMore(todayBlob(open = WidgetData.MAX_TASKS + 1)))
+        // Done tasks come last; nothing left to do is hidden here.
+        assertFalse(hasMore(todayBlob(open = WidgetData.MAX_TASKS, done = 5)))
+    }
+
+    private val cutBlob =
+        """
+        {
+          "v": 1,
+          "validUntil": 1000,
+          "tasks": [],
+          "nextDays": [
+            {"validUntil": 2000, "tasks": [], "hasMore": true},
+            {"validUntil": 3000, "tasks": []}
+          ],
+          "projects": [
+            {"id": "cut", "title": "Cut", "hasMore": true, "tasks": [
+              {"id": "t1", "title": "Task one", "isDone": false}
+            ]},
+            {"id": "whole", "title": "Whole", "tasks": []}
+          ],
+          "tags": [{"id": "cut", "title": "cut", "hasMore": true, "tasks": []}],
+          "overdue": [],
+          "overdueHasMore": true
+        }
+        """.trimIndent()
+
+    @Test
+    fun aListTheAppCutHasMoreHoweverManyOfItsTasksAreChecked() {
+        val source = WidgetSource.Project("cut")
+        val left = WidgetData.parse(
+            cutBlob, pendingDoneTargets = mapOf("t1" to true), selectedSource = source
+        )
+        assertTrue(left.isEmpty())
+        assertTrue(WidgetData.hasMoreTasks(left, cutBlob, source))
+    }
+
+    @Test
+    fun eachListReadsItsOwnMarker() {
+        assertFalse(hasMore(cutBlob, WidgetSource.Project("whole")))
+        assertTrue(hasMore(cutBlob, WidgetSource.Tag("cut")))
+        assertTrue(hasMore(cutBlob, WidgetSource.Overdue))
+        assertFalse(hasMore(blob, WidgetSource.Project("p1")))
+        // Today: the snapshot's own day, then the next days by their boundaries.
+        assertFalse(hasMore(cutBlob, nowMs = 999L))
+        assertTrue(hasMore(cutBlob, nowMs = 1000L))
+        assertFalse(hasMore(cutBlob, nowMs = 2000L))
+        // A list that is gone falls back to Today, with Today's marker.
+        assertFalse(hasMore(cutBlob, WidgetSource.Project("gone"), nowMs = 999L))
+    }
+
+    @Test
+    fun withoutASnapshotNothingIsClaimedToBeLeftOut() {
+        assertFalse(WidgetData.hasMoreTasks(emptyList(), "{}"))
+    }
+
     @Test
     fun trackingRowShowsOnlyNextToAtLeastOneWholeTaskRow() {
         // The widget's default and smallest heights (appwidget_info.xml).
@@ -836,5 +908,18 @@ class WidgetDataTest {
     @Test
     fun trackingRowShowsWhenTheLauncherReportsNoHeight() {
         assertTrue(WidgetData.fitsTrackingRow(0, 1f))
+    }
+
+    @Test
+    fun aSnapshotWithoutTasksIsStillASnapshot() {
+        assertTrue(WidgetData.hasSnapshot("""{"v": 1, "tasks": []}"""))
+    }
+
+    @Test
+    fun aMissingOrUnreadableSnapshotIsNotAnEmptyList() {
+        // The KeyValStore default before the app's first push.
+        assertFalse(WidgetData.hasSnapshot("{}"))
+        assertFalse(WidgetData.hasSnapshot("""{"v": 2, "tasks": []}"""))
+        assertFalse(WidgetData.hasSnapshot("not json"))
     }
 }
