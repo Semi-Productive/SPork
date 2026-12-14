@@ -5,7 +5,7 @@ SPork is a personal fork of [Super Productivity](https://github.com/super-produc
 ## Where to send it
 
 - **Upstream:** bugs that also happen in the official app, general features, translations and documentation. See [upstream's contributing guide](https://github.com/super-productivity/super-productivity/blob/master/CONTRIBUTING.md).
-- **Here:** bugs and ideas that only concern [what SPork changes](README.md#whats-different). [Open an issue](https://github.com/Semi-Productive/SPork/issues) first, since changes that don't fit the maintainer's own workflow may be declined.
+- **Here:** bugs and ideas that only concern what SPork changes. [Open an issue](https://github.com/Semi-Productive/SPork/issues) first, since changes that don't fit the maintainer's own workflow may be declined.
 
 ## Making a change
 

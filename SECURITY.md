@@ -5,4 +5,4 @@ SPork is a personal fork of [Super Productivity](https://github.com/super-produc
 ## Reporting a Vulnerability
 
 - **If it also affects the official app**, report it privately to upstream with [their security form](https://github.com/super-productivity/super-productivity/security/advisories/new). SPork gets the fix when it merges upstream.
-- **If it only affects SPork**, [open an issue](https://github.com/Semi-Productive/SPork/issues) asking for a private way to share it. Don't include any details in the issue.
+- **If it only affects SPork**, [ask for a private contact](https://github.com/Semi-Productive/SPork/issues/new?template=security_contact.yml). The issue is public, so don't include any details in it.

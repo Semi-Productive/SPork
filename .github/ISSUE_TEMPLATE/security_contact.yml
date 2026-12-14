@@ -1,0 +1,19 @@
+name: 🔒 Security Contact Request
+description: Ask for a private way to report a vulnerability that only affects SPork.
+title: '🔒 Security contact request'
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Don't describe the vulnerability here: submit the form as it is, and you'll get a reply about where to send the details.
+
+        If the official Super Productivity app is affected too, use [upstream's private security form](https://github.com/super-productivity/super-productivity/security/advisories/new) instead.
+
+  - type: checkboxes
+    id: no-details
+    attributes:
+      label: Before you submit
+      options:
+        - label: This issue contains no details about the vulnerability.
+          required: true

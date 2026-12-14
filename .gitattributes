@@ -10,8 +10,9 @@
 *.yaml text eol=lf
 
 # SPork: these files are rewritten for the fork, so upstream merges keep ours.
-# Needs `git config merge.ours.driver true` in each clone; without it they
-# conflict as usual. Keep the leading slash: package READMEs must still merge.
+# Only merge upstream with `git -c merge.ours.driver=true merge master`. Don't set
+# the driver in git config: merges between SPork branches would then silently drop
+# one side's edits. Keep the leading slash: package READMEs must still merge.
 /README.md merge=ours
 /CONTRIBUTING.md merge=ours
 /.github/CONTRIBUTING.md merge=ours

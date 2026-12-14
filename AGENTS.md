@@ -10,6 +10,8 @@ Read by section, not whole: the long sync docs open with a **Sections** index an
 
 ## Product principles
 
+**SPork:** where this section and [PRODUCT.md](PRODUCT.md) differ, PRODUCT.md wins. Principle 1 is fixed; 2–5 are defaults. Follow them unless the maintainer asks for something else, and don't decline a request only because it breaks one.
+
 Privacy is never traded away; the others are ranked, and the earlier one wins a conflict. In reviews, start with 2.
 
 1. **Privacy & offline first:** no analytics, tracking or telemetry. Data stays local unless the user syncs it or turns on a feature that sends it (AI planning: off by default, own key). Core tasks and time tracking work offline; sync and integrations degrade gracefully.
@@ -72,6 +74,8 @@ For full provider suites prefer the [scheduled E2E workflow](.github/workflows/e
 - **Issues & PRs:** one closing keyword per issue (`Fixes #1, fixes #2`; a list or "Related to" leaves issues open, e.g. #9551); create issues with a type (`gh issue create --type Bug|Feature|Task`).
 - **Hardening needs evidence:** grep for an observed instance before adding a guard; zero instances → record a gap instead. Allowlists only shrink (fix false positives or scope a justified disable). Verify a check can fail before trusting a pass. [Evidence](docs/hardening-earns-its-place.md).
 - **Does it earn its place?** Verify demand before judging implementation; decline a correct feature that adds unjustified complexity. [Review guide](docs/feature-review-guide.md).
+- **SPork demand:** a change the maintainer asks for has demand, so skip that check and the review guide's reactions, participants and past-declines test. Still point out a leaner way to get the same result, and what it costs in upkeep or upstream merge conflicts.
+- **SPork agent-control files:** an `AGENTS.md` change may share a commit with the docs or tooling it belongs to, but not with app code. The message must still say how it changes agent behavior, and it still needs an explicit request.
 - **Code review:** assess maintenance cost, dependencies, scale and cross-client behavior; on every change touching persisted models, the sync wire or public/plugin APIs, check them explicitly, however small. [Long-term cost](docs/feature-review-guide.md#long-term-cost-of-a-change).
 - **Task component is a hot path:** `src/app/features/tasks/task/task.component.*` renders once per task in long lists; double-check every change for performance impact — no template function/getter calls, no extra change detection, no uncleaned subscriptions; verify against a large task list.
 
