@@ -8,7 +8,7 @@ Product facts for SPork design work, confirmed with the maintainer in December 2
 
 web
 
-One Angular app runs inside Electron on desktop and Capacitor on mobile. The Android home-screen widget is the exception: it is native code.
+One Angular app runs inside Electron on desktop and Capacitor on mobile. The Android home-screen widget is the exception: it is native code, covered by [android/PRODUCT.md](android/PRODUCT.md).
 
 ## Users
 
