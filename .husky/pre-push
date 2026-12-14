@@ -1,5 +1,15 @@
 # Keep this hook short: git opens the SSH connection before running it, and a
 # multi-minute hook lets the idle connection drop, so the push fails silently.
 # pre-commit lints staged files; full lint and the full test suite run in CI.
-npm run test:affected
+#
+# SPork: compare with origin/spork, because package.json always differs from
+# master here and that alone makes test:affected run every spec. Upstream updates
+# still need every spec. That can use up a computer's memory, so leave it to CI.
+if npm run --silent test:affected -- --base origin/spork --list | grep '^Full run'; then
+  echo "Skipping the Angular specs: this push needs all of them, so run them in CI."
+  echo "A pull request starts CI. After a direct push, start it yourself:"
+  echo "  gh workflow run ci.yml -R Semi-Productive/SPork --ref $(git branch --show-current)"
+else
+  npm run test:affected -- --base origin/spork
+fi
 npm run packages:test
