@@ -99,6 +99,8 @@ portable:
 linux:
   # Fix for issue #5259: Set executable name without spaces for snap compatibility
   executableName: spork
+  # Required for the rpm and deb, because `author` above has no email address.
+  maintainer: Semi-Productive
   category: Office;ProjectManagement
   mimeTypes:
     - x-scheme-handler/superproductivity
