@@ -717,7 +717,7 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
           }
         }
       });
-    Log.verbose('Task Detail Panel', this.task());
+    Log.verbose('Task Detail Panel', { id: this.task().id });
   }
 
   ngOnDestroy(): void {
