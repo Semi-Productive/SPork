@@ -57,7 +57,7 @@ After an upstream merge, check for new workflows that publish something.
 
 ## Make a release
 
-1. [Merge upstream](../README.md#branches-and-upstream-updates) at the commit of its latest release, not at a later one. Otherwise SPork ships changes that upstream hasn't released yet.
+1. Merge upstream at the commit of its latest release, not at a later one. Otherwise SPork ships changes that upstream hasn't released yet.
 2. Push `spork`, then [run the checks](#run-the-checks-by-hand) and wait for them to pass.
 3. Tag the commit with upstream's version and a SPork number that starts at 1, then push the tag:
 

@@ -38,7 +38,7 @@ SPork is all of Super Productivity, private and offline, plus changes made for o
 - **Used daily on:** the Linux desktop app, the Windows desktop app and an Android phone. Check designs there first. The web version matters less.
 - **Input:** keyboard and mouse on desktop, touch on the phone.
 - **Distribution:** GitHub Releases for Linux, Windows and Android, built from [`spork-v*` tags](docs/spork-releases.md). None is published yet, so for now everyone builds from source. iOS comes later.
-- **Upstream:** SPork follows Super Productivity closely, and every upstream file it edits can conflict on the next merge. See [branches and upstream updates](README.md#branches-and-upstream-updates).
+- **Upstream:** SPork follows Super Productivity closely, and every upstream file it edits can conflict on the next merge.
 
 ## Capabilities and Constraints
 

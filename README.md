@@ -19,28 +19,10 @@ Everything Super Productivity does, including:
 - **Private and offline-first:** no account and no tracking. Data stays on your device unless you turn on sync.
 - **Extensible:** plugins and custom themes.
 
-## Branches and upstream updates
+## Branches
 
 - **`spork`** is the development branch. Feature branches start here.
 - **`master`** mirrors upstream and never gets SPork commits. Changes meant for upstream start here.
-
-One-time setup in a new clone:
-
-```bash
-git remote add upstream https://github.com/super-productivity/super-productivity.git
-git config remote.upstream.tagOpt --no-tags   # upstream's v* tags trigger release workflows
-git branch master origin/master               # a new clone only has spork
-```
-
-To bring in upstream changes:
-
-```bash
-git fetch upstream
-git switch master && git merge --ff-only upstream/master && git push
-git switch spork && git -c merge.ours.driver=true merge master
-```
-
-The `merge.ours.driver` setting keeps SPork's README and contributor guides. Use it only for this merge: set permanently, it would silently drop edits to those files when you merge SPork branches.
 
 SPork releases are tagged `spork-v*`, never `v*`. See [how to make one](docs/spork-releases.md).
 
