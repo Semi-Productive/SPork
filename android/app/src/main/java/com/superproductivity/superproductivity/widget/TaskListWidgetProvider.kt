@@ -531,12 +531,17 @@ class TaskListWidgetProvider : AppWidgetProvider() {
 
             // "+" → quick add dialog; the app itself stays closed. The capture goes
             // to this widget's project, or to Today (also from a tag or Overdue
-            // widget: a capture carries no tag). One PendingIntent per widget
-            // (request code), so each keeps its own project extra.
+            // widget: a capture carries no tag, so the dialog then says where the
+            // task goes). One PendingIntent per widget (request code), so each keeps
+            // its own extras.
             val quickAddIntent = Intent(context, QuickAddActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                (source as? WidgetSource.Project)?.let {
-                    putExtra(QuickAddActivity.EXTRA_PROJECT_ID, it.id)
+                when (source) {
+                    null -> Unit
+                    is WidgetSource.Project ->
+                        putExtra(QuickAddActivity.EXTRA_PROJECT_ID, source.id)
+                    is WidgetSource.Tag, WidgetSource.Overdue ->
+                        putExtra(QuickAddActivity.EXTRA_OTHER_LIST_TITLE, header.toString())
                 }
             }
             val quickAddPendingIntent = PendingIntent.getActivity(

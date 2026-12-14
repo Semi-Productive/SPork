@@ -61,6 +61,8 @@
   <!-- Widget quick add (QuickAddActivity): a dialog over the home screen -->
   <string name="quick_add_title">New task</string>
   <string name="quick_add_hint">Task title</string>
+  <!-- Quick add from a tag or Overdue widget; %1$s is that list, e.g. "#errands" -->
+  <string name="quick_add_goes_to_today">Goes to Today, not %1$s</string>
   <string name="quick_add_save">Add</string>
   <!-- Not "Added to Today": the app adds it on next open, and short syntax
        may schedule it for another day -->

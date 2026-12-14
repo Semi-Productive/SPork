@@ -99,12 +99,16 @@ the relaunch after a package update, does not repeat the navigation.
   syntax applied: into the widget's project when the "+" belongs to a project
   widget (the capture carries `projectId`), otherwise into Today, also from
   a tag or Overdue widget (a capture carries no tag; those widgets list no
-  pending captures). A project
+  pending captures, so the dialog says that the task goes to Today). A project
   deleted or archived before the import falls back to Today. Like checkbox
   taps, it never touches the snapshot: the renderer lists not-yet-imported
   title captures above the snapshot rows (`WidgetData.withPendingCaptures`,
   raw title, checkbox opens the app), each only on widgets showing its target.
   This is a fact of the capture contract, not membership computed natively.
+- Leaving the dialog without Add or Cancel (another app, back, a tap outside)
+  keeps the typed title in `QuickAddDraft`, a file outside backups, and the next
+  "+" shows it again. There is one draft for all widgets, and it goes where that
+  "+" goes.
 
 The serializer and Kotlin parser are locked to the same golden shape by
 `widget.selectors.spec.ts` and `WidgetDataTest.kt`. Update both ends and

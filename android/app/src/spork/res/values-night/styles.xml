@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Replaces the style of the same name in src/main in dark mode. -->
+<resources>
+  <!-- The widget's dark purple has a contrast of 2.25:1 on this dialog's gray, too
+       low for its buttons. This lighter one has 5.04:1. -->
+  <style name="AppTheme.QuickAdd" parent="Theme.AppCompat.DayNight.Dialog.Alert">
+    <item name="colorAccent">#CFACD7</item>
+    <item name="windowNoTitle">true</item>
+  </style>
+</resources>

@@ -15,6 +15,15 @@
         android:textAppearance="?android:attr/textAppearanceMedium"
         android:textStyle="bold" />
 
+    <!-- Only from a tag or Overdue widget, which will not list the new task. -->
+    <TextView
+        android:id="@+id/quick_add_destination"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textAppearance="?android:attr/textAppearanceSmall"
+        android:visibility="gone" />
+
     <EditText
         android:id="@+id/quick_add_input"
         android:layout_width="match_parent"
