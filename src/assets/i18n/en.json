@@ -2992,7 +2992,7 @@
       "THEME_INSTALLED_WITH_WARNINGS": "Theme installed. Missing tokens: {{tokens}}",
       "THEME_INVALID_CSS_FILE": "Could not install theme: invalid or unsafe CSS file.",
       "THEME_REMOVE_BUTTON": "Remove theme",
-      "THEME_REMOVED_TOAST": "Theme removed; reverted to Default.",
+      "THEME_REMOVED_TOAST": "Theme removed; switched to Korea.",
       "THEME_SELECT_LABEL": "Select Theme",
       "TITLE": "Misc Settings",
       "WALLPAPER": "Wallpaper",

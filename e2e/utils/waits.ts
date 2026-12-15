@@ -28,6 +28,11 @@ export const skipOnboardingForE2E = (): void => {
     localStorage.setItem('SUP_ONBOARDING_HINTS_DONE', 'true');
     localStorage.setItem('SUP_IS_SHOW_TOUR', 'true');
     localStorage.setItem('SUP_EXAMPLE_TASKS_CREATED', 'true');
+    // SPork starts a new install on Korea, which forces dark mode. The suite
+    // asserts the base theme, so pin it unless a test already chose a theme.
+    if (localStorage.getItem('CUSTOM_THEME') === null) {
+      localStorage.setItem('CUSTOM_THEME', 'builtin:default');
+    }
   } catch {
     // No localStorage in this frame (data:/sandboxed); the host frame already ran us.
   }

@@ -1,0 +1,724 @@
+/*
+ * Korea: SPork's default theme. Red and blue light on neutral black, with flat
+ * task rows separated by thin lines. Dark only: picking it switches the app to
+ * dark mode.
+ * Colours and sizes to change are at the "FLAT" and "KOREA" markers below.
+ */
+
+/* Smooth transitions */
+:root {
+  --transition-fast: 150ms ease-in-out;
+  --transition-normal: 250ms ease-in-out;
+}
+
+body.isDarkTheme {
+  --ink: #f1f0ee;
+  --ink-on-channel: 241, 240, 238;
+
+  /* Backgrounds */
+  --bg-slightly-lighter: #1e1e22;
+  --bg-lighter: #28282d;
+  --bg-lightest: #3c3c43;
+  --bg-super-light: #3c3c43;
+  --selected-task-bg-color: #28282d;
+  --banner-bg: #28282d;
+  --task-c-drag-drop-bg: #3c3c43;
+  --standard-note-bg: #1e1e22;
+  --standard-note-bg-hovered: #28282d;
+
+  /* Text */
+  --text-color: var(--ink);
+  --text-color-less-intense: color-mix(in srgb, var(--ink) 87%, transparent);
+  --text-color-more-intense: #ffffff;
+  --text-color-most-intense: #ffffff;
+  --standard-note-fg: var(--ink);
+  --task-detail-value-color: color-mix(in srgb, var(--ink) 75%, transparent);
+  --chip-outline-color: color-mix(in srgb, var(--ink) 23%, transparent);
+
+  /* Meaning */
+  --c-success: #5cc9a7;
+  --c-warning: var(--v-medium);
+  --c-error: var(--v-high);
+  --c-info: var(--v-primary);
+
+  /* Small parts */
+  --scrollbar-thumb: #3c3c43;
+  --scrollbar-thumb-hover: #b4b3b9;
+  --scrollbar-track: #131315;
+  --close-btn-bg: #28282d;
+  --close-btn-border: transparent;
+  --select-hover-bg: color-mix(in srgb, var(--v-primary) 14%, transparent);
+  --options-border-color: color-mix(in srgb, var(--v-primary) 25%, transparent);
+  --attachment-bg: #1e1e22;
+  --attachment-border: transparent;
+  --attachment-control-bg: rgba(0, 0, 0, 0.3);
+  --attachment-control-border: transparent;
+  --attachment-control-hover-bg: rgba(0, 0, 0, 0.7);
+  --grid-color: color-mix(in srgb, var(--ink) 7%, transparent);
+  --progress-bg: color-mix(in srgb, var(--ink) 13%, transparent);
+  --improvement-text: #ffffff;
+  --improvement-border: color-mix(in srgb, var(--v-primary) 30%, transparent);
+  --improvement-button-text: #ffffff;
+
+  /* No shadows */
+  --shadow-key-umbra-opacity: 0;
+  --shadow-key-penumbra-opacity: 0;
+  --shadow-ambient-shadow-opacity: 0;
+  --task-shadow: none;
+  --task-shadow-sub-task: none;
+  --task-selected-shadow: none;
+  --card-shadow: none;
+  --banner-shadow: none;
+  --bottom-nav-shadow: none;
+  --whiteframe-shadow-1dp: none;
+  --whiteframe-shadow-2dp: none;
+  --whiteframe-shadow-3dp: none;
+  --whiteframe-shadow-4dp: none;
+  --whiteframe-shadow-6dp: none;
+  --whiteframe-shadow-8dp: none;
+  --whiteframe-shadow-12dp: none;
+  --whiteframe-shadow-24dp: none;
+  --hover-controls-border: none;
+  --hover-controls-border-opacity: 0;
+
+  --hover-bg-opacity: 0.04;
+  --focus-bg-opacity: 0.08;
+  --pressed-bg-opacity: 0.12;
+  --disabled-opacity: 0.38;
+
+  --mat-theme-surface: var(--card-bg);
+  --mat-theme-on-surface: var(--text-color);
+  --mat-theme-background: var(--bg);
+  --mat-theme-primary: var(--v-primary);
+}
+
+/* Hide gradient backgrounds */
+body::before,
+body .first-line:hover .hover-controls::before {
+  display: none !important;
+}
+
+body,
+body.isDarkTheme {
+  background-color: var(--bg);
+  color: var(--text-color);
+}
+body .page-wrapper,
+body.isDarkTheme .page-wrapper {
+  color: var(--text-color);
+}
+
+a,
+body a[href],
+body.isDarkTheme a[href] {
+  color: var(--c-accent);
+  text-decoration: none;
+  transition: opacity var(--transition-fast);
+}
+a:hover,
+body a[href]:hover,
+body.isDarkTheme a[href]:hover {
+  opacity: 0.8;
+}
+
+*:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+code,
+pre {
+  background-color: #28282d;
+  color: var(--ink);
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+
+/* =====================================================================
+ * FLAT: colours and sizes to tweak
+ * ===================================================================== */
+body.isDarkTheme {
+  --task-first-line-min-height: 48px; /* row height */
+  --v-title-size: 15px; /* task titles */
+}
+html,
+body.isDarkTheme {
+  --v-primary: #5b9bff; /* blue: buttons, links, selection */
+  --v-second: #f4523f; /* red: the running task, together with the blue */
+  --v-high: #ff7161; /* high priority, overdue */
+  --v-medium: #f5bd3f; /* medium priority, deadline coming up */
+  --v-low: #5cc9a7; /* low priority */
+
+  /* The app paints these from the current project or tag. Replacing them keeps
+     one accent everywhere. Project and tag icons keep their colours. They share
+     a rule with the colours above so tools/theme-assets.test.js can resolve
+     them and check their contrast. */
+  --palette-primary-50: color-mix(in srgb, var(--v-primary) 12%, #ffffff) !important;
+  --palette-primary-contrast-50: #0e0e10 !important;
+  --palette-primary-100: color-mix(in srgb, var(--v-primary) 25%, #ffffff) !important;
+  --palette-primary-contrast-100: #0e0e10 !important;
+  --palette-primary-200: color-mix(in srgb, var(--v-primary) 50%, #ffffff) !important;
+  --palette-primary-contrast-200: #0e0e10 !important;
+  --palette-primary-300: color-mix(in srgb, var(--v-primary) 70%, #ffffff) !important;
+  --palette-primary-contrast-300: #0e0e10 !important;
+  --palette-primary-400: color-mix(in srgb, var(--v-primary) 86%, #ffffff) !important;
+  --palette-primary-contrast-400: #0e0e10 !important;
+  --palette-primary-500: var(--v-primary) !important;
+  --palette-primary-contrast-500: #0e0e10 !important;
+  --palette-primary-600: color-mix(in srgb, var(--v-primary) 88%, #0c0c14) !important;
+  --palette-primary-contrast-600: #0e0e10 !important;
+  --palette-primary-700: color-mix(in srgb, var(--v-primary) 74%, #0c0c14) !important;
+  --palette-primary-contrast-700: #ffffff !important;
+  --palette-primary-800: color-mix(in srgb, var(--v-primary) 58%, #0c0c14) !important;
+  --palette-primary-contrast-800: #ffffff !important;
+  --palette-primary-900: color-mix(in srgb, var(--v-primary) 42%, #0c0c14) !important;
+  --palette-primary-contrast-900: #ffffff !important;
+  --palette-accent-50: color-mix(in srgb, var(--v-primary) 12%, #ffffff) !important;
+  --palette-accent-contrast-50: #0e0e10 !important;
+  --palette-accent-100: color-mix(in srgb, var(--v-primary) 25%, #ffffff) !important;
+  --palette-accent-contrast-100: #0e0e10 !important;
+  --palette-accent-200: color-mix(in srgb, var(--v-primary) 50%, #ffffff) !important;
+  --palette-accent-contrast-200: #0e0e10 !important;
+  --palette-accent-300: color-mix(in srgb, var(--v-primary) 70%, #ffffff) !important;
+  --palette-accent-contrast-300: #0e0e10 !important;
+  --palette-accent-400: color-mix(in srgb, var(--v-primary) 86%, #ffffff) !important;
+  --palette-accent-contrast-400: #0e0e10 !important;
+  --palette-accent-500: var(--v-primary) !important;
+  --palette-accent-contrast-500: #0e0e10 !important;
+  --palette-accent-600: color-mix(in srgb, var(--v-primary) 88%, #0c0c14) !important;
+  --palette-accent-contrast-600: #0e0e10 !important;
+  --palette-accent-700: color-mix(in srgb, var(--v-primary) 74%, #0c0c14) !important;
+  --palette-accent-contrast-700: #ffffff !important;
+  --palette-accent-800: color-mix(in srgb, var(--v-primary) 58%, #0c0c14) !important;
+  --palette-accent-contrast-800: #ffffff !important;
+  --palette-accent-900: color-mix(in srgb, var(--v-primary) 42%, #0c0c14) !important;
+  --palette-accent-contrast-900: #ffffff !important;
+  --palette-warn-50: color-mix(in srgb, var(--v-high) 12%, #ffffff) !important;
+  --palette-warn-contrast-50: #0e0e10 !important;
+  --palette-warn-100: color-mix(in srgb, var(--v-high) 25%, #ffffff) !important;
+  --palette-warn-contrast-100: #0e0e10 !important;
+  --palette-warn-200: color-mix(in srgb, var(--v-high) 50%, #ffffff) !important;
+  --palette-warn-contrast-200: #0e0e10 !important;
+  --palette-warn-300: color-mix(in srgb, var(--v-high) 70%, #ffffff) !important;
+  --palette-warn-contrast-300: #0e0e10 !important;
+  --palette-warn-400: color-mix(in srgb, var(--v-high) 86%, #ffffff) !important;
+  --palette-warn-contrast-400: #0e0e10 !important;
+  --palette-warn-500: var(--v-high) !important;
+  --palette-warn-contrast-500: #0e0e10 !important;
+  --palette-warn-600: color-mix(in srgb, var(--v-high) 88%, #0c0c14) !important;
+  --palette-warn-contrast-600: #0e0e10 !important;
+  --palette-warn-700: color-mix(in srgb, var(--v-high) 74%, #0c0c14) !important;
+  --palette-warn-contrast-700: #ffffff !important;
+  --palette-warn-800: color-mix(in srgb, var(--v-high) 58%, #0c0c14) !important;
+  --palette-warn-contrast-800: #ffffff !important;
+  --palette-warn-900: color-mix(in srgb, var(--v-high) 42%, #0c0c14) !important;
+  --palette-warn-contrast-900: #ffffff !important;
+}
+
+body.isDarkTheme {
+  --c-primary: var(--palette-primary-500);
+  --c-accent: var(--palette-accent-500);
+  --c-warn: var(--palette-warn-500);
+  --brand: var(--v-primary);
+  --focus-ring: var(--v-primary);
+
+  --surface-0: #0f0f11;
+  --surface-1: #131315;
+  --surface-2: #1e1e22;
+  --surface-3: #28282d;
+  --surface-4: #3c3c43;
+  --ink-strong: #ffffff;
+  --ink-muted: #b4b3b9;
+  --text-color-muted: #b4b3b9;
+  --separator: #313137;
+  --divider: #313137;
+  --scrim: rgba(0, 0, 0, 0.6);
+  --bg: #131315;
+  --bg-darker: #0f0f11;
+  --sidenav-bg: #0f0f11;
+  --card-bg: #1e1e22;
+  --separator-color: #313137;
+  --divider-color: #313137;
+  --extra-border-color: #3c3c43;
+
+  /* Flat rows with a thin line between them */
+  --task-c-bg: transparent;
+  --task-c-bg-done: transparent;
+  --sub-task-c-bg: transparent;
+  --sub-task-c-bg-done: transparent;
+  --sub-task-c-bg-in-selected: transparent;
+  --task-border: none;
+  --task-separator: 1px solid var(--separator-color);
+  --task-row-edge: var(--task-separator);
+  --task-border-radius: 0px;
+  --task-list-row-gap: 0px;
+  --task-c-selected-bg: color-mix(in srgb, var(--v-primary) 15%, #131315);
+  --task-c-current-bg: color-mix(in srgb, var(--v-primary) 24%, #131315);
+  --task-current-shadow: inset 3px 0 0 var(--v-primary);
+  --task-is-done-dim-opacity: 0.6; /* finished tasks: dimmed but readable */
+
+  --sidenav-item-active-bg: color-mix(in srgb, var(--v-primary) 20%, transparent);
+  --sidenav-active-text: color-mix(in srgb, var(--v-primary) 70%, white);
+  --sidenav-hover-bg: color-mix(in srgb, white 5%, transparent);
+}
+
+/* Cards stay cards in the planner and on boards */
+body.isDarkTheme planner-task {
+  --task-c-bg: var(--surface-2);
+  --task-border: 1px solid var(--surface-3);
+  --task-row-edge: var(--task-border);
+  --task-border-radius: 8px;
+  --task-list-row-gap: 6px;
+}
+
+/* Barely-there hover, so the selected row stays the obvious one */
+@media (hover: hover) {
+  body.isDarkTheme
+    task:not(.isSelected):not(.isCurrent):not(.isMultiSelected):hover:not(
+      :has(task:hover)
+    )
+    > swipe-block
+    > .inner-wrapper
+    > .inner-wrapper
+    > .box {
+    background-color: color-mix(in srgb, white 3%, transparent);
+  }
+}
+
+/* Titles first, everything else quieter. Touch screens keep the app's own
+   size, which avoids a zoom glitch on iPhones. */
+body.isDarkTheme.isMousePrimary task .task-title {
+  font-size: var(--v-title-size);
+}
+body.isDarkTheme task .task-title {
+  font-weight: 400;
+}
+body.isDarkTheme main-header .page-title {
+  color: var(--ink-strong);
+}
+body.isDarkTheme .task-section .collapsible-title {
+  font-size: var(--font-size-md) !important;
+  font-weight: 700 !important;
+  letter-spacing: normal !important;
+  color: var(--ink-strong) !important;
+}
+/* The first row already draws a line; a second one under the heading doubles it */
+body.isDarkTheme .task-section.isExpanded > .collapsible-header {
+  border-bottom-color: transparent !important;
+}
+
+/* Round checkboxes, coloured by priority. The priority icon stays in the
+   row, so colour is not the only sign. */
+body.isDarkTheme {
+  --done-toggle-glyph-size: 24px;
+}
+body.isDarkTheme done-toggle {
+  --_ring: var(--text-color-muted);
+  --_fill: transparent;
+}
+body.isDarkTheme .first-line:has(task-priority-indicator[data-priority='3']) done-toggle,
+body.isDarkTheme
+  planner-task:has(task-priority-indicator[data-priority='3'])
+  done-toggle {
+  --_ring: var(--v-high);
+  --_fill: color-mix(in srgb, var(--v-high) 18%, transparent);
+}
+body.isDarkTheme .first-line:has(task-priority-indicator[data-priority='2']) done-toggle,
+body.isDarkTheme
+  planner-task:has(task-priority-indicator[data-priority='2'])
+  done-toggle {
+  --_ring: var(--v-medium);
+  --_fill: color-mix(in srgb, var(--v-medium) 18%, transparent);
+}
+body.isDarkTheme .first-line:has(task-priority-indicator[data-priority='1']) done-toggle,
+body.isDarkTheme
+  planner-task:has(task-priority-indicator[data-priority='1'])
+  done-toggle {
+  --_ring: var(--v-low);
+  --_fill: color-mix(in srgb, var(--v-low) 18%, transparent);
+}
+body.isDarkTheme done-toggle .done-shape {
+  rx: 9.5px;
+  ry: 9.5px;
+  stroke: var(--_ring) !important;
+  fill: var(--_fill) !important;
+  opacity: 1 !important;
+}
+body.isDarkTheme done-toggle .done-check {
+  stroke: var(--_ring) !important;
+}
+
+/* The app only draws the tick as an animation, so it goes missing when
+   animations are off. This keeps it visible either way. */
+body.isDarkTheme done-toggle.is-done .done-check {
+  stroke-dashoffset: 0;
+  opacity: 1;
+}
+
+/* Task rows: the priority icon sits just before the checkbox instead of at the
+   far end, where it pushed the dates out of line */
+body.isDarkTheme task .first-line {
+  padding-inline-start: 6px;
+}
+body.isDarkTheme task .all-controls-wrapper:has(> task-priority-indicator) {
+  position: static;
+}
+body.isDarkTheme task .first-line task-priority-indicator {
+  --task-priority-icon-size: 14px;
+  position: absolute;
+  inset-inline-start: 4px;
+  top: 50%;
+  margin: 0;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+/* The open task is a rounded block, like the running one */
+body.isDarkTheme task.isSelected > swipe-block > .inner-wrapper > .inner-wrapper > .box {
+  border-radius: 8px !important;
+}
+
+/* Sidebar: quiet icons; only the current page is coloured */
+body.isDarkTheme .nav-list .nav-link:not(.active) .nav-icon {
+  opacity: 0.85;
+}
+
+/* =====================================================================
+ * FLAT: layout fixes
+ * ===================================================================== */
+
+/* Digits that line up in the time column */
+body {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Dates: small icon next to the label instead of the label printed over it.
+   The icon stays because it carries meaning: flag = deadline, alarm = reminder. */
+body task .schedule-btn.schedule-btn,
+body task .deadline-btn.deadline-btn,
+body planner-task .schedule-btn.schedule-btn {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: auto !important;
+  padding: 0 6px !important;
+  flex-shrink: 0;
+}
+body task .schedule-btn mat-icon,
+body task .deadline-btn mat-icon,
+body planner-task .schedule-btn mat-icon {
+  flex-shrink: 0;
+  width: 14px !important;
+  height: 14px !important;
+  font-size: 14px !important;
+  line-height: 14px !important;
+}
+body task .schedule-btn .time-badge.time-badge,
+body task .deadline-btn .time-badge.time-badge,
+body planner-task .schedule-btn .time-badge.time-badge {
+  position: static;
+  transform: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none !important;
+}
+/* Overdue and deadline dates: full strength, and dark or light enough to read.
+   --role-label-weight is the app's own per-mode mix for coloured labels. */
+body task .schedule-btn[data-scheduled-date-color='overdue'],
+body task .deadline-btn.mat-warn,
+body task .deadline-btn.mat-accent,
+body planner-task .schedule-btn[data-scheduled-date-color='overdue'] {
+  opacity: 1 !important;
+}
+body task .schedule-btn[data-scheduled-date-color='overdue'] .time-badge.time-badge,
+body task .deadline-btn.mat-warn .time-badge.time-badge,
+body
+  planner-task
+  .schedule-btn[data-scheduled-date-color='overdue']
+  .time-badge.time-badge {
+  color: color-mix(
+    in srgb,
+    var(--c-warn) var(--role-label-weight),
+    var(--ink-strong)
+  ) !important;
+}
+body task .deadline-btn.mat-accent .time-badge.time-badge {
+  color: color-mix(
+    in srgb,
+    var(--c-accent) var(--role-label-weight),
+    var(--ink-strong)
+  ) !important;
+}
+
+/* Same width for every date, so the durations beside them line up */
+@media (min-width: 600px) {
+  body task .schedule-btn.schedule-btn,
+  body planner-task .schedule-btn.schedule-btn {
+    min-width: 80px;
+    justify-content: flex-start;
+  }
+}
+
+/* Only dates that need attention get a colour: red when overdue, yellow
+   for a deadline coming up */
+body.isDarkTheme task .schedule-btn:not([data-scheduled-date-color='overdue']),
+body.isDarkTheme task .deadline-btn:not(.mat-warn):not(.mat-accent),
+body.isDarkTheme planner-task .schedule-btn:not([data-scheduled-date-color='overdue']) {
+  color: var(--text-color-muted) !important;
+  opacity: 1 !important;
+}
+body.isDarkTheme task .deadline-btn.mat-accent {
+  --c-accent: var(--v-medium);
+}
+
+/* Dates and deadlines share one column width and one left edge */
+@media (min-width: 600px) {
+  body.isDarkTheme task .schedule-btn.schedule-btn,
+  body.isDarkTheme task .deadline-btn.deadline-btn {
+    min-width: 80px;
+    justify-content: flex-start !important;
+  }
+}
+
+/* Timed planner entries already hold a card, so they need no lines */
+body.isDarkTheme planner-day .scheduled-items > .scheduled-item {
+  border-color: transparent !important;
+}
+
+/* Sidebar: same inset pill at both nesting levels. Expanded sidebar only. */
+body .nav-sidenav.fullMode .nav-list .nav-link.nav-link {
+  margin-inline: 8px;
+  padding-inline-start: 8px;
+  border-radius: var(--radius-md);
+}
+body .nav-sidenav.fullMode .nav-list .nav-child-item .nav-link.nav-link {
+  margin-inline-start: 0;
+  padding-inline-start: 16px;
+}
+
+/* The running task's progress line runs along the bottom edge of the row
+   instead of through the tags */
+body.isDarkTheme task progress-bar::after {
+  top: 1px;
+}
+
+/* The running task's progress line runs along the bottom edge of the row
+   instead of through the tags */
+body.isDarkTheme task progress-bar::after {
+  top: 1px;
+}
+
+/* =====================================================================
+ * KOREA: red and blue light on neutral black
+ *   surfaces  neutral everywhere: sidebar, lists, detail panel
+ *   blue      where you are and what you can do: current page, open task,
+ *             buttons, outlines, tasks still to do
+ *   red       what is live or done: running task, finished tasks,
+ *             and the names of sidebar groups
+ * ===================================================================== */
+html {
+  --panel: #1a1a1d; /* sidebar, detail panel, bottom bar on phones */
+  --red-text: #ff8b7d; /* group names and open/close arrows */
+  --blue-text: #8fb8ff; /* task circles and detail panel icons */
+
+  /* Light: 0% turns every glow off, 100% is full strength */
+  --glow: 70%;
+  --blue-light: #2f7dff; /* lit blue: play button, current page */
+  --red-light: #f03a2c; /* lit red: pause button */
+}
+
+/* Neutral panels */
+body.isDarkTheme {
+  --sidenav-bg: var(--panel);
+  --sidenav-bg-mobile: var(--panel);
+  --bottom-nav-bg: var(--panel);
+  --sidenav-item-active-bg: linear-gradient(90deg, #1f63d8, #17489c);
+  --sidenav-active-text: #ffffff;
+  --sidenav-hover-bg: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+body.isDarkTheme right-panel .side {
+  --bg: var(--panel);
+  --surface-1: var(--panel);
+  background: var(--panel);
+}
+
+/* Red: sidebar group names and every open/close arrow */
+body.isDarkTheme .nav-link:has(.expand-icon) .nav-label,
+body.isDarkTheme .nav-link .expand-icon,
+body.isDarkTheme .task-section .collapsible-expand-icon {
+  color: var(--red-text) !important;
+}
+
+/* Blue: tasks still to do, and the task that is open in the detail panel */
+body.isDarkTheme done-toggle {
+  --_ring: color-mix(in srgb, var(--blue-text) 85%, var(--panel));
+}
+body.isDarkTheme {
+  --task-c-selected-bg: #1b2130;
+}
+body.isDarkTheme
+  task.isSelected:not(.isCurrent)
+  > swipe-block
+  > .inner-wrapper
+  > .inner-wrapper
+  > .box {
+  --task-c-selected-bg:
+    linear-gradient(var(--v-primary), var(--v-primary)) left / 3px 100% no-repeat,
+    linear-gradient(90deg, #1d2c4c, #1b2130 60%);
+  box-shadow: -10px 0 20px -10px
+    color-mix(in srgb, var(--v-primary) var(--glow), transparent);
+}
+body.isDarkTheme right-panel task-detail-item mat-icon {
+  color: var(--blue-text);
+}
+
+/* The running task goes from red to blue, with a two-colour edge */
+body.isDarkTheme {
+  --task-current-shadow:
+    -10px 0 22px -10px color-mix(in srgb, var(--v-second) var(--glow), transparent),
+    10px 0 22px -10px color-mix(in srgb, var(--v-primary) var(--glow), transparent);
+}
+body.isDarkTheme task.isCurrent > swipe-block > .inner-wrapper > .inner-wrapper > .box {
+  background:
+    linear-gradient(90deg, #ffffff 1px, transparent 2px),
+    linear-gradient(var(--v-second) 50%, var(--v-primary) 50%) left / 4px 100% no-repeat,
+    linear-gradient(90deg, #7a1a15, #2a1c2a 50%, #173f80) !important;
+}
+body.isDarkTheme task done-toggle .play-indicator {
+  fill: #ffffff !important;
+}
+body.isDarkTheme task progress-bar::after {
+  background: linear-gradient(90deg, #ff9a8e, #ffffff 35% 65%, #9cc3ff);
+  border-radius: 3px;
+  box-shadow:
+    -6px 4px 8px 0 color-mix(in srgb, var(--v-second) var(--glow), transparent),
+    6px 4px 8px 0 color-mix(in srgb, var(--v-primary) var(--glow), transparent);
+}
+
+/* Finished tasks get a seal-red check */
+body.isDarkTheme done-toggle.is-done {
+  --_ring: #d23c2c !important;
+  --_fill: #d23c2c !important;
+}
+body.isDarkTheme done-toggle.is-done .done-check {
+  stroke: #ffffff !important;
+}
+
+/* --- Light ------------------------------------------------------------- */
+
+/* Play button: lit blue with a red ring. While a task runs the two swap. */
+body.isDarkTheme play-button .play-btn:not(:disabled) {
+  --_fill: var(--blue-light);
+  --_ring: var(--v-second);
+  color: #ffffff !important;
+  background: radial-gradient(
+    circle at 50% 38%,
+    color-mix(in srgb, var(--_fill) 82%, white),
+    var(--_fill) 45%,
+    color-mix(in srgb, var(--_fill) 72%, black)
+  ) !important;
+  box-shadow:
+    0 0 0 2px #131315,
+    0 0 0 3.5px color-mix(in srgb, var(--_ring) 80%, white),
+    0 0 12px 3px color-mix(in srgb, var(--_ring) var(--glow), transparent) !important;
+}
+body.isDarkTheme play-button .play-btn.mat-accent:not(:disabled) {
+  --_fill: var(--red-light);
+  --_ring: var(--v-primary);
+}
+
+/* The running task's name in the header: a red outline */
+body.isDarkTheme tracked-task-pill {
+  --c-accent: color-mix(in srgb, var(--v-second) 85%, white);
+}
+body.isDarkTheme tracked-task-pill .current-task-title {
+  box-shadow: 0 0 10px
+    color-mix(in srgb, var(--v-second) calc(var(--glow) * 0.6), transparent);
+}
+
+/* Current page: a blue light with a white edge */
+body.isDarkTheme .nav-list .nav-link.active,
+body.isDarkTheme .mobile-bottom-nav .nav-button.active {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--v-primary) 75%, white),
+    0 0 12px color-mix(in srgb, var(--blue-light) var(--glow), transparent) !important;
+}
+
+/* Buttons: outlined ones are lit lines, filled ones are lit surfaces */
+body.isDarkTheme .mat-mdc-outlined-button:not(:disabled) {
+  --_c: var(--v-primary);
+  border-color: color-mix(in srgb, var(--_c) 80%, white) !important;
+  box-shadow:
+    0 0 9px color-mix(in srgb, var(--_c) calc(var(--glow) * 0.65), transparent),
+    inset 0 0 9px color-mix(in srgb, var(--_c) calc(var(--glow) * 0.3), transparent) !important;
+}
+body.isDarkTheme .mat-mdc-outlined-button.mat-warn:not(:disabled) {
+  --_c: var(--v-second);
+}
+body.isDarkTheme .mat-mdc-unelevated-button.mat-primary:not(:disabled),
+body.isDarkTheme .mat-mdc-raised-button.mat-primary:not(:disabled),
+body.isDarkTheme .mat-mdc-fab.mat-primary:not(:disabled) {
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--v-primary) 72%, white),
+    var(--v-primary) 55%
+  );
+  box-shadow: 0 0 14px color-mix(in srgb, var(--blue-light) var(--glow), transparent) !important;
+}
+@media (hover: hover) {
+  body.isDarkTheme .mat-mdc-outlined-button:not(:disabled):hover {
+    box-shadow:
+      0 0 14px color-mix(in srgb, var(--_c) var(--glow), transparent),
+      inset 0 0 12px color-mix(in srgb, var(--_c) calc(var(--glow) * 0.45), transparent) !important;
+  }
+}
+
+/* Outline around the row or control you are on */
+body.isDarkTheme.isMousePrimary
+  task:focus
+  > swipe-block
+  > .inner-wrapper
+  > .inner-wrapper
+  > .box,
+body.isDarkTheme
+  task:focus-visible
+  > swipe-block
+  > .inner-wrapper
+  > .inner-wrapper
+  > .box {
+  outline: 1.5px solid color-mix(in srgb, var(--v-primary) 70%, white);
+  box-shadow:
+    0 0 12px color-mix(in srgb, var(--v-primary) calc(var(--glow) * 0.8), transparent),
+    inset 0 0 12px
+      color-mix(in srgb, var(--v-primary) calc(var(--glow) * 0.3), transparent);
+}
+body.isDarkTheme *:focus-visible:not(task) {
+  outline-color: color-mix(in srgb, var(--v-primary) 70%, white);
+  box-shadow: 0 0 10px
+    color-mix(in srgb, var(--v-primary) calc(var(--glow) * 0.65), transparent);
+}
+
+/* Thin blades along the panels: red on the left, blue on the right */
+@media (min-width: 600px) {
+  body.isDarkTheme magic-side-nav .nav-sidenav:not(.mobile) {
+    border-right-color: color-mix(in srgb, var(--v-second) 75%, white);
+    box-shadow: 0 0 14px
+      color-mix(in srgb, var(--v-second) calc(var(--glow) * 0.8), transparent);
+  }
+  body.isDarkTheme right-panel .side {
+    border-left-color: color-mix(in srgb, var(--v-primary) 75%, white);
+    box-shadow: 0 0 14px
+      color-mix(in srgb, var(--v-primary) calc(var(--glow) * 0.8), transparent);
+  }
+}
+
+/* The running card in the planner and on boards, same red to blue */
+body.isDarkTheme planner-task.isCurrent {
+  background:
+    linear-gradient(var(--v-second) 50%, var(--v-primary) 50%) left / 3px 100% no-repeat,
+    linear-gradient(90deg, #7a1a15, #2a1c2a 50%, #173f80) !important;
+}
+body.isDarkTheme planner-task done-toggle .play-indicator {
+  fill: #ffffff !important;
+}
