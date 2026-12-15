@@ -45,7 +45,7 @@ SPork is all of Super Productivity, private and offline, plus changes made for o
 **Today:** SPork works the same as upstream, except:
 
 - It has its own identity, and its feedback links and update check point to SPork.
-- A new install starts on the Korea theme, in dark mode.
+- A new install starts on the Korea theme, in dark mode, with the donate page off.
 - The Android widget hides completed tasks, and a task added with its "+" can be ticked off before the app runs.
 
 **Ideas, not commitments.** Don't design around these until the maintainer confirms them:
