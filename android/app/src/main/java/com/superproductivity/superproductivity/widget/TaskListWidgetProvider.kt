@@ -96,6 +96,11 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                 LocalBroadcastManager.getInstance(context)
                     .sendBroadcast(Intent(ACTION_WIDGET_DONE_DRAIN))
                 scheduleDoneGraceRefresh(context, taskId, setDone)
+                // Last: binder calls that must not hold back the checked box. The
+                // alarms stay armed for an undo (see WidgetTickReminders.kt).
+                if (setDone) {
+                    dismissReminderNotificationsForTask(context, taskId)
+                }
             }
 
             intent.getBooleanExtra(EXTRA_OPEN_APP, false) -> {

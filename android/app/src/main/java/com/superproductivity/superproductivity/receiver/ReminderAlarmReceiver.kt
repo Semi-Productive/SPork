@@ -16,6 +16,8 @@ import com.superproductivity.superproductivity.service.SuperSyncBackgroundProvid
 import com.superproductivity.superproductivity.service.TrackingForegroundService
 import com.superproductivity.superproductivity.service.buildPayloadDecryptor
 import com.superproductivity.superproductivity.service.resolveFiredAlarm
+import com.superproductivity.superproductivity.widget.WidgetDoneQueue
+import com.superproductivity.superproductivity.widget.isReminderForWidgetDoneTask
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -97,6 +99,13 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         // reached this phone are not tracked by the app and would still ring.
         if (BackgroundReminderSettingsStore.get(context).isDisabled) {
             Log.d(TAG, "Reminders disabled, dropping alarm: id=$notificationId")
+            ReminderNotificationHelper.cancelReminder(context, notificationId)
+            return
+        }
+
+        // Ticked done on the widget and not yet applied by the app (SPork).
+        if (isReminderForWidgetDoneTask(relatedId, WidgetDoneQueue.peek(context))) {
+            Log.d(TAG, "Task ticked done on the widget, dropping alarm: id=$notificationId")
             ReminderNotificationHelper.cancelReminder(context, notificationId)
             return
         }
