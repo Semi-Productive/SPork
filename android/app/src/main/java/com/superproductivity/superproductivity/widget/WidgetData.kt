@@ -11,8 +11,9 @@ data class WidgetTask(
     val isDone: Boolean,
     val projectColor: String?,
     /**
-     * A quick add the app has not imported yet, or a recurring task it has not
-     * created yet; either way there is no task to toggle.
+     * A recurring task the app has not created yet (a coming day's row), so there
+     * is no task to toggle. A quick add not imported yet is not pending: its
+     * capture id becomes its task id, so a tap on it can be queued.
      */
     val isPending: Boolean = false
 )
@@ -207,6 +208,10 @@ object WidgetData {
      * @param selectedSource the list this widget instance shows, or null for
      * Today. A list missing from the snapshot (deleted, archived or hidden project,
      * deleted tag, or a blob written before the field existed) falls back to Today.
+     * @param capturesJson [CaptureInbox.pendingJson]: the quick adds the app has not
+     * imported yet, listed above the snapshot's rows ([withPendingCaptures]) and
+     * shown done or left out by the same rule; also without a snapshot this
+     * version can read.
      * @param doneTapTimes when this device's widget checkbox last marked each task
      * done ([WidgetDoneQueue.peekDoneTapTimes]). Local instants only: a synced
      * `doneOn` comes from whichever device completed the task, with its clock.
@@ -218,13 +223,18 @@ object WidgetData {
         pendingDoneTargets: Map<String, Boolean> = emptyMap(),
         selectedSource: WidgetSource? = null,
         doneTapTimes: Map<String, Long> = emptyMap(),
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        capturesJson: String = "[]"
     ): List<WidgetTask> {
-        val root = JSONObject(json)
-        if (root.optInt("v", -1) != SUPPORTED_VERSION) {
-            return emptyList()
-        }
-        val tasksArray = selectedTasks(root, selectedSource, nowMs) ?: return emptyList()
+        // A blob this version cannot read has no rows of its own (fail closed).
+        val root = JSONObject(json).takeIf { it.optInt("v", -1) == SUPPORTED_VERSION }
+            ?: JSONObject()
+        val listTasks = selectedSource?.let { sourceTasks(root, it) }
+        val tasksArray = withPendingCaptures(
+            listTasks ?: activeDay(root, nowMs).optJSONArray("tasks") ?: JSONArray(),
+            capturesJson,
+            selectedSource?.takeIf { listTasks != null }
+        )
         val projectColors = root.optJSONObject("projectColors")
         val result = mutableListOf<WidgetTask>()
         for (i in 0 until tasksArray.length()) {
@@ -254,41 +264,6 @@ object WidgetData {
             )
         }
         return result
-    }
-
-    /** The selected list's tasks, or the Today list of the day [nowMs] falls in. */
-    private fun selectedTasks(
-        root: JSONObject,
-        selectedSource: WidgetSource?,
-        nowMs: Long
-    ): JSONArray? =
-        selectedSource?.let { sourceTasks(root, it) }
-            ?: activeDay(root, nowMs).optJSONArray("tasks")
-
-    /**
-     * Every task id in the list [parse] reads, done ones it does not list included,
-     * or none without a readable snapshot. For [withPendingCaptures]: a quick add
-     * the app has imported (its task has the capture's id) but not acknowledged yet
-     * must not come back as a pending row once its task is done and hidden.
-     */
-    fun snapshotTaskIds(
-        json: String,
-        selectedSource: WidgetSource? = null,
-        nowMs: Long = System.currentTimeMillis()
-    ): Set<String> = try {
-        val root = JSONObject(json)
-        val tasks = if (root.optInt("v", -1) == SUPPORTED_VERSION) {
-            selectedTasks(root, selectedSource, nowMs)
-        } else {
-            null
-        }
-        if (tasks == null) {
-            emptySet<String>()
-        } else {
-            (0 until tasks.length()).mapTo(HashSet<String>()) { tasks.getJSONObject(it).getString("id") }
-        }
-    } catch (e: Exception) {
-        emptySet<String>()
     }
 
     /**
@@ -404,48 +379,62 @@ object WidgetData {
 
     /**
      * Puts the title captures from [CaptureInbox.pendingJson] (widget quick adds)
-     * above the snapshot, newest first like the add bar's add-to-top. A capture
+     * above the snapshot rows [tasks], newest first like the add bar's add-to-top.
+     * Each becomes a row like an open snapshot task: the capture id becomes the
+     * task id, so its checkbox queues a tap ([WidgetDoneQueue]) that the app
+     * applies once it has imported the capture, and [parse] shows it done or
+     * leaves it out by the same rules as every other row. A capture
      * with a `projectId` (quick add on a project widget) is listed only on widgets
      * showing that project; one without, only on Today widgets — a tag or Overdue
      * widget's quick add goes to Today, so it lists none. This follows the
      * import contract (AndroidCaptureImportService), which files a capture in its
-     * project when that project is still usable and in Today otherwise. The
-     * capture id becomes the task id, so one already in the snapshot (imported,
-     * not yet acknowledged) shows once, or not at all when its task is done and
-     * hidden: [snapshotIds] ([snapshotTaskIds]) holds the hidden ones too.
+     * project when that project is still usable and in Today otherwise. One
+     * already in the snapshot (imported, not yet acknowledged) shows once, and not
+     * at all once its task is done and hidden: [tasks] holds the list's done tasks
+     * too. An unreadable inbox leaves the snapshot rows as they are.
      */
-    fun withPendingCaptures(
-        tasks: List<WidgetTask>,
+    private fun withPendingCaptures(
+        tasks: JSONArray,
         capturesJson: String,
-        selectedSource: WidgetSource? = null,
-        snapshotIds: Set<String> = emptySet()
-    ): List<WidgetTask> {
+        selectedSource: WidgetSource?
+    ): JSONArray {
         if (selectedSource != null && selectedSource !is WidgetSource.Project) {
             return tasks
         }
         val selectedProjectId = (selectedSource as? WidgetSource.Project)?.id
-        val known = tasks.mapTo(HashSet()) { it.id } + snapshotIds
-        val captures = JSONArray(capturesJson)
-        val pending = (0 until captures.length())
-            .map { captures.getJSONObject(it) }
-            .filter { it.getString("id") !in known }
-            // Each widget lists the quick adds headed for what it shows: its
-            // project, or Today for captures without one. isNull: optString
-            // maps JSON null to the string "null".
-            .filter {
-                val target = if (it.isNull("projectId")) null else it.optString("projectId", null)
-                target == selectedProjectId
-            }
-            .map {
-                WidgetTask(
-                    id = it.getString("id"),
-                    title = it.getString("title"),
-                    isDone = false,
-                    projectColor = null,
-                    isPending = true
-                )
-            }
-        return pending.asReversed() + tasks
+        val pending = try {
+            val known = (0 until tasks.length())
+                .mapTo(HashSet()) { tasks.getJSONObject(it).optString("id") }
+            val captures = JSONArray(capturesJson)
+            (0 until captures.length())
+                .map { captures.getJSONObject(it) }
+                .filter { it.getString("id") !in known }
+                // Each widget lists the quick adds headed for what it shows: its
+                // project, or Today for captures without one. isNull: optString
+                // maps JSON null to the string "null".
+                .filter {
+                    val target =
+                        if (it.isNull("projectId")) null else it.optString("projectId", null)
+                    target == selectedProjectId
+                }
+                // Raw title: short syntax is applied when the app imports it.
+                .map {
+                    JSONObject()
+                        .put("id", it.getString("id"))
+                        .put("title", it.getString("title"))
+                }
+        } catch (e: Exception) {
+            return tasks
+        }
+        if (pending.isEmpty()) {
+            return tasks
+        }
+        val rows = JSONArray()
+        pending.asReversed().forEach { rows.put(it) }
+        for (i in 0 until tasks.length()) {
+            rows.put(tasks.get(i))
+        }
+        return rows
     }
 
     /**

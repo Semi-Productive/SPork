@@ -29,6 +29,17 @@ class WidgetDoneQueueTest {
         assertEquals("""{"a":false}""", JSONObject(remaining!!).toString())
     }
 
+    // A tap on a quick add the app has not imported yet: Angular leaves it out of
+    // its acknowledgement until the import has created the task.
+    @Test
+    fun entryLeftOutOfTheAcknowledgementStays() {
+        val remaining = WidgetDoneQueue.withoutAcknowledged(
+            """{"a":true,"quick-add":true}""",
+            """{"a":true}""",
+        )
+        assertEquals("""{"quick-add":true}""", JSONObject(remaining!!).toString())
+    }
+
     @Test
     fun acknowledgingAnUnknownTaskChangesNothing() {
         val remaining = WidgetDoneQueue.withoutAcknowledged("""{"a":true}""", """{"gone":true}""")

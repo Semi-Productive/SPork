@@ -42,8 +42,15 @@ private class TaskListRemoteViewsFactory(
     override fun onDataSetChanged() {
         source = null
         val nowMs = System.currentTimeMillis()
+        // Separate try: an unreadable inbox must not hide the snapshot's tasks.
+        val captures = try {
+            CaptureInbox.forContext(context).pendingJson()
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to read pending quick adds", e)
+            "[]"
+        }
         var json = "{}"
-        val snapshot = try {
+        val allTasks = try {
             json = (context.applicationContext as App).keyValStore
                 .get(WidgetData.KEYVAL_KEY, "{}")
             // Same check as the header, so rows and header fall back to Today together.
@@ -54,23 +61,27 @@ private class TaskListRemoteViewsFactory(
                 WidgetDoneQueue.peek(context),
                 source,
                 WidgetDoneQueue.peekDoneTapTimes(context),
-                nowMs
+                nowMs,
+                captures
             )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to parse widget data", e)
-            emptyList()
-        }
-        // Separate try: an unreadable inbox must not hide the snapshot's tasks.
-        val allTasks = try {
-            WidgetData.withPendingCaptures(
-                snapshot,
-                CaptureInbox.forContext(context).pendingJson(),
-                source,
-                WidgetData.snapshotTaskIds(json, source, nowMs)
-            )
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to read pending quick adds", e)
-            snapshot
+            // An unreadable snapshot must not hide the quick adds either: list
+            // them as a widget without a snapshot does, on Today.
+            source = null
+            try {
+                WidgetData.parse(
+                    "{}",
+                    WidgetDoneQueue.peek(context),
+                    null,
+                    WidgetDoneQueue.peekDoneTapTimes(context),
+                    nowMs,
+                    captures
+                )
+            } catch (fallback: Exception) {
+                Log.e(TAG, "Failed to list pending quick adds", fallback)
+                emptyList()
+            }
         }
         hasMore = try {
             WidgetData.hasMoreTasks(allTasks, json, source, nowMs)
@@ -137,11 +148,12 @@ private class TaskListRemoteViewsFactory(
 
         // Checkbox toggles to the opposite of the DISPLAYED state; anywhere else
         // on the row opens the widget's list in the app (its project or tag, or
-        // Today, which also lists the overdue tasks).
-        // A pending quick add has no task to toggle yet, so its checkbox opens
-        // the list too, and the app imports the task there. The label names the
-        // task and the outcome: every row's checkbox would otherwise read the
-        // same to a screen reader.
+        // Today, which also lists the overdue tasks). A quick add not imported
+        // yet toggles too: its capture id becomes its task id.
+        // A recurring task of a coming day has no task to toggle yet, so its
+        // checkbox opens the list too, and the app creates the task there. The
+        // label names the task and the outcome: every row's checkbox would
+        // otherwise read the same to a screen reader.
         val openList = openListIntent()
         rv.setOnClickFillInIntent(
             R.id.widget_done_checkbox,

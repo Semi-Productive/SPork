@@ -84,6 +84,25 @@ const parseCaptures = (json: string): AndroidCapture[] => {
 };
 
 /**
+ * Ids of the title captures waiting to be imported, each the id its task will
+ * get. The widget lists these (WidgetData.withPendingCaptures), so a done tap
+ * can name one before its task exists. Null if the inbox cannot be read.
+ */
+export const readPendingCaptureIds = (
+  inbox: AndroidCaptureInbox | null,
+): ReadonlySet<string> | null => {
+  if (!inbox) {
+    return new Set();
+  }
+  try {
+    const json = inbox.getPendingCaptures();
+    return json === null ? null : new Set(parseCaptures(json).map((c) => c.id));
+  } catch {
+    return null;
+  }
+};
+
+/**
  * Imports CaptureInbox.kt: Android shares, and title-only tasks typed into the
  * widget's quick add (or left by the removed startup quick-add overlay of an
  * older app version).

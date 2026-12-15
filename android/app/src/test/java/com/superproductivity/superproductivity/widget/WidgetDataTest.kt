@@ -391,12 +391,16 @@ class WidgetDataTest {
     fun tagAndOverdueWidgetsListNoQuickAdds() {
         // Their "+" files into Today, so the capture shows on Today widgets only.
         val captures = """[{"id":"today","title":"Today"},{"id":"p1-add","title":"P1","projectId":"p1"}]"""
-        assertTrue(
-            WidgetData.withPendingCaptures(emptyList(), captures, WidgetSource.Tag("g1")).isEmpty()
-        )
-        assertTrue(
-            WidgetData.withPendingCaptures(emptyList(), captures, WidgetSource.Overdue).isEmpty()
-        )
+        for (source in listOf(WidgetSource.Tag("g1"), WidgetSource.Overdue)) {
+            assertEquals(
+                WidgetData.parse(blobWithTagAndOverdue, selectedSource = source),
+                WidgetData.parse(
+                    blobWithTagAndOverdue,
+                    selectedSource = source,
+                    capturesJson = captures
+                )
+            )
+        }
     }
 
     @Test
@@ -805,51 +809,78 @@ class WidgetDataTest {
 
     @Test
     fun showsQuickAddsNotYetImportedAboveTheSnapshotNewestFirst() {
-        val tasks = WidgetData.withPendingCaptures(WidgetData.parse(blob), captures)
-        assertEquals(listOf("c2", "c1", "t1", "t3"), tasks.map { it.id })
-        // Raw title: short syntax is only applied when the app imports it.
+        val tasks = WidgetData.parse(blob, capturesJson = captures)
+        assertEquals(listOf("c2", "c1") + WidgetData.parse(blob).map { it.id }, tasks.map { it.id })
+        // Raw title: short syntax is only applied when the app imports it. Not
+        // pending: the capture id becomes the task id, so it can be checked off.
         assertEquals(
-            WidgetTask("c1", "Older @tomorrow", isDone = false, projectColor = null, isPending = true),
+            WidgetTask("c1", "Older @tomorrow", isDone = false, projectColor = null),
             tasks[1]
         )
-        assertTrue(tasks.drop(2).none { it.isPending })
+        assertTrue(tasks.none { it.isPending })
     }
 
     @Test
     fun aQuickAddAlreadyInTheSnapshotIsShownOnce() {
         // Imported (capture id = task id) but not yet acknowledged.
-        val imported = WidgetData.parse(blob.replace("\"t1\"", "\"c1\""))
-        val tasks = WidgetData.withPendingCaptures(imported, captures)
-        assertEquals(listOf("c2", "c1", "t3"), tasks.map { it.id })
-        assertEquals(false, tasks[1].isPending)
+        val imported = blob.replace("\"t1\"", "\"c1\"")
+        val tasks = WidgetData.parse(imported, capturesJson = captures)
+        assertEquals(listOf("c2") + WidgetData.parse(imported).map { it.id }, tasks.map { it.id })
+        assertEquals("c1", tasks[1].id)
+        // The snapshot's row, with its project.
+        assertEquals("#ff0000", tasks[1].projectColor)
     }
 
     @Test
     fun aQuickAddWhoseTaskIsDoneAndHiddenIsNotListedAgain() {
         // Imported done, not yet acknowledged, and outside any grace: the task is
-        // hidden, and the capture must not come back as a pending row.
+        // hidden, and the capture must not come back as a quick-add row.
         val json =
             """{"v":1,"tasks":[{"id":"c1","title":"Buy milk","isDone":true},{"id":"t1","title":"Open","isDone":false}]}"""
-        val tasks = WidgetData.withPendingCaptures(
-            WidgetData.parse(json, nowMs = 2_000L),
-            """[{"id":"c1","title":"Buy milk"}]""",
-            snapshotIds = WidgetData.snapshotTaskIds(json, nowMs = 2_000L)
+        val tasks = WidgetData.parse(
+            json,
+            nowMs = 2_000L,
+            capturesJson = """[{"id":"c1","title":"Buy milk"}]"""
         )
         assertEquals(listOf("t1"), tasks.map { it.id })
-    }
-
-    @Test
-    fun snapshotTaskIdsAreThoseOfTheSelectedListHiddenOnesIncluded() {
-        assertEquals(setOf("t1", "t2", "t3"), WidgetData.snapshotTaskIds(blob, nowMs = 2_000L))
-        assertEquals(setOf("t1"), WidgetData.snapshotTaskIds(blob, WidgetSource.Project("p1"), 2_000L))
-        assertTrue(WidgetData.snapshotTaskIds("{}").isEmpty())
-        assertTrue(WidgetData.snapshotTaskIds("not json").isEmpty())
+        // The same on a project widget, whose list holds the hidden done task too.
+        val projectJson =
+            """{"v":1,"tasks":[],"projects":[{"id":"p1","title":"Work","tasks":[{"id":"c1","title":"Buy milk","isDone":true}]}]}"""
+        assertTrue(
+            WidgetData.parse(
+                projectJson,
+                selectedSource = WidgetSource.Project("p1"),
+                nowMs = 2_000L,
+                capturesJson = """[{"id":"c1","title":"Buy milk","projectId":"p1"}]"""
+            ).isEmpty()
+        )
     }
 
     @Test
     fun noQuickAddsLeavesTheSnapshotAsIs() {
-        val tasks = WidgetData.parse(blob)
-        assertEquals(tasks, WidgetData.withPendingCaptures(tasks, "[]"))
+        assertEquals(WidgetData.parse(blob), WidgetData.parse(blob, capturesJson = "[]"))
+    }
+
+    @Test
+    fun anUnreadableInboxLeavesTheSnapshotAsIs() {
+        assertEquals(WidgetData.parse(blob), WidgetData.parse(blob, capturesJson = "not json"))
+        assertEquals(
+            WidgetData.parse(blob),
+            WidgetData.parse(blob, capturesJson = """[{"id": "no-title"}]""")
+        )
+    }
+
+    @Test
+    fun quickAddsAreListedBeforeTheAppHasSavedASnapshot() {
+        assertEquals(listOf("c2", "c1"), WidgetData.parse("{}", capturesJson = captures).map { it.id })
+        // An unknown version still fails closed for its own rows.
+        assertEquals(
+            listOf("c2", "c1"),
+            WidgetData.parse(
+                """{"v": 2, "tasks": [{"id": "t1", "title": "Task one", "isDone": false}]}""",
+                capturesJson = captures
+            ).map { it.id }
+        )
     }
 
     @Test
@@ -857,14 +888,35 @@ class WidgetDataTest {
         val captures = """[{"id":"today","title":"Today"},{"id":"p1-add","title":"P1","projectId":"p1"},{"id":"p2-add","title":"P2","projectId":"p2"},{"id":"null-add","title":"Null","projectId":null}]"""
 
         assertEquals(
-            listOf("null-add", "today"),
-            WidgetData.withPendingCaptures(emptyList(), captures).map { it.id }
+            listOf("null-add", "today") + WidgetData.parse(blob).map { it.id },
+            WidgetData.parse(blob, capturesJson = captures).map { it.id }
         )
         assertEquals(
-            listOf("p1-add"),
-            WidgetData.withPendingCaptures(emptyList(), captures, WidgetSource.Project("p1")).map { it.id }
+            listOf("p1-add", "t1"),
+            WidgetData.parse(
+                blob,
+                selectedSource = WidgetSource.Project("p1"),
+                capturesJson = captures
+            ).map { it.id }
         )
-        assertTrue(WidgetData.withPendingCaptures(emptyList(), captures, WidgetSource.Project("p3")).isEmpty())
+        assertEquals(
+            listOf("p2-add", "t3"),
+            WidgetData.parse(
+                blob,
+                selectedSource = WidgetSource.Project("p2"),
+                capturesJson = captures
+            ).map { it.id }
+        )
+        // A project the snapshot no longer offers falls back to Today, its
+        // quick adds included.
+        assertEquals(
+            WidgetData.parse(blob, capturesJson = captures),
+            WidgetData.parse(
+                blob,
+                selectedSource = WidgetSource.Project("p3"),
+                capturesJson = captures
+            )
+        )
     }
 
     @Test
@@ -897,12 +949,45 @@ class WidgetDataTest {
     }
 
     @Test
-    fun checkboxOfAPendingQuickAddOpensTheApp() {
-        val pending = WidgetData.withPendingCaptures(
-            emptyList(),
-            """[{"id": "c1", "title": "Buy milk"}]"""
-        ).single()
-        assertEquals(WidgetCheckboxAction.OPEN_APP, WidgetData.checkboxActionFor(pending))
+    fun checkboxOfAQuickAddNotImportedYetChecksItOffAndBack() {
+        val quickAdd = """[{"id": "c1", "title": "Buy milk"}]"""
+        val open = WidgetData.parse(blob, capturesJson = quickAdd).first()
+        assertEquals("c1", open.id)
+        assertEquals(WidgetCheckboxAction.MARK_DONE, WidgetData.checkboxActionFor(open))
+        // Its queued tap shows at once, and the next tap un-checks it.
+        val ticked = WidgetData.parse(
+            blob,
+            pendingDoneTargets = mapOf("c1" to true),
+            doneTapTimes = mapOf("c1" to 1_000L),
+            nowMs = 1_000L,
+            capturesJson = quickAdd
+        ).first()
+        assertTrue(ticked.isDone)
+        assertEquals(WidgetCheckboxAction.MARK_UNDONE, WidgetData.checkboxActionFor(ticked))
+    }
+
+    @Test
+    fun aCheckedQuickAddFollowsTheDoneRowRulesOfItsList() {
+        // Checked together with t1: its row stays or goes exactly when t1's does.
+        val captures = """[{"id":"today-add","title":"T"},{"id":"p1-add","title":"P","projectId":"p1"}]"""
+        val targets = mapOf("t1" to true, "today-add" to true, "p1-add" to true)
+        val tapTimes = mapOf("t1" to 1_000L, "today-add" to 1_000L, "p1-add" to 1_000L)
+        val afterGrace = 1_000L + WidgetData.PROJECT_DONE_TASK_GRACE_MS
+        for (source in listOf(null, WidgetSource.Project("p1"))) {
+            val addId = if (source == null) "today-add" else "p1-add"
+            for (nowMs in listOf(1_000L, afterGrace)) {
+                val ids = WidgetData.parse(blob, targets, source, tapTimes, nowMs, captures)
+                    .map { it.id }
+                assertEquals("$source at $nowMs", "t1" in ids, addId in ids)
+            }
+        }
+        // A project widget keeps it for the five seconds, then lets it go.
+        val projectAt = { nowMs: Long ->
+            WidgetData.parse(blob, targets, WidgetSource.Project("p1"), tapTimes, nowMs, captures)
+                .map { it.id }
+        }
+        assertEquals(listOf("p1-add", "t1"), projectAt(1_000L))
+        assertTrue(projectAt(afterGrace).isEmpty())
     }
 
     /** A Today snapshot listing [open] open tasks, then [done] done ones. */

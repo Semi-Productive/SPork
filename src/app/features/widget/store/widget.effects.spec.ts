@@ -1,6 +1,7 @@
 import {
   drainWidgetDoneQueue,
   ackWidgetDoneQueueOnceWritten,
+  getDeliverableDoneTargets,
   getTaskDoneChangesToApply,
   getWidgetListRoute,
   waitUntilOutsideSyncWindow,
@@ -89,6 +90,227 @@ describe('WidgetEffects - getTaskDoneChangesToApply', () => {
 
   it('should skip non-boolean target values', () => {
     expect(getTaskDoneChangesToApply('{"a":"true"}', entities({ id: 'a' }))).toEqual([]);
+  });
+});
+
+describe('WidgetEffects - getDeliverableDoneTargets', () => {
+  const entities = (...ids: string[]): Dictionary<Task> =>
+    Object.fromEntries(ids.map((id) => [id, { id, isDone: false } as Task]));
+
+  it('delivers the read unchanged, without reading the inbox, when every task exists', () => {
+    const readInbox = jasmine.createSpy('readPendingCaptureIds');
+    expect(getDeliverableDoneTargets('{"a":true}', entities('a'), readInbox)).toBe(
+      '{"a":true}',
+    );
+    expect(readInbox).not.toHaveBeenCalled();
+  });
+
+  it('holds the target of a quick add the app has not imported yet', () => {
+    expect(
+      getDeliverableDoneTargets(
+        '{"a":true,"c":true}',
+        entities('a'),
+        () => new Set(['c']),
+      ),
+    ).toBe('{"a":true}');
+  });
+
+  it('delivers the target of a task deleted since the tap, so it is acknowledged', () => {
+    expect(
+      getDeliverableDoneTargets(
+        '{"gone":true,"c":false}',
+        entities(),
+        () => new Set(['c']),
+      ),
+    ).toBe('{"gone":true}');
+    expect(getDeliverableDoneTargets('{"gone":true}', entities(), () => new Set())).toBe(
+      '{"gone":true}',
+    );
+  });
+
+  it('holds every target without a task while the inbox cannot be read', () => {
+    expect(
+      getDeliverableDoneTargets('{"a":true,"gone":true}', entities('a'), () => null),
+    ).toBe('{"a":true}');
+  });
+
+  it('leaves an unreadable read to getTaskDoneChangesToApply', () => {
+    expect(getDeliverableDoneTargets('not json', entities(), () => null)).toBe(
+      'not json',
+    );
+  });
+});
+
+/**
+ * A device in miniature: the native done queue (last tap wins; an
+ * acknowledgement removes an entry only with the same target, as
+ * WidgetDoneQueue.withoutAcknowledged does, see WidgetDoneQueueTest.kt), the
+ * capture inbox, and the app's tasks with every op it writes. `drain` does what
+ * WidgetEffects' Android drain does with these pure helpers; `importCaptures`
+ * what NativeCaptureImporter does: one addTask per capture with the capture id
+ * as task id, then the acknowledgement.
+ */
+describe('WidgetEffects - a done tap on a quick add the app has not imported yet', () => {
+  const C = 'c0ffee00-0000-4000-8000-000000000001';
+
+  const device = (): {
+    quickAdd: (id: string) => void;
+    tap: (id: string, isDone: boolean) => void;
+    importCaptures: () => void;
+    drain: (opts?: { isAckDeferred?: boolean }) => void;
+    restart: () => void;
+    deleteTask: (id: string) => void;
+    queue: Map<string, boolean>;
+    tasks: () => Dictionary<Task>;
+    ops: string[];
+  } => {
+    const queue = new Map<string, boolean>();
+    const inbox = new Set<string>();
+    let tasks: Dictionary<Task> = {};
+    const ops: string[] = [];
+    // WidgetEffects._unacknowledgedQueue: in memory, gone when the app is killed.
+    let unacknowledgedJson: string | undefined;
+    return {
+      quickAdd: (id) => inbox.add(id),
+      tap: (id, isDone) => queue.set(id, isDone),
+      importCaptures: () => {
+        for (const id of [...inbox]) {
+          if (!tasks[id]) {
+            tasks = { ...tasks, [id]: { id, isDone: false } as Task };
+            ops.push(`addTask ${id}`);
+          }
+          inbox.delete(id);
+        }
+      },
+      drain: ({ isAckDeferred = false } = {}) => {
+        if (queue.size === 0) {
+          return;
+        }
+        const deliveredJson = getDeliverableDoneTargets(
+          JSON.stringify(Object.fromEntries(queue)),
+          tasks,
+          () => new Set(inbox),
+        );
+        for (const change of getTaskDoneChangesToApply(
+          deliveredJson,
+          tasks,
+          unacknowledgedJson,
+        )) {
+          tasks = {
+            ...tasks,
+            [change.id]: { ...tasks[change.id], isDone: change.isDone } as Task,
+          };
+          ops.push(`${change.isDone ? 'setDone' : 'setUnDone'} ${change.id}`);
+        }
+        unacknowledgedJson = deliveredJson;
+        if (isAckDeferred) {
+          return;
+        }
+        for (const [id, isDone] of Object.entries(JSON.parse(deliveredJson))) {
+          if (queue.get(id) === isDone) {
+            queue.delete(id);
+          }
+        }
+        unacknowledgedJson = undefined;
+      },
+      restart: () => {
+        unacknowledgedJson = undefined;
+      },
+      deleteTask: (id) => {
+        tasks = Object.fromEntries(Object.entries(tasks).filter(([key]) => key !== id));
+      },
+      queue,
+      tasks: () => tasks,
+      ops,
+    };
+  };
+
+  it('creates the task, then applies the tap, when the drain runs before the import', () => {
+    // Cold start: the drain does not wait for the initial sync, the import does.
+    const d = device();
+    d.quickAdd(C);
+    d.tap(C, true);
+    d.drain();
+    expect(d.ops).toEqual([]);
+    expect(d.queue.get(C)).toBeTrue();
+
+    d.importCaptures();
+    d.drain(); // requested by the import
+    expect(d.ops).toEqual([`addTask ${C}`, `setDone ${C}`]);
+    expect(d.tasks()[C]?.isDone).toBeTrue();
+    expect(d.queue.size).toBe(0);
+  });
+
+  it('applies the tap when the import runs before the drain', () => {
+    const d = device();
+    d.quickAdd(C);
+    d.tap(C, true);
+    d.importCaptures();
+    d.drain();
+    expect(d.ops).toEqual([`addTask ${C}`, `setDone ${C}`]);
+    expect(d.queue.size).toBe(0);
+  });
+
+  it('creates the task open, with no second op, after a tap and an untap', () => {
+    const d = device();
+    d.quickAdd(C);
+    d.tap(C, true);
+    d.tap(C, false);
+    d.drain();
+    d.importCaptures();
+    d.drain();
+    expect(d.ops).toEqual([`addTask ${C}`]);
+    expect(d.tasks()[C]?.isDone).toBeFalse();
+    expect(d.queue.size).toBe(0);
+  });
+
+  it('applies the tap on the next start when the app is killed between import and drain', () => {
+    const d = device();
+    d.quickAdd(C);
+    d.tap(C, true);
+    d.drain();
+    d.importCaptures(); // persisted before the capture is acknowledged
+    d.restart(); // killed before the requested drain ran
+    expect(d.queue.get(C)).toBeTrue();
+
+    d.drain(); // cold start
+    expect(d.ops).toEqual([`addTask ${C}`, `setDone ${C}`]);
+    expect(d.queue.size).toBe(0);
+  });
+
+  it('applies the tap although an earlier read that held it is not acknowledged yet', () => {
+    // The held target is not part of the delivered read, so it is not mistaken
+    // for one already applied in memory.
+    const d = device();
+    d.quickAdd(C);
+    d.tap(C, true);
+    d.drain({ isAckDeferred: true });
+    d.importCaptures();
+    d.drain();
+    expect(d.ops).toEqual([`addTask ${C}`, `setDone ${C}`]);
+    expect(d.queue.size).toBe(0);
+  });
+
+  it('keeps the tap for as long as the capture waits to be imported', () => {
+    const d = device();
+    d.quickAdd(C);
+    d.tap(C, true);
+    d.drain();
+    d.drain();
+    expect(d.queue.get(C)).toBeTrue();
+    expect(d.ops).toEqual([]);
+  });
+
+  it('drops the tap once neither the capture nor its task exists', () => {
+    const d = device();
+    d.quickAdd(C);
+    d.tap(C, true);
+    d.drain();
+    d.importCaptures();
+    d.deleteTask(C); // deleted in the app before the requested drain
+    d.drain();
+    expect(d.ops).toEqual([`addTask ${C}`]);
+    expect(d.queue.size).toBe(0);
   });
 });
 

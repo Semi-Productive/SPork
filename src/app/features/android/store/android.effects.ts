@@ -56,7 +56,8 @@ export class AndroidEffects {
 
   // Import the native capture inbox (Android shares and widget quick adds) on
   // cold start and every resume (a retry if the first import failed). concatMap
-  // keeps imports serial; startWith covers cold start.
+  // keeps imports serial; startWith covers cold start. Each run ends with a
+  // widget done-queue drain request, which is a no-op when nothing is queued.
   importNativeCaptures$ =
     IS_ANDROID_WEB_VIEW &&
     createEffect(
@@ -81,6 +82,10 @@ export class AndroidEffects {
                 type: 'ERROR',
                 msg: T.F.ANDROID.CAPTURE_IMPORT_ERROR,
               });
+            } finally {
+              // A widget tap on a quick add waits in the done queue until its
+              // task exists (WidgetEffects): apply it now, not on the next resume.
+              androidInterface.onWidgetDoneDrainRequest$.next();
             }
           }),
         ),

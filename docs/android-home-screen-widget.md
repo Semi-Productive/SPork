@@ -29,12 +29,13 @@ pushed before those lists existed. The stored selection is retained, so making a
 project available again restores it.
 
 A screen reader announces each row's checkbox with the task title and what a
-tap does (mark done, mark not done, or, for a pending quick add, open the app),
-decided by `WidgetData.checkboxActionFor`, which also picks the tap's intent.
-Rows are at least 48dp high, so the checkbox and the header's "+" are 48×48dp
-touch targets. A task the app still has to create (a pending quick add or a
-recurring task) shows an open-in-app icon instead of the checkbox, because there
-is nothing to check off yet.
+tap does (mark done, mark not done, or, for a recurring task the app has yet to
+create, open the app), decided by `WidgetData.checkboxActionFor`, which also
+picks the tap's intent. Rows are at least 48dp high, so the checkbox and the
+header's "+" are 48×48dp touch targets. Such a recurring task (a row of a coming
+day, see [Day and freshness semantics](#day-and-freshness-semantics)) shows an
+open-in-app icon instead of the checkbox, because there is nothing to check off
+yet. A quick add the app has not imported yet has a checkbox like any task.
 
 While a task is tracked, a row above the list names it. A widget too low for that
 row and one whole task row (about 152dp, more with larger text) leaves it out. The
@@ -45,8 +46,8 @@ Tapping a widget's header or a row opens its list in the app: the project or
 tag, or Today. An Overdue widget opens Today, whose overdue panel lists the same
 tasks (plus missed deadlines). A Today widget opens Today through the `com.super-productivity.app://today`
 URL, like the launcher shortcut, so it does not depend on the configured start
-page. A pending quick add's checkbox opens the same list, where the app imports
-the task.
+page. A recurring task's open-in-app icon opens the same list, where the app
+creates the task.
 
 Every widget lists open tasks only. Project widgets list the project list
 followed by the backlog, up to the 20-row limit. Tag widgets list the tag's open
@@ -109,8 +110,20 @@ the relaunch after a package update, does not repeat the navigation.
   deleted or archived before the import falls back to Today. Like checkbox
   taps, it never touches the snapshot: the renderer lists not-yet-imported
   title captures above the snapshot rows (`WidgetData.withPendingCaptures`,
-  raw title, checkbox opens the app), each only on widgets showing its target.
+  raw title), each only on widgets showing its target.
   This is a fact of the capture contract, not membership computed natively.
+- The capture id becomes the task id, so a not-yet-imported quick add's
+  checkbox works like any other: the tap goes to `WidgetDoneQueue`, and the row
+  is overlaid, kept and dropped by the same rules as a snapshot row. Angular's
+  drain holds a target whose task does not exist while the inbox still lists
+  its capture, neither applying nor acknowledging it
+  (`getDeliverableDoneTargets` in `widget.effects.ts`). Every import run ends
+  with a drain request, which applies the tap as its own `setDone`: checking
+  off a quick add before the import writes two ops, the `addTask` and the
+  `setDone`, and checking it and unchecking it again writes only the `addTask`.
+  If the app stops before that drain, the next start's drain applies the tap.
+  Once neither the capture nor its task exists (the task was deleted first), the
+  target is acknowledged and dropped like a tap on any deleted task.
 - Leaving the dialog without Add or Cancel (another app, back, a tap outside)
   keeps the typed title in `QuickAddDraft`, a file outside backups, and the next
   "+" shows it again. There is one draft for all widgets, and it goes where that
