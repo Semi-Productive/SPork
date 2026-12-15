@@ -105,4 +105,8 @@ SPork has its own name, icon, app ID (`io.github.semiproductive.spork`) and data
 
 ## Change the icon
 
-Edit `build/spork-icon.svg` and run `node tools/generate-spork-icons.js`. The script lists the icons it doesn't cover.
+`build/spork-icon.png` is the icon: the artwork's rounded tile, a square of at least 1024px, transparent outside its corners. The current one was cut from a 2048px original: cropped to the tile's outer edge, made transparent outside the tile's light border, scaled to 1024px and saved with 256 colours. Replace it and run `node tools/generate-spork-icons.js`, which makes the desktop, web and Android icons from it.
+
+Desktop and web icons and Android's legacy square icon are the tile. Android's adaptive icon and the iOS bookmark icon get their shape from the system, so the script cuts them, and Android's legacy round icon, from the inside of the tile, centred on the glyph. For new artwork, measure two things at the top of the script first, in pixels of the 1024px PNG. `INSIDE` is a rounded square just inside the tile's border: its distance from the edge and its corner radius. `GLYPH` is the smallest circle round the glyph's bright strokes: its centre and radius. The script stops if the glyph would reach past the circle that Android never cuts off. Then check the results at 16px, on a light and a dark background, and Android's in a round and a squircle mask.
+
+The script's header comment lists the icons it doesn't cover. One is the macOS icon, until SPork has a Mac build: `build/icon-mac.svg` still holds the old orange spork.
