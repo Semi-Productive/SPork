@@ -272,13 +272,22 @@ export class CustomThemeService {
    *
    * IDB delete runs first — if it fails, LS is untouched and the user can
    * retry without a corrupted active-theme reference.
+   *
+   * If Korea's stylesheet fails to load, falls back to the base theme so the
+   * deleted theme's CSS and LS entry don't linger. A newer selection made
+   * while Korea was loading wins, and gets no fallback.
    */
   async removeUserTheme(id: string): Promise<boolean> {
     const active = this._activeRef();
     const wasActive = active.kind === 'user' && active.id === id;
     await this._themeStorage.removeTheme(id);
     if (wasActive) {
-      await this.setActiveTheme(KOREA_REF);
+      const koreaApplied = this.setActiveTheme(KOREA_REF);
+      // setActiveTheme claims its request generation synchronously.
+      const koreaRequest = this._loadRequestGeneration;
+      if (!(await koreaApplied) && this._loadRequestGeneration === koreaRequest) {
+        await this.setActiveTheme(DEFAULT_REF);
+      }
     }
     return wasActive;
   }

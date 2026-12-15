@@ -154,6 +154,11 @@ export const test = base.extend<VideoFixtures>({
     await page.addInitScript((darkMode) => {
       try {
         localStorage.setItem('DARK_MODE', darkMode);
+        // SPork starts a new install on Korea, which forces dark mode. Pin the
+        // base theme unless a theme was already chosen.
+        if (localStorage.getItem('CUSTOM_THEME') === null) {
+          localStorage.setItem('CUSTOM_THEME', 'builtin:default');
+        }
       } catch {
         /* noop */
       }

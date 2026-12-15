@@ -568,6 +568,9 @@ export const test = base.extend<ScreenshotFixtures>({
             localStorage.setItem('SUP_EXAMPLE_TASKS_CREATED', 'true');
             if (customThemeId) {
               localStorage.setItem('CUSTOM_THEME', `builtin:${customThemeId}`);
+            } else if (localStorage.getItem('CUSTOM_THEME') === null) {
+              // SPork starts a new install on Korea, which forces dark mode.
+              localStorage.setItem('CUSTOM_THEME', 'builtin:default');
             }
           } catch {
             /* localStorage may be unavailable until renderer ready */
@@ -659,6 +662,18 @@ export const test = base.extend<ScreenshotFixtures>({
           /* noop */
         }
       }, customTheme);
+    } else {
+      // SPork starts a new install on Korea, which forces dark mode. Pin the
+      // base theme unless a theme was already chosen.
+      await page.addInitScript(() => {
+        try {
+          if (localStorage.getItem('CUSTOM_THEME') === null) {
+            localStorage.setItem('CUSTOM_THEME', 'builtin:default');
+          }
+        } catch {
+          /* noop */
+        }
+      });
     }
     // Stamp the initial locale on `window.__spCurrentLocale` so
     // screenshotMaster can route captures into the right `<locale>/` dir.

@@ -21,10 +21,7 @@ const deferred = <T>(): {
   return { promise, resolve };
 };
 
-const finishBuiltInLoad = async <T>(
-  operation: Promise<T>,
-  themeId: string,
-): Promise<T> => {
+const waitForPendingLink = async (themeId: string): Promise<HTMLLinkElement | null> => {
   const selector = `link[href*="assets/themes/${themeId}.css"]`;
   // Callers such as removeUserTheme await other work before requesting the link.
   for (let tick = 0; tick < 10 && !document.querySelector(selector); tick++) {
@@ -32,7 +29,14 @@ const finishBuiltInLoad = async <T>(
   }
   const pending = document.querySelector<HTMLLinkElement>(selector);
   expect(pending).withContext(`pending ${themeId} stylesheet`).not.toBeNull();
-  pending?.dispatchEvent(new Event('load'));
+  return pending;
+};
+
+const finishBuiltInLoad = async <T>(
+  operation: Promise<T>,
+  themeId: string,
+): Promise<T> => {
+  (await waitForPendingLink(themeId))?.dispatchEvent(new Event('load'));
   return operation;
 };
 
@@ -460,6 +464,59 @@ describe('CustomThemeService', () => {
       const el = document.getElementById(STYLESHEET_ID);
       expect(el?.tagName).toBe('LINK');
       expect((el as HTMLLinkElement).href).toContain('assets/themes/korea.css');
+    });
+
+    it('falls back to the base theme when Korea fails to load', async () => {
+      storageMock.getTheme.and.resolveTo({
+        id: 'mine',
+        name: 'Mine',
+        css: 'a {}',
+        uploadDate: 1,
+      });
+      storageMock.removeTheme.and.resolveTo();
+      const service = buildService();
+      await service.setActiveTheme({ kind: 'user', id: 'mine' });
+      storageMock.getTheme.and.resolveTo(undefined);
+
+      const removal = service.removeUserTheme('mine');
+      (await waitForPendingLink('korea'))?.dispatchEvent(new Event('error'));
+
+      expect(await removal).toBe(true);
+      expect(service.activeRef()).toEqual({ kind: 'builtin', id: 'default' });
+      expect(localStorage.getItem(LS.CUSTOM_THEME)).toBe('builtin:default');
+      // The removed theme's <style> is gone; the base theme injects nothing.
+      expect(document.getElementById(STYLESHEET_ID)).toBeNull();
+    });
+
+    it('keeps a newer selection made while Korea was loading', async () => {
+      storageMock.getTheme.and.resolveTo({
+        id: 'mine',
+        name: 'Mine',
+        css: 'a {}',
+        uploadDate: 1,
+      });
+      storageMock.removeTheme.and.resolveTo();
+      const service = buildService();
+      await service.setActiveTheme({ kind: 'user', id: 'mine' });
+      storageMock.getTheme.and.resolveTo(undefined);
+
+      const removal = service.removeUserTheme('mine');
+      const koreaLink = await waitForPendingLink('korea');
+      expect(
+        await finishBuiltInLoad(
+          service.setActiveTheme({ kind: 'builtin', id: 'dracula' }),
+          'dracula',
+        ),
+      ).toBeTrue();
+      // The superseded Korea request fails too, which must not trigger the fallback.
+      koreaLink?.dispatchEvent(new Event('error'));
+
+      expect(await removal).toBe(true);
+      expect(service.activeRef()).toEqual({ kind: 'builtin', id: 'dracula' });
+      expect(localStorage.getItem(LS.CUSTOM_THEME)).toBe('builtin:dracula');
+      expect((document.getElementById(STYLESHEET_ID) as HTMLLinkElement).href).toContain(
+        'assets/themes/dracula.css',
+      );
     });
 
     it('leaves the active theme alone when removing a different one', async () => {
