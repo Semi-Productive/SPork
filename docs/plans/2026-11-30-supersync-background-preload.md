@@ -570,7 +570,8 @@ after step 1 has shown a measured gain on Android in a release. The
 3. **Keep preload parked.** § 8.6 must be solved first, whatever a
    measurement says. Run step 0 (§ 7) only if slow opens are reported, and
    try the cold-start delay first.
-4. **Done and snooze taps:** keep them durable on the phone as today, and
+4. **Done and snooze taps:** keep them durable on the phone (in SPork they
+   stay queued until their op is written; the narrow note § 17), and
    judge a server relay separately on its cost and remaining demand (survey
    #25, #88).
 5. **iOS** stays on push on pause and sync on resume. Pieces 5 and 6 stay as

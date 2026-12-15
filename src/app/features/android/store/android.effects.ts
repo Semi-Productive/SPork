@@ -5,11 +5,8 @@ import { concatMap, startWith, tap } from 'rxjs/operators';
 import { SnackService } from '../../../core/snack/snack.service';
 import { IS_ANDROID_WEB_VIEW } from '../../../util/is-android-web-view';
 import { DroidLog } from '../../../core/log';
-import {
-  androidInterface,
-  AndroidReminderSnoozeEvent,
-  parseReminderTapQueue,
-} from '../android-interface';
+import { androidInterface, parseReminderTapQueue } from '../android-interface';
+import { pullReminderActionQueues } from '../android-reminder-action-queue';
 import { T } from '../../../t.const';
 import { AndroidCaptureImportService } from '../android-capture-import.service';
 import { AndroidOnlineModeSunsetService } from '../android-online-mode-sunset.service';
@@ -99,32 +96,7 @@ export class AndroidEffects {
       () =>
         androidInterface.onResume$.pipe(
           tap(() => {
-            try {
-              const doneQueue = androidInterface.getReminderDoneQueue?.();
-              if (doneQueue) {
-                const taskIds: string[] = JSON.parse(doneQueue);
-                DroidLog.log('Resume: found reminder done queue', taskIds);
-                for (const id of taskIds) {
-                  androidInterface.onReminderDone$.next(id);
-                }
-              }
-            } catch (e) {
-              DroidLog.err('Failed to process reminder done queue on resume', e);
-            }
-
-            try {
-              const snoozeQueue = androidInterface.getReminderSnoozeQueue?.();
-              if (snoozeQueue) {
-                const events: AndroidReminderSnoozeEvent[] = JSON.parse(snoozeQueue);
-                // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
-                DroidLog.log('Resume: found reminder snooze queue', events);
-                for (const event of events) {
-                  androidInterface.onReminderSnooze$.next(event);
-                }
-              }
-            } catch (e) {
-              DroidLog.err('Failed to process reminder snooze queue on resume', e);
-            }
+            pullReminderActionQueues(androidInterface, 'Resume');
 
             try {
               const tapTaskId = androidInterface.getReminderTapQueue?.();
