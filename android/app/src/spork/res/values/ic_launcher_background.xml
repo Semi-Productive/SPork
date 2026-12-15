@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <color name="ic_launcher_background">#E8480C</color>
+  <!-- The navy of the icon's tile. The launcher icon's opaque foreground covers
+       it; the app shortcuts' icons use it (shortcut_icon_background). -->
+  <color name="ic_launcher_background">#121929</color>
 </resources>

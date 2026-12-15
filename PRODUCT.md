@@ -65,14 +65,14 @@ SPork is all of Super Productivity, private and offline, plus changes made for o
 ## Brand Commitments
 
 - The fork is called **SPork** ("SP + fork").
-- The app has its own name, icon (a white spork on orange, `#E8480C`) and app ID, so it can be installed next to the official app. Many texts inside the app, and the iOS project, still say Super Productivity.
+- The app has its own name, icon (a glowing red-to-blue check mark that ends in a spork, on a dark navy tile) and app ID, so it can be installed next to the official app. Many texts inside the app, and the iOS project, still say Super Productivity.
 - SPork is not affiliated with or endorsed by Super Productivity, and must not suggest otherwise. Credit to the original project stays.
 
 ## Evidence on Hand
 
 - **Demo data:** [`e2e/store-screenshots/seed/`](e2e/store-screenshots/seed/) holds realistic tasks and projects for screenshots and mockups.
 - **Product footage:** [`docs/screens/reel.gif`](docs/screens/reel.gif) shows capture, planning and focus.
-- **Icons:** [`build/spork-icon.svg`](build/spork-icon.svg) is SPork's icon. [`src/assets/icons/`](src/assets/icons/) holds the sizes made from it, Super Productivity's tick, which the app still shows in places, and the integration logos.
+- **Icons:** [`build/spork-icon.png`](build/spork-icon.png) is SPork's icon. [`src/assets/icons/`](src/assets/icons/) holds the sizes made from it, Super Productivity's tick, which the app still shows in places, and the integration logos.
 - **Competitors:** upstream's [market scorecard](docs/market/scorecard.md) compares Super Productivity with other apps. It is a dated snapshot and doesn't cover SPork.
 
 SPork has no user research, usage data, testimonials or press. Don't invent any, and don't present Super Productivity's as SPork's.
