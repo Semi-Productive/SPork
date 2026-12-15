@@ -25,10 +25,12 @@ const finishBuiltInLoad = async <T>(
   operation: Promise<T>,
   themeId: string,
 ): Promise<T> => {
-  await Promise.resolve();
-  const pending = document.querySelector<HTMLLinkElement>(
-    `link[href*="assets/themes/${themeId}.css"]`,
-  );
+  const selector = `link[href*="assets/themes/${themeId}.css"]`;
+  // Callers such as removeUserTheme await other work before requesting the link.
+  for (let tick = 0; tick < 10 && !document.querySelector(selector); tick++) {
+    await Promise.resolve();
+  }
+  const pending = document.querySelector<HTMLLinkElement>(selector);
   expect(pending).withContext(`pending ${themeId} stylesheet`).not.toBeNull();
   pending?.dispatchEvent(new Event('load'));
   return operation;
@@ -82,10 +84,25 @@ describe('CustomThemeService', () => {
     expect(service.activeRef()).toEqual({ kind: 'builtin', id: 'dracula' });
   });
 
-  it('falls back to default when LS.CUSTOM_THEME is missing or malformed', () => {
+  it('falls back to the base theme when LS.CUSTOM_THEME is malformed', () => {
     localStorage.setItem(LS.CUSTOM_THEME, 'garbage');
     const service = buildService();
     expect(service.activeRef()).toEqual({ kind: 'builtin', id: 'default' });
+  });
+
+  it('starts a fresh install on Korea without persisting the choice', async () => {
+    const service = buildService();
+    expect(service.activeRef()).toEqual({ kind: 'builtin', id: 'korea' });
+
+    await finishBuiltInLoad(service.applyActiveTheme(), 'korea');
+
+    const el = document.getElementById(STYLESHEET_ID);
+    expect(el?.tagName).toBe('LINK');
+    expect((el as HTMLLinkElement).href).toContain('assets/themes/korea.css');
+    expect(service.activeRef()).toEqual({ kind: 'builtin', id: 'korea' });
+    expect(service.appliedThemeVersion()).toBe(1);
+    // Left empty so migrateLegacyCustomTheme can still import a synced choice.
+    expect(localStorage.getItem(LS.CUSTOM_THEME)).toBeNull();
   });
 
   it('injects a <link> stylesheet for built-in themes', async () => {
@@ -417,7 +434,7 @@ describe('CustomThemeService', () => {
   });
 
   describe('removeUserTheme', () => {
-    it('deletes IDB and resets LS/signal/stylesheet when the removed theme is active', async () => {
+    it('deletes IDB and switches LS/signal/stylesheet to Korea when the removed theme is active', async () => {
       // Install + select a user theme so it's the active one.
       storageMock.getTheme.and.resolveTo({
         id: 'mine',
@@ -430,18 +447,19 @@ describe('CustomThemeService', () => {
       await service.setActiveTheme({ kind: 'user', id: 'mine' });
       expect(document.getElementById(STYLESHEET_ID)?.tagName).toBe('STYLE');
 
-      // Switch to default getTheme behavior so the post-remove default-load
+      // Switch to default getTheme behavior so the post-remove Korea load
       // doesn't try to fetch a user theme.
       storageMock.getTheme.and.resolveTo(undefined);
 
-      const wasActive = await service.removeUserTheme('mine');
+      const wasActive = await finishBuiltInLoad(service.removeUserTheme('mine'), 'korea');
 
       expect(storageMock.removeTheme).toHaveBeenCalledWith('mine');
       expect(wasActive).toBe(true);
-      expect(service.activeRef()).toEqual({ kind: 'builtin', id: 'default' });
-      expect(localStorage.getItem(LS.CUSTOM_THEME)).toBe('builtin:default');
-      // Default built-in injects no stylesheet element.
-      expect(document.getElementById(STYLESHEET_ID)).toBeNull();
+      expect(service.activeRef()).toEqual({ kind: 'builtin', id: 'korea' });
+      expect(localStorage.getItem(LS.CUSTOM_THEME)).toBe('builtin:korea');
+      const el = document.getElementById(STYLESHEET_ID);
+      expect(el?.tagName).toBe('LINK');
+      expect((el as HTMLLinkElement).href).toContain('assets/themes/korea.css');
     });
 
     it('leaves the active theme alone when removing a different one', async () => {
@@ -485,7 +503,7 @@ describe('CustomThemeService', () => {
       const service = buildService();
       await service.migrateLegacyCustomTheme('not-a-real-theme');
       expect(localStorage.getItem(LS.CUSTOM_THEME)).toBeNull();
-      expect(service.activeRef()).toEqual({ kind: 'builtin', id: 'default' });
+      expect(service.activeRef()).toEqual({ kind: 'builtin', id: 'korea' });
     });
 
     it('promotes a known built-in id into LS and applies the theme', async () => {
@@ -500,44 +518,37 @@ describe('CustomThemeService', () => {
   });
 
   describe('pickInitialActiveRef', () => {
-    // First-run platform default. The Apple Silicon branch is exercised
-    // here because the module-level `IS_APPLE_SILICON` constant can't be
-    // toggled per test without monkey-patching window.ea.
-
-    it('honors a stored selection regardless of platform', () => {
-      expect(pickInitialActiveRef('builtin:dracula', true)).toEqual({
+    it('honors a stored selection', () => {
+      expect(pickInitialActiveRef('builtin:dracula')).toEqual({
         kind: 'builtin',
         id: 'dracula',
       });
-      expect(pickInitialActiveRef('builtin:dracula', false)).toEqual({
-        kind: 'builtin',
-        id: 'dracula',
-      });
-    });
-
-    it('falls back to default when stored value is missing or malformed', () => {
-      expect(pickInitialActiveRef(null, false)).toEqual({
-        kind: 'builtin',
-        id: 'default',
-      });
-      expect(pickInitialActiveRef('garbage', false)).toEqual({
+      expect(pickInitialActiveRef('user:mine')).toEqual({ kind: 'user', id: 'mine' });
+      // Someone who picked upstream's base theme keeps it.
+      expect(pickInitialActiveRef('builtin:default')).toEqual({
         kind: 'builtin',
         id: 'default',
       });
     });
 
-    it('picks Liquid Glass on first run for Apple Silicon Macs', () => {
-      expect(pickInitialActiveRef(null, true)).toEqual({
+    it('starts a fresh install on Korea, which requires dark mode', () => {
+      expect(pickInitialActiveRef(null)).toEqual({ kind: 'builtin', id: 'korea' });
+      expect(pickInitialActiveRef('')).toEqual({ kind: 'builtin', id: 'korea' });
+      expect(getRequiredThemeMode(pickInitialActiveRef(null))).toBe('dark');
+    });
+
+    it('falls back to the base theme when the stored value is malformed', () => {
+      expect(pickInitialActiveRef('garbage')).toEqual({
         kind: 'builtin',
-        id: 'liquid-glass',
+        id: 'default',
       });
     });
 
-    it('does not write the platform default to LS — leaves it for legacy migration', () => {
+    it('does not write the first-run default to LS — leaves it for legacy migration', () => {
       // `migrateLegacyCustomTheme` short-circuits when LS already has a
-      // value. Persisting on first run would lock new Apple Silicon Macs
-      // out of inheriting a synced device's theme choice.
-      pickInitialActiveRef(null, true);
+      // value. Persisting on first run would lock a fresh install out of
+      // inheriting a synced device's theme choice.
+      pickInitialActiveRef(null);
       expect(localStorage.getItem(LS.CUSTOM_THEME)).toBeNull();
     });
   });
@@ -546,6 +557,7 @@ describe('CustomThemeService', () => {
 describe('getRequiredThemeMode()', () => {
   it('returns only fixed built-in modes', () => {
     expect(getRequiredThemeMode({ kind: 'builtin', id: 'arc' })).toBe('dark');
+    expect(getRequiredThemeMode({ kind: 'builtin', id: 'korea' })).toBe('dark');
     expect(getRequiredThemeMode({ kind: 'builtin', id: 'nord-snow-storm' })).toBe(
       'light',
     );

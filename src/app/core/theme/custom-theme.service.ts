@@ -5,7 +5,6 @@ import { LS } from '../persistence/storage-keys.const';
 import { StoredTheme, ThemeStorageService } from './theme-storage.service';
 import { validateThemeCss } from './validate-theme-css.util';
 import { ThemeCssWarning } from './theme-contract.const';
-import { IS_APPLE_SILICON } from '../../app.constants';
 
 /**
  * A theme entry surfaced in the picker.
@@ -40,7 +39,12 @@ const STYLESHEET_ID = 'custom-theme-stylesheet';
 
 const DEFAULT_REF: CustomThemeRef = { kind: 'builtin', id: 'default' };
 
-const LIQUID_GLASS_REF: CustomThemeRef = { kind: 'builtin', id: 'liquid-glass' };
+/**
+ * SPork's default theme: what a fresh install starts on, and where removing
+ * the active user theme lands. Error fallbacks keep using `DEFAULT_REF`,
+ * which loads no stylesheet and so cannot fail.
+ */
+const KOREA_REF: CustomThemeRef = { kind: 'builtin', id: 'korea' };
 
 const parseRef = (raw: string | null): CustomThemeRef => {
   if (!raw) return DEFAULT_REF;
@@ -61,26 +65,17 @@ const refsEqual = (a: CustomThemeRef, b: CustomThemeRef): boolean =>
 
 /**
  * Pick the cold-start theme. Honors any stored selection first; otherwise
- * Apple Silicon Macs land on Liquid Glass (backdrop-filter is cheap on
- * M-series GPUs, the macOS aesthetic feels at home), everyone else stays
- * on the default theme.
+ * starts on Korea on every platform. (Upstream starts Apple Silicon Macs on
+ * Liquid Glass; SPork ships no macOS build.)
  *
  * Deliberately does *not* write to LS on first run — leaving LS untouched
  * lets `migrateLegacyCustomTheme` still detect the "no choice yet" state
  * and import a synced device's preference. The consequence is that a
  * future change to this rule will silently re-pick for users who never
  * touched the picker, which is the expected behavior of a default.
- *
- * Exported so tests can exercise both branches without monkey-patching
- * the module-level `IS_APPLE_SILICON` constant.
  */
-export const pickInitialActiveRef = (
-  stored: string | null,
-  isAppleSilicon: boolean,
-): CustomThemeRef => {
-  if (stored) return parseRef(stored);
-  return isAppleSilicon ? LIQUID_GLASS_REF : DEFAULT_REF;
-};
+export const pickInitialActiveRef = (stored: string | null): CustomThemeRef =>
+  stored ? parseRef(stored) : KOREA_REF;
 
 export const BUILT_IN_THEMES: CustomTheme[] = [
   { id: 'default', name: 'Default', kind: 'builtin', url: '', requiredMode: 'system' },
@@ -148,6 +143,13 @@ export const BUILT_IN_THEMES: CustomTheme[] = [
     requiredMode: 'dark',
   },
   {
+    id: 'korea',
+    name: 'Korea',
+    kind: 'builtin',
+    url: 'assets/themes/korea.css',
+    requiredMode: 'dark',
+  },
+  {
     id: 'liquid-glass',
     name: 'Liquid Glass (macOS)',
     kind: 'builtin',
@@ -208,7 +210,7 @@ export class CustomThemeService {
   private _loadRequestGeneration = 0;
 
   private _activeRef = signal<CustomThemeRef>(
-    pickInitialActiveRef(localStorage.getItem(LS.CUSTOM_THEME), IS_APPLE_SILICON),
+    pickInitialActiveRef(localStorage.getItem(LS.CUSTOM_THEME)),
   );
   private _appliedThemeVersion = signal(0);
 
@@ -265,8 +267,8 @@ export class CustomThemeService {
 
   /**
    * Uninstall a user theme. Deletes from IDB; if it was the active theme,
-   * resets the picker to the default. Returns whether a fallback occurred
-   * so callers can surface a "reverted to default" toast.
+   * switches to Korea, the theme a fresh install starts on. Returns whether
+   * a fallback occurred so callers can surface a "switched to Korea" toast.
    *
    * IDB delete runs first — if it fails, LS is untouched and the user can
    * retry without a corrupted active-theme reference.
@@ -276,7 +278,7 @@ export class CustomThemeService {
     const wasActive = active.kind === 'user' && active.id === id;
     await this._themeStorage.removeTheme(id);
     if (wasActive) {
-      await this.setActiveTheme(DEFAULT_REF);
+      await this.setActiveTheme(KOREA_REF);
     }
     return wasActive;
   }

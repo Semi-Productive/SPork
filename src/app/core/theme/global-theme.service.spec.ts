@@ -59,6 +59,8 @@ describe('GlobalThemeService fixed-mode initialization', () => {
 
   for (const testCase of [
     { themeId: 'arc', initial: 'light' as const, expected: 'dark' as const },
+    // SPork's fresh-install theme; a fresh install's dark mode is 'system'.
+    { themeId: 'korea', initial: 'system' as const, expected: 'dark' as const },
     {
       themeId: 'nord-snow-storm',
       initial: 'dark' as const,
