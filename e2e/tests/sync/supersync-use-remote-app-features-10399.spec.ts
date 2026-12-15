@@ -57,6 +57,7 @@ const NEW_INSTALL_APP_FEATURES_OFF = {
   isIssuesPanelEnabled: false,
   isFinishDayEnabled: false,
   isFocusModeEnabled: false,
+  isDonatePageEnabled: false,
 };
 
 type SyncConfig = ReturnType<typeof getSuperSyncConfig>;

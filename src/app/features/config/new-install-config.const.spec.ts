@@ -2,7 +2,11 @@ import { LS } from '../../core/persistence/storage-keys.const';
 import { loadAllData } from '../../root-store/meta/load-all-data.action';
 import { AppDataComplete } from '../../op-log/model/model-config';
 import { DEFAULT_GLOBAL_CONFIG } from './default-global-config.const';
-import { GlobalConfigState } from './global-config.model';
+import {
+  AppFeaturesConfig,
+  GlobalConfigState,
+  GlobalSectionConfig,
+} from './global-config.model';
 import {
   getInitialNewInstallSections,
   NEW_INSTALL_APP_FEATURES,
@@ -11,6 +15,7 @@ import {
   NEW_INSTALL_IDLE_CONFIG,
   NEW_INSTALL_TAKE_A_BREAK_CONFIG,
 } from './new-install-config.const';
+import { updateGlobalConfigSection } from './store/global-config.actions';
 import {
   globalConfigReducer,
   initialGlobalConfigState,
@@ -31,7 +36,6 @@ describe('NEW_INSTALL_CONFIG_SECTIONS', () => {
       isProjectNotesEnabled: true,
       isSearchEnabled: true,
       isSyncIconEnabled: true,
-      isDonatePageEnabled: true,
       isSchedulerEnabled: false,
       isScheduleDayPanelEnabled: false,
       isBoardsEnabled: false,
@@ -39,6 +43,7 @@ describe('NEW_INSTALL_CONFIG_SECTIONS', () => {
       isIssuesPanelEnabled: false,
       isFinishDayEnabled: false,
       isFocusModeEnabled: false,
+      isDonatePageEnabled: false,
     });
   });
 
@@ -117,6 +122,48 @@ describe('NEW_INSTALL_CONFIG_SECTIONS', () => {
         isOnlyOpenIdleWhenCurrentTask,
       );
       expect(result.takeABreak).toEqual(takeABreak);
+    });
+  });
+
+  describe('donate page', () => {
+    it('is off on a new install', () => {
+      expect(initialGlobalConfigState.appFeatures.isDonatePageEnabled).toBeFalse();
+    });
+
+    it('turns on when the user switches it on', () => {
+      const result = globalConfigReducer(
+        initialGlobalConfigState,
+        updateGlobalConfigSection({
+          sectionKey: 'appFeatures',
+          // GlobalSectionConfig does not list AppFeaturesConfig; the settings
+          // page passes the same partial through GlobalConfigService.updateSection.
+          sectionCfg: {
+            isDonatePageEnabled: true,
+          } as Partial<AppFeaturesConfig> as Partial<GlobalSectionConfig>,
+        }),
+      );
+      expect(result.appFeatures.isDonatePageEnabled).toBeTrue();
+    });
+
+    it('keeps the stored switch of an existing install', () => {
+      for (const isDonatePageEnabled of [true, false]) {
+        const result = loadStoredConfig({
+          ...DEFAULT_GLOBAL_CONFIG,
+          appFeatures: { ...NEW_INSTALL_APP_FEATURES, isDonatePageEnabled },
+        });
+        expect(result.appFeatures.isDonatePageEnabled).toBe(isDonatePageEnabled);
+      }
+    });
+
+    it('stays on for an existing install whose stored features predate the switch', () => {
+      const { isDonatePageEnabled, ...featuresWithoutKey } =
+        DEFAULT_GLOBAL_CONFIG.appFeatures;
+      const result = loadStoredConfig({
+        ...DEFAULT_GLOBAL_CONFIG,
+        appFeatures: featuresWithoutKey as GlobalConfigState['appFeatures'],
+      });
+      expect(result.appFeatures.isDonatePageEnabled).toBe(isDonatePageEnabled);
+      expect(isDonatePageEnabled).toBeTrue();
     });
   });
 
