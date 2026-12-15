@@ -2,7 +2,7 @@
 
 > **Status:** Maintained
 >
-> **Last verified:** 2026-12-11
+> **Last verified:** 2026-12-15
 
 The widget displays up to 20 open tasks from the app's last snapshot of Today,
 Overdue, Inbox, one selected active project, or one tag and lets the user
@@ -62,9 +62,11 @@ another device's clock. Tasks completed elsewhere are not listed.
 `WidgetData.isListed` applies this rule to every list. For the five seconds,
 Angular adds the five most recently done tasks of each project, tag and the
 Overdue list in their place; they do not count against the open rows. Today's
-list, and each next day's, has its done tasks after the open ones, so once the
-app has applied a tap within the five seconds, the checked row moves below the
-open tasks (out of the 20 rows if 20 open tasks are left). An alarm (or, without
+list, and each next day's, has its done tasks after the open ones, and the widget
+keeps no row positions of its own. So on a Today widget, when the app is running
+it applies the tap and pushes within about half a second, and the checked row
+moves below the open tasks for the rest of its five seconds; it drops out of the
+20 rows when pending quick adds and open tasks fill them. An alarm (or, without
 exact-alarm access, an in-process timer backed by an inexact alarm) re-renders
 the widget when the five seconds end.
 

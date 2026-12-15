@@ -825,6 +825,28 @@ class WidgetDataTest {
     }
 
     @Test
+    fun aQuickAddWhoseTaskIsDoneAndHiddenIsNotListedAgain() {
+        // Imported done, not yet acknowledged, and outside any grace: the task is
+        // hidden, and the capture must not come back as a pending row.
+        val json =
+            """{"v":1,"tasks":[{"id":"c1","title":"Buy milk","isDone":true},{"id":"t1","title":"Open","isDone":false}]}"""
+        val tasks = WidgetData.withPendingCaptures(
+            WidgetData.parse(json, nowMs = 2_000L),
+            """[{"id":"c1","title":"Buy milk"}]""",
+            snapshotIds = WidgetData.snapshotTaskIds(json, nowMs = 2_000L)
+        )
+        assertEquals(listOf("t1"), tasks.map { it.id })
+    }
+
+    @Test
+    fun snapshotTaskIdsAreThoseOfTheSelectedListHiddenOnesIncluded() {
+        assertEquals(setOf("t1", "t2", "t3"), WidgetData.snapshotTaskIds(blob, nowMs = 2_000L))
+        assertEquals(setOf("t1"), WidgetData.snapshotTaskIds(blob, WidgetSource.Project("p1"), 2_000L))
+        assertTrue(WidgetData.snapshotTaskIds("{}").isEmpty())
+        assertTrue(WidgetData.snapshotTaskIds("not json").isEmpty())
+    }
+
+    @Test
     fun noQuickAddsLeavesTheSnapshotAsIs() {
         val tasks = WidgetData.parse(blob)
         assertEquals(tasks, WidgetData.withPendingCaptures(tasks, "[]"))

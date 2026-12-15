@@ -20,7 +20,7 @@ import org.json.JSONObject
  * web app may predate acknowledge().
  *
  * Alongside, it keeps when each task was last tapped done, `{taskId: epochMs}`,
- * for the grace a checked row stays listed ([WidgetData.PROJECT_DONE_TASK_GRACE_MS]).
+ * for the project widget's grace period ([WidgetData.PROJECT_DONE_TASK_GRACE_MS]).
  * That map is native-only and outlives Angular's drain.
  */
 object WidgetDoneQueue {
@@ -110,8 +110,8 @@ object WidgetDoneQueue {
         val prefs = getPrefs(context)
         val queueJson = prefs.getString(KEY_DONE_TASKS, null) ?: return
         val remaining = withoutAcknowledged(queueJson, ackedJson)
-        // Tap times stay: the push that follows must not cut a checked
-        // row's grace period short.
+        // Tap times stay: the push that follows must not cut a project
+        // widget's grace period short.
         val editor = prefs.edit()
         if (remaining == null) {
             editor.remove(KEY_DONE_TASKS)
@@ -147,7 +147,7 @@ object WidgetDoneQueue {
         val data = prefs.getString(KEY_DONE_TASKS, null)
         if (data != null) {
             // Tap times stay: the push that follows this drain must not cut a
-            // checked row's grace period short.
+            // project widget's grace period short.
             prefs.edit().remove(KEY_DONE_TASKS).commit()
         }
         return data

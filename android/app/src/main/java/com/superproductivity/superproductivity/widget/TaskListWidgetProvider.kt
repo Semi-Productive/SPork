@@ -29,8 +29,8 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 
 /**
- * Home screen widget listing the open tasks of Today, or of one project (#9518),
- * tag or the Overdue list picked per widget instance (a task checked on it stays
+ * Home screen widget listing Today's tasks, or the open tasks of one project (#9518),
+ * tag or the Overdue list picked per widget instance (a task checked there stays
  * listed for five seconds),
  * from the `widget_data` KeyValStore snapshot pushed
  * by Angular. Checkbox taps enqueue the task ID in [WidgetDoneQueue]; Angular
