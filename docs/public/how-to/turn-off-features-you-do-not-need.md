@@ -25,7 +25,7 @@ To turn off time tracking this way, right-click the play button in the header wh
 ## Turn off any feature in the settings
 
 > [!NOTE]
-> Not released yet: the Donate page starting switched off on a new install ships in the first stable release after v20.3.2-spork.1.
+> Not released yet: new installs start with the Donate page off from the first stable release after v20.3.2-spork.1.
 
 1. Open **Settings → General**.
 2. Under **App Features**, switch off each feature that you do not use.

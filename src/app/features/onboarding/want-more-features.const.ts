@@ -9,10 +9,7 @@ export interface WantMoreFeature {
   label: string;
 }
 
-/**
- * Features a new install starts without, except the donate page, which is no
- * feature to discover; the tour's last card names the ones still off.
- */
+/** Features a new install starts without; the tour's last card names the ones still off. */
 export const WANT_MORE_FEATURES: readonly WantMoreFeature[] = [
   {
     key: 'isBoardsEnabled',
