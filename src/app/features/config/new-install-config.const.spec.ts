@@ -31,7 +31,6 @@ describe('NEW_INSTALL_CONFIG_SECTIONS', () => {
       isProjectNotesEnabled: true,
       isSearchEnabled: true,
       isSyncIconEnabled: true,
-      isDonatePageEnabled: true,
       isSchedulerEnabled: false,
       isScheduleDayPanelEnabled: false,
       isBoardsEnabled: false,
@@ -39,6 +38,7 @@ describe('NEW_INSTALL_CONFIG_SECTIONS', () => {
       isIssuesPanelEnabled: false,
       isFinishDayEnabled: false,
       isFocusModeEnabled: false,
+      isDonatePageEnabled: false,
     });
   });
 

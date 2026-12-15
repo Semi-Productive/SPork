@@ -184,7 +184,7 @@ Inside the app, **Help → Quick tour** walks through the same basics on your ow
 
 [^archive-button]: `src/app/features/work-view/work-view.component.html:L474-L492` — the archive button, which Today hides while **Finish day** is on.
 
-[^new-install]: `src/app/features/config/new-install-config.const.ts:L16-L37` — the features a new install starts without.
+[^new-install]: `src/app/features/config/new-install-config.const.ts:L16-L39` — the features a new install starts without.
 
 [^history-menu]: `src/app/core-ui/work-context-menu/work-context-menu.component.html:L18-L25` — the **History** entry of the header menu.
 

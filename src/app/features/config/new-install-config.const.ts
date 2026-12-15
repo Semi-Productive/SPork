@@ -22,6 +22,8 @@ export const NEW_INSTALL_APP_FEATURES: AppFeaturesConfig = {
   isIssuesPanelEnabled: false,
   isFinishDayEnabled: false,
   isFocusModeEnabled: false,
+  // Asking for donations is noise in daily use; the page stays a switch away.
+  isDonatePageEnabled: false,
 };
 
 /** No idle dialog unless there is tracked time to correct. */
