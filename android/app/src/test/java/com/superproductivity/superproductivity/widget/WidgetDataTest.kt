@@ -53,10 +53,11 @@ class WidgetDataTest {
 
     @Test
     fun parsesTasksWithProjectColors() {
-        val tasks = WidgetData.parse(blob)
-        assertEquals(3, tasks.size)
-        assertEquals(WidgetTask("t1", "Task one", false, "#ff0000"), tasks[0])
-        assertEquals(WidgetTask("t2", "Task two", true, null), tasks[1])
+        // t2 is done and was not checked on the widget, so it is not listed.
+        assertEquals(
+            listOf(WidgetTask("t1", "Task one", false, "#ff0000"), WidgetTask("t3", "Task three", false, null)),
+            WidgetData.parse(blob)
+        )
     }
 
     @Test
@@ -69,10 +70,14 @@ class WidgetDataTest {
 
     @Test
     fun overlaysPendingDoneTargets() {
-        val tasks = WidgetData.parse(blob, pendingDoneTargets = mapOf("t1" to true))
-        assertTrue(tasks[0].isDone)
-        assertTrue(tasks[1].isDone)
-        assertEquals(false, tasks[2].isDone)
+        // Within the tap's grace, so the checked row is still listed.
+        val tasks = WidgetData.parse(
+            blob,
+            pendingDoneTargets = mapOf("t1" to true),
+            doneTapTimes = mapOf("t1" to 1_000L),
+            nowMs = 2_000L
+        )
+        assertEquals(listOf("t1" to true, "t3" to false), tasks.map { it.id to it.isDone })
     }
 
     @Test
@@ -172,10 +177,64 @@ class WidgetDataTest {
     }
 
     @Test
-    fun todayKeepsCompletedTasksWithoutAGracePeriod() {
-        val today = WidgetData.parse(blob, nowMs = Long.MAX_VALUE)
-        assertEquals(listOf("t1", "t2", "t3"), today.map { it.id })
-        assertTrue(today[1].isDone)
+    fun todayHidesTasksCompletedOutsideTheWidget() {
+        // Done in the app or on another device: no local tap time, so no grace.
+        assertEquals(listOf("t1", "t3"), WidgetData.parse(blob, nowMs = 2_000L).map { it.id })
+    }
+
+    @Test
+    fun checkedTodayRowStaysForFiveSecondsAfterTheTap() {
+        val tappedAt = 1_000L
+        val pending = mapOf("t1" to true)
+        val tapTimes = mapOf("t1" to tappedAt)
+        fun idsAt(nowMs: Long): List<String> =
+            WidgetData.parse(blob, pending, null, tapTimes, nowMs).map { it.id }
+
+        assertEquals(listOf("t1", "t3"), idsAt(tappedAt + 1))
+        assertEquals(listOf("t1", "t3"), idsAt(tappedAt + 4_999))
+        assertEquals(listOf("t3"), idsAt(tappedAt + 5_000))
+    }
+
+    /** Today as Angular pushes it once it has applied a widget tap on t1. */
+    private val todayBlobAfterTapApplied =
+        """{"v":1,"tasks":[{"id":"t2","title":"Open","isDone":false},{"id":"t1","title":"Tapped","isDone":true}]}"""
+
+    @Test
+    fun checkedTodayRowKeepsItsGraceAfterTheAppAppliesTheTap() {
+        // Today's list carries its done tasks, after the open ones, so the push
+        // keeps the tapped task listed until its five seconds are over.
+        val tapTimes = mapOf("t1" to 1_000L)
+
+        assertEquals(
+            listOf(WidgetTask("t2", "Open", false, null), WidgetTask("t1", "Tapped", true, null)),
+            WidgetData.parse(todayBlobAfterTapApplied, doneTapTimes = tapTimes, nowMs = 2_000L)
+        )
+        assertEquals(
+            listOf(WidgetTask("t2", "Open", false, null)),
+            WidgetData.parse(todayBlobAfterTapApplied, doneTapTimes = tapTimes, nowMs = 6_000L)
+        )
+    }
+
+    @Test
+    fun aNewDayListsItsOpenTasksAndATappedOneForItsGrace() {
+        val json = """{"v":1,"dayStr":"2026-07-17","validUntil":1000,"tasks":[],
+            "nextDays":[{"dayStr":"2026-07-18","validUntil":100000,"tasks":[
+              {"id":"open","title":"Open","isDone":false},
+              {"id":"done","title":"Done","isDone":true}]}]}"""
+
+        assertEquals(listOf("open"), WidgetData.parse(json, nowMs = 2_000L).map { it.id })
+        assertEquals(
+            listOf("open", "done"),
+            WidgetData.parse(json, doneTapTimes = mapOf("done" to 1_500L), nowMs = 2_000L).map { it.id }
+        )
+    }
+
+    @Test
+    fun aRowIsListedWhenOpenOrInItsDoneGrace() {
+        assertTrue(WidgetData.isListed(isDone = false, tappedAtMs = 0L, nowMs = 2_000L))
+        assertTrue(WidgetData.isListed(isDone = true, tappedAtMs = 1_000L, nowMs = 2_000L))
+        assertFalse(WidgetData.isListed(isDone = true, tappedAtMs = 1_000L, nowMs = 6_000L))
+        assertFalse(WidgetData.isListed(isDone = true, tappedAtMs = 0L, nowMs = 2_000L))
     }
 
     @Test
@@ -591,10 +650,12 @@ class WidgetDataTest {
 
     @Test
     fun pendingDoneTapsOverlayTheNewDayRows() {
+        val now = 1784325600000L
         val rows = WidgetData.parse(
             blobWithNextDays,
             pendingDoneTargets = mapOf("t4" to true),
-            nowMs = 1784325600000L
+            doneTapTimes = mapOf("t4" to now),
+            nowMs = now
         )
         assertTrue(rows[0].isDone)
     }
@@ -745,7 +806,7 @@ class WidgetDataTest {
     @Test
     fun showsQuickAddsNotYetImportedAboveTheSnapshotNewestFirst() {
         val tasks = WidgetData.withPendingCaptures(WidgetData.parse(blob), captures)
-        assertEquals(listOf("c2", "c1", "t1", "t2", "t3"), tasks.map { it.id })
+        assertEquals(listOf("c2", "c1", "t1", "t3"), tasks.map { it.id })
         // Raw title: short syntax is only applied when the app imports it.
         assertEquals(
             WidgetTask("c1", "Older @tomorrow", isDone = false, projectColor = null, isPending = true),
@@ -759,8 +820,30 @@ class WidgetDataTest {
         // Imported (capture id = task id) but not yet acknowledged.
         val imported = WidgetData.parse(blob.replace("\"t1\"", "\"c1\""))
         val tasks = WidgetData.withPendingCaptures(imported, captures)
-        assertEquals(listOf("c2", "c1", "t2", "t3"), tasks.map { it.id })
+        assertEquals(listOf("c2", "c1", "t3"), tasks.map { it.id })
         assertEquals(false, tasks[1].isPending)
+    }
+
+    @Test
+    fun aQuickAddWhoseTaskIsDoneAndHiddenIsNotListedAgain() {
+        // Imported done, not yet acknowledged, and outside any grace: the task is
+        // hidden, and the capture must not come back as a pending row.
+        val json =
+            """{"v":1,"tasks":[{"id":"c1","title":"Buy milk","isDone":true},{"id":"t1","title":"Open","isDone":false}]}"""
+        val tasks = WidgetData.withPendingCaptures(
+            WidgetData.parse(json, nowMs = 2_000L),
+            """[{"id":"c1","title":"Buy milk"}]""",
+            snapshotIds = WidgetData.snapshotTaskIds(json, nowMs = 2_000L)
+        )
+        assertEquals(listOf("t1"), tasks.map { it.id })
+    }
+
+    @Test
+    fun snapshotTaskIdsAreThoseOfTheSelectedListHiddenOnesIncluded() {
+        assertEquals(setOf("t1", "t2", "t3"), WidgetData.snapshotTaskIds(blob, nowMs = 2_000L))
+        assertEquals(setOf("t1"), WidgetData.snapshotTaskIds(blob, WidgetSource.Project("p1"), 2_000L))
+        assertTrue(WidgetData.snapshotTaskIds("{}").isEmpty())
+        assertTrue(WidgetData.snapshotTaskIds("not json").isEmpty())
     }
 
     @Test
@@ -804,8 +887,12 @@ class WidgetDataTest {
     fun checkboxFollowsAPendingDoneTapNotTheSnapshot() {
         // The label must describe what the next tap does: t1 is open in the blob
         // but checked on the widget, so the next tap un-checks it.
-        val tapped = WidgetData.parse(blob, pendingDoneTargets = mapOf("t1" to true))
-            .first { it.id == "t1" }
+        val tapped = WidgetData.parse(
+            blob,
+            pendingDoneTargets = mapOf("t1" to true),
+            doneTapTimes = mapOf("t1" to 1_000L),
+            nowMs = 2_000L
+        ).first { it.id == "t1" }
         assertEquals(WidgetCheckboxAction.MARK_UNDONE, WidgetData.checkboxActionFor(tapped))
     }
 
@@ -835,8 +922,19 @@ class WidgetDataTest {
         assertFalse(hasMore(todayBlob(open = 0)))
         assertFalse(hasMore(todayBlob(open = WidgetData.MAX_TASKS)))
         assertTrue(hasMore(todayBlob(open = WidgetData.MAX_TASKS + 1)))
-        // Done tasks come last; nothing left to do is hidden here.
+        // Done tasks are not listed; nothing left to do is left out.
         assertFalse(hasMore(todayBlob(open = WidgetData.MAX_TASKS, done = 5)))
+        assertTrue(hasMore(todayBlob(open = WidgetData.MAX_TASKS + 1, done = 5)))
+    }
+
+    @Test
+    fun aCheckedRowBelowTheOpenOnesMakesNoMoreRow() {
+        // After the push that applied a tap, Today lists the task after its 20
+        // open ones. It is in its grace, but no open task is left out.
+        val json = todayBlob(open = WidgetData.MAX_TASKS, done = 1)
+        val rows = WidgetData.parse(json, doneTapTimes = mapOf("d0" to 1_000L), nowMs = 2_000L)
+        assertEquals(WidgetData.MAX_TASKS + 1, rows.size)
+        assertFalse(WidgetData.hasMoreTasks(rows, json, nowMs = 2_000L))
     }
 
     private val cutBlob =

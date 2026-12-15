@@ -2,11 +2,11 @@
 
 > **Status:** Maintained
 >
-> **Last verified:** 2026-12-11
+> **Last verified:** 2026-12-15
 
-The widget displays up to 20 tasks from the app's last snapshot of Today,
+The widget displays up to 20 open tasks from the app's last snapshot of Today,
 Overdue, Inbox, one selected active project, or one tag and lets the user
-toggle completion. When open tasks are left out, a last row says so and opens
+check them off. When open tasks are left out, a last row says so and opens
 the list in the app.
 It is a native projection of Angular state, not an independent task or calendar
 engine.
@@ -48,21 +48,27 @@ URL, like the launcher shortcut, so it does not depend on the configured start
 page. A pending quick add's checkbox opens the same list, where the app imports
 the task.
 
-Project widgets list open tasks: the project list followed by the backlog, up
-to the 20-row limit. Tag widgets list the tag's open tasks in its order. Overdue
-widgets list open tasks whose `dueDay`/`dueWithTime` is before the logical today
-(`selectOverdueTasks`, start-of-next-day offset included), oldest first. Like
-everything else in the snapshot it is computed at push time: a task that becomes
-overdue while the app does not run is listed after its next push. Tag and
-Overdue widgets follow the project rules below. A task checked on the widget stays listed, checked, for
+Every widget lists open tasks only. Project widgets list the project list
+followed by the backlog, up to the 20-row limit. Tag widgets list the tag's open
+tasks in its order. Overdue widgets list open tasks whose `dueDay`/`dueWithTime`
+is before the logical today (`selectOverdueTasks`, start-of-next-day offset
+included), oldest first. Like everything else in the snapshot it is computed at
+push time: a task that becomes overdue while the app does not run is listed
+after its next push. A task checked on the widget stays listed, checked, for
 five seconds, so the tap is confirmed and a second tap undoes it; then the row
 goes, whether or not the app is running. The five seconds count from the local
 tap time in `WidgetDoneQueue`, never from a synced `doneOn`, which carries
-another device's clock. Tasks completed elsewhere are not listed. Angular adds
-each project's five most recently done tasks to its list for this, and they do
-not count against the open rows; an alarm (or, without exact-alarm access, an
-in-process timer backed by an inexact alarm) re-renders the widget when the
-five seconds end. Today widgets keep listing completed tasks.
+another device's clock. Tasks completed elsewhere are not listed.
+`WidgetData.isListed` applies this rule to every list. For the five seconds,
+Angular adds the five most recently done tasks of each project, tag and the
+Overdue list in their place; they do not count against the open rows. Today's
+list, and each next day's, has its done tasks after the open ones, and the widget
+keeps no row positions of its own. So on a Today widget, when the app is running
+it applies the tap and pushes within about half a second, and the checked row
+moves below the open tasks for the rest of its five seconds; it drops out of the
+20 rows when pending quick adds and open tasks fill them. An alarm (or, without
+exact-alarm access, an in-process timer backed by an inexact alarm) re-renders
+the widget when the five seconds end.
 
 A project or tag tap (a tag as `tag:<id>`) is handed to Angular through a pending entry in
 `task_list_widget`. It expires after a minute, because Android can block a row
@@ -153,8 +159,9 @@ re-renders.
 
 - No undo or per-task deep link. Quick add takes a title only (short syntax
   covers project, tags and dates).
-- A project widget lists open tasks; a task checked there disappears after five
-  seconds. Undo it later from the app's done list.
+- A widget lists open tasks only; a task checked there disappears after five
+  seconds. Undo it later from the app's done list. A list whose tasks are all
+  done says "No tasks".
 - Archived projects and projects hidden from the menu are not selectable.
 - Native widget chrome is English-only and uses fixed styling.
 - At most 20 tasks are rendered. The row for left-out tasks gives no count.

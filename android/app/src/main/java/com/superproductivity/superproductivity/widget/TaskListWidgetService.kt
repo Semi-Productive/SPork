@@ -65,7 +65,8 @@ private class TaskListRemoteViewsFactory(
             WidgetData.withPendingCaptures(
                 snapshot,
                 CaptureInbox.forContext(context).pendingJson(),
-                source
+                source,
+                WidgetData.snapshotTaskIds(json, source, nowMs)
             )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to read pending quick adds", e)

@@ -134,7 +134,7 @@ object WidgetData {
     const val PROJECT_OPEN_REQUEST_TTL_MS = 60_000L
 
     /**
-     * How long a project widget keeps a task checked on it before the row goes, so
+     * How long a widget keeps a task checked on it before the row goes, so
      * the tap is visibly confirmed and can be undone with a second tap.
      */
     const val PROJECT_DONE_TASK_GRACE_MS = 5_000L
@@ -211,7 +211,7 @@ object WidgetData {
      * done ([WidgetDoneQueue.peekDoneTapTimes]). Local instants only: a synced
      * `doneOn` comes from whichever device completed the task, with its clock.
      * @param nowMs picks the day a Today widget lists ([activeDay]) and ends the
-     * done grace of the other lists' rows.
+     * done grace of checked rows.
      */
     fun parse(
         json: String,
@@ -224,22 +224,17 @@ object WidgetData {
         if (root.optInt("v", -1) != SUPPORTED_VERSION) {
             return emptyList()
         }
-        val listTasks = selectedSource?.let { sourceTasks(root, it) }
-        val tasksArray = listTasks
-            ?: activeDay(root, nowMs).optJSONArray("tasks")
-            ?: return emptyList()
+        val tasksArray = selectedTasks(root, selectedSource, nowMs) ?: return emptyList()
         val projectColors = root.optJSONObject("projectColors")
         val result = mutableListOf<WidgetTask>()
         for (i in 0 until tasksArray.length()) {
             val task = tasksArray.getJSONObject(i)
             val id = task.getString("id")
             val isDone = pendingDoneTargets[id] ?: task.optBoolean("isDone", false)
-            // Today keeps its done tasks. Any other list shows one only for five
-            // seconds after this widget's own checkbox tap, as confirmation; the
-            // recent done tasks Angular adds to those lists exist just for that.
-            if (listTasks != null && isDone &&
-                !isInDoneGrace(doneTapTimes[id] ?: 0L, nowMs)
-            ) {
+            // The recent done tasks Angular adds to project, tag and Overdue lists
+            // exist just for a tapped row's grace. Android lists Today's done tasks
+            // only during it too; Angular sends them because the iOS widget shows them.
+            if (!isListed(isDone, doneTapTimes[id] ?: 0L, nowMs)) {
                 continue
             }
             // isNull guard: optString maps JSON null to the literal string "null"
@@ -259,6 +254,41 @@ object WidgetData {
             )
         }
         return result
+    }
+
+    /** The selected list's tasks, or the Today list of the day [nowMs] falls in. */
+    private fun selectedTasks(
+        root: JSONObject,
+        selectedSource: WidgetSource?,
+        nowMs: Long
+    ): JSONArray? =
+        selectedSource?.let { sourceTasks(root, it) }
+            ?: activeDay(root, nowMs).optJSONArray("tasks")
+
+    /**
+     * Every task id in the list [parse] reads, done ones it does not list included,
+     * or none without a readable snapshot. For [withPendingCaptures]: a quick add
+     * the app has imported (its task has the capture's id) but not acknowledged yet
+     * must not come back as a pending row once its task is done and hidden.
+     */
+    fun snapshotTaskIds(
+        json: String,
+        selectedSource: WidgetSource? = null,
+        nowMs: Long = System.currentTimeMillis()
+    ): Set<String> = try {
+        val root = JSONObject(json)
+        val tasks = if (root.optInt("v", -1) == SUPPORTED_VERSION) {
+            selectedTasks(root, selectedSource, nowMs)
+        } else {
+            null
+        }
+        if (tasks == null) {
+            emptySet<String>()
+        } else {
+            (0 until tasks.length()).mapTo(HashSet<String>()) { tasks.getJSONObject(it).getString("id") }
+        }
+    } catch (e: Exception) {
+        emptySet<String>()
     }
 
     /**
@@ -333,6 +363,17 @@ object WidgetData {
         else -> WidgetCheckboxAction.MARK_DONE
     }
 
+    /**
+     * Whether a row is listed: an open task always, a done one only during the
+     * grace after this device's widget checkbox tap on it ([tappedAtMs], 0 = none),
+     * so the tap is confirmed and a second tap undoes it. Every list follows this
+     * rule, Today and its next days included, so tasks completed elsewhere are
+     * never listed. A row added above the snapshot that can be done must follow it
+     * too.
+     */
+    fun isListed(isDone: Boolean, tappedAtMs: Long, nowMs: Long): Boolean =
+        !isDone || isInDoneGrace(tappedAtMs, nowMs)
+
     /** Whether a done tap at [tappedAtMs] (0 = unknown) still keeps its row listed. */
     fun isInDoneGrace(tappedAtMs: Long, nowMs: Long): Boolean =
         tappedAtMs > 0L && nowMs < tappedAtMs + PROJECT_DONE_TASK_GRACE_MS
@@ -370,18 +411,20 @@ object WidgetData {
      * import contract (AndroidCaptureImportService), which files a capture in its
      * project when that project is still usable and in Today otherwise. The
      * capture id becomes the task id, so one already in the snapshot (imported,
-     * not yet acknowledged) shows once.
+     * not yet acknowledged) shows once, or not at all when its task is done and
+     * hidden: [snapshotIds] ([snapshotTaskIds]) holds the hidden ones too.
      */
     fun withPendingCaptures(
         tasks: List<WidgetTask>,
         capturesJson: String,
-        selectedSource: WidgetSource? = null
+        selectedSource: WidgetSource? = null,
+        snapshotIds: Set<String> = emptySet()
     ): List<WidgetTask> {
         if (selectedSource != null && selectedSource !is WidgetSource.Project) {
             return tasks
         }
         val selectedProjectId = (selectedSource as? WidgetSource.Project)?.id
-        val known = tasks.mapTo(HashSet()) { it.id }
+        val known = tasks.mapTo(HashSet()) { it.id } + snapshotIds
         val captures = JSONArray(capturesJson)
         val pending = (0 until captures.length())
             .map { captures.getJSONObject(it) }
