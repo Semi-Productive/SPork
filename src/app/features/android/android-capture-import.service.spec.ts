@@ -6,6 +6,8 @@ import {
   ANDROID_CAPTURE_RECEIPTS_KEY,
   ANDROID_SHARE_RECEIPTS_KEY,
   AndroidCaptureImportService,
+  AndroidCaptureInbox,
+  readPendingCaptureIds,
 } from './android-capture-import.service';
 import { signal } from '@angular/core';
 import { GlobalConfigService } from '../config/global-config.service';
@@ -397,5 +399,64 @@ describe('AndroidCaptureImportService', () => {
       await expectAsync(service.importPending()).toBeRejected();
       expect(acknowledge).not.toHaveBeenCalled();
     });
+  });
+
+  describe('readPendingCaptureIds', () => {
+    const inbox = (json: string | null): AndroidCaptureInbox => ({
+      getPendingCaptures: () => json,
+      acknowledgeCapture: () => true,
+    });
+
+    it('lists the ids the imported tasks will get', () => {
+      expect(
+        readPendingCaptureIds(
+          inbox(entries({ id, title: 'Buy milk' }, { id: id2, title: 'Call Anna' })),
+        ),
+      ).toEqual(new Set([id, id2]));
+    });
+
+    it('leaves out entries the import skips', () => {
+      expect(
+        readPendingCaptureIds(inbox(JSON.stringify([{ v: 1, id, title: '  ' }]))),
+      ).toEqual(new Set());
+    });
+
+    it('is null when the inbox cannot be read', () => {
+      expect(readPendingCaptureIds(inbox(null))).toBeNull();
+      expect(readPendingCaptureIds(inbox('["Buy milk"'))).toBeNull();
+    });
+
+    it('is empty without a native inbox', () => {
+      expect(readPendingCaptureIds(null)).toEqual(new Set());
+    });
+  });
+
+  it('keeps a capture listed for the widget done queue until its task is persisted', async () => {
+    // The drain holds a widget tap on a capture while the inbox lists it
+    // (getDeliverableDoneTargets), so the import must not acknowledge it early.
+    let finish!: () => void;
+    flush.flushPendingWrites.and.returnValue(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    acknowledge.and.callFake((ackedId: string) => {
+      pending = '[]';
+      return ackedId === id;
+    });
+    loaded.next(true);
+    const imported = service.importPending();
+    for (let i = 0; i < 10; i++) {
+      await Promise.resolve();
+    }
+    expect(addedTasks().map((a) => a.task.id)).toEqual([id]);
+    expect(readPendingCaptureIds(TestBed.inject(ANDROID_CAPTURE_INBOX))).toEqual(
+      new Set([id]),
+    );
+    finish();
+    await imported;
+    expect(readPendingCaptureIds(TestBed.inject(ANDROID_CAPTURE_INBOX))).toEqual(
+      new Set(),
+    );
   });
 });

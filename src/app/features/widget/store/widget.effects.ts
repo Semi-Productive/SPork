@@ -40,6 +40,10 @@ import { OperationWriteFlushService } from '../../../op-log/sync/operation-write
 import { OperationCaptureService } from '../../../op-log/capture/operation-capture.service';
 import { getDeferredActions } from '../../../op-log/capture/operation-capture.meta-reducer';
 import { OperationLogEffects } from '../../../op-log/capture/operation-log.effects';
+import {
+  ANDROID_CAPTURE_INBOX,
+  readPendingCaptureIds,
+} from '../../android/android-capture-import.service';
 
 /**
  * Whether the current platform has a native home screen widget wired to the
@@ -47,12 +51,15 @@ import { OperationLogEffects } from '../../../op-log/capture/operation-log.effec
  */
 export const IS_WIDGET_PLATFORM = IS_ANDROID_WEB_VIEW || IS_IOS_NATIVE;
 
-const parseDoneTargets = (queueJson: string): Record<string, unknown> => {
+const parseDoneTargets = (
+  queueJson: string,
+  isLogged = true,
+): Record<string, unknown> => {
   let targets: unknown;
   try {
     targets = JSON.parse(queueJson);
   } catch (e) {
-    Log.err('Failed to parse widget done queue', e);
+    if (isLogged) Log.err('Failed to parse widget done queue', e);
     return {};
   }
   if (typeof targets !== 'object' || targets === null || Array.isArray(targets)) {
@@ -86,6 +93,40 @@ export const getTaskDoneChangesToApply = (
       );
     })
     .map(([id, isDone]) => ({ id, isDone: isDone as boolean }));
+};
+
+/**
+ * The targets of a native queue read that an Android drain delivers: it
+ * applies or skips those, then acknowledges them. A target whose task does
+ * not exist yet but whose widget quick add is still in the capture inbox is
+ * held, neither applied nor acknowledged: the import creates the task with
+ * the capture id, then requests a drain, which applies the tap as its own
+ * setDone. Every other target is delivered as before, one for a deleted task
+ * included, so an entry never outlives both its capture and its task.
+ * `readCaptureIds` runs only if a target's task is missing; null (an
+ * unreadable inbox) holds all of those for a later drain.
+ */
+export const getDeliverableDoneTargets = (
+  queueJson: string,
+  taskEntities: Dictionary<Task>,
+  readCaptureIds: () => ReadonlySet<string> | null,
+): string => {
+  // getTaskDoneChangesToApply parses the same read and logs if it cannot.
+  const targets = parseDoneTargets(queueJson, false);
+  const missingIds = Object.keys(targets).filter((id) => !taskEntities[id]);
+  if (missingIds.length === 0) {
+    return queueJson;
+  }
+  const pendingCaptureIds = readCaptureIds();
+  const heldIds = new Set(
+    missingIds.filter((id) => !pendingCaptureIds || pendingCaptureIds.has(id)),
+  );
+  if (heldIds.size === 0) {
+    return queueJson;
+  }
+  return JSON.stringify(
+    Object.fromEntries(Object.entries(targets).filter(([id]) => !heldIds.has(id))),
+  );
 };
 
 interface DrainWidgetDoneQueueDependencies {
@@ -239,6 +280,7 @@ export class WidgetEffects {
   private _router = inject(Router);
   private _opWriteFlush = inject(OperationWriteFlushService);
   private _opCapture = inject(OperationCaptureService);
+  private _captureInbox = inject(ANDROID_CAPTURE_INBOX);
   // Targets already delivered to this running app, until the native queue is acknowledged.
   private _unacknowledgedQueue?: { json: string; ack: (json: string) => void };
 
@@ -426,12 +468,17 @@ export class WidgetEffects {
     if (!queueJson) {
       return;
     }
+    // A tap on a quick add waits for the import that creates its task.
+    const deliveredJson = getDeliverableDoneTargets(queueJson, taskEntities, () =>
+      readPendingCaptureIds(this._captureInbox),
+    );
     const changes = getTaskDoneChangesToApply(
-      queueJson,
+      deliveredJson,
       taskEntities,
       this._unacknowledgedQueue?.json,
     );
-    if (ack) this._unacknowledgedQueue = { json: queueJson, ack };
+    // Only delivered targets count as handed over: a held one must apply later.
+    if (ack) this._unacknowledgedQueue = { json: deliveredJson, ack };
     for (const change of changes) {
       if (change.isDone) {
         this._taskService.setDone(change.id);
