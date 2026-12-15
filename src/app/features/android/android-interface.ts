@@ -3,6 +3,7 @@ import { nanoid } from 'nanoid';
 import { BehaviorSubject, merge, Observable, ReplaySubject, Subject } from 'rxjs';
 import { mapTo } from 'rxjs/operators';
 import { DroidLog } from '../../core/log';
+import { pullReminderActionQueues } from './android-reminder-action-queue';
 
 /**
  * A notification tap from native. Deadline and due-day taps arrive as an object
@@ -16,6 +17,14 @@ export interface AndroidReminderSnoozeEvent {
   newRemindAt: number;
   // absent in events queued by an APK that predates deadline notifications
   reminderType?: string;
+  // set when native keeps the event until it is acknowledged (peek read)
+  id?: string;
+}
+
+/** A reminder notification Done tap; `id` as in AndroidReminderSnoozeEvent. */
+export interface AndroidReminderDoneEntry {
+  taskId: string;
+  id?: string;
 }
 
 /**
@@ -150,6 +159,14 @@ export interface AndroidInterface {
 
   // Reminder done queue - get task IDs marked done from notifications
   getReminderDoneQueue?(): string | null;
+  // Reminder Done/Snooze queues as JSON arrays of entries with an `id`. Read
+  // with peek, then ack each entry once its op is written; native keeps it
+  // until then. Absent on an older native shell (legacy online-mode installs
+  // load this web app into an older APK), which has the clearing reads only.
+  peekReminderDoneQueue?(): string | null;
+  ackReminderDoneQueue?(id: string): void;
+  peekReminderSnoozeQueue?(): string | null;
+  ackReminderSnoozeQueue?(id: string): void;
 
   // Tracking / focus-mode / remote-tracking notification actions, applied
   // natively at tap time and queued for the store (#10683). See
@@ -211,7 +228,7 @@ export interface AndroidInterface {
 
   // Reminder notification action callbacks
   onReminderTap$: ReplaySubject<AndroidReminderTap>;
-  onReminderDone$: ReplaySubject<string>; // emits taskId
+  onReminderDone$: ReplaySubject<AndroidReminderDoneEntry>;
   onReminderSnooze$: ReplaySubject<AndroidReminderSnoozeEvent>;
   getReminderSnoozeQueue?(): string | null;
 
@@ -389,34 +406,8 @@ if (IS_ANDROID_WEB_VIEW) {
     DroidLog.err('Failed to process project-widget open queue', e);
   }
 
-  // Pull-based: retrieve queued "Done" task IDs from notification actions
-  try {
-    const doneQueue = androidInterface.getReminderDoneQueue?.();
-    if (doneQueue) {
-      const taskIds: string[] = JSON.parse(doneQueue);
-      DroidLog.log('Pulled reminder done queue from SharedPreferences', taskIds);
-      for (const id of taskIds) {
-        androidInterface.onReminderDone$.next(id);
-      }
-    }
-  } catch (e) {
-    DroidLog.err('Failed to parse reminder done queue', e);
-  }
-
-  // Pull-based: retrieve queued snooze events from notification actions
-  try {
-    const snoozeQueue = androidInterface.getReminderSnoozeQueue?.();
-    if (snoozeQueue) {
-      const events: AndroidReminderSnoozeEvent[] = JSON.parse(snoozeQueue);
-      // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
-      DroidLog.log('Pulled reminder snooze queue from SharedPreferences', events);
-      for (const event of events) {
-        androidInterface.onReminderSnooze$.next(event);
-      }
-    }
-  } catch (e) {
-    DroidLog.err('Failed to parse reminder snooze queue', e);
-  }
+  // Pull-based: retrieve queued Done/Snooze taps from notification actions
+  pullReminderActionQueues(androidInterface, 'Startup');
 
   androidInterface.notifyFrontendReady?.();
 }

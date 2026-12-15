@@ -550,6 +550,32 @@ describe('ReminderModule iOS notification actions', () => {
     );
   });
 
+  // A snooze read again after its op was written but before its queue entry
+  // was acknowledged must not write a second op.
+  it('skips an Android snooze the task reminder already has', async () => {
+    taskServiceSpy.getByIdOnce$.and.returnValue(of({ ...task, remindAt: 9_000 }));
+
+    await (module as unknown as AndroidHandlers)._handleSnoozeAction(
+      'task-1',
+      9_000,
+      'TASK',
+    );
+
+    expect(storeSpy.dispatch).not.toHaveBeenCalled();
+  });
+
+  it('skips an Android deadline snooze the deadline reminder already has', async () => {
+    taskServiceSpy.getByIdOnce$.and.returnValue(of({ ...task, deadlineRemindAt: 9_000 }));
+
+    await (module as unknown as AndroidHandlers)._handleSnoozeAction(
+      'task-1',
+      9_000,
+      'DEADLINE',
+    );
+
+    expect(storeSpy.dispatch).not.toHaveBeenCalled();
+  });
+
   it('clears the deadline reminder when tapping an Android deadline notification', async () => {
     taskServiceSpy.getByIdOnce$.and.returnValue(
       of({ ...task, deadlineRemindAt: Date.now() - 60_000 }),

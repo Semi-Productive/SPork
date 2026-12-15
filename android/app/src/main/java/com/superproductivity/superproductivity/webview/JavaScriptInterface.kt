@@ -632,6 +632,11 @@ class JavaScriptInterface(
         return ReminderTapQueue.getAndClear(activity)
     }
 
+    /**
+     * Clearing reads of the reminder Done/Snooze queues, in their old shapes.
+     * Only for legacy online-mode installs whose remote web app predates
+     * peekReminderDoneQueue()/ackReminderDoneQueue() and the snooze pair.
+     */
     @Suppress("unused")
     @JavascriptInterface
     fun getReminderDoneQueue(): String? {
@@ -642,6 +647,34 @@ class JavaScriptInterface(
     @JavascriptInterface
     fun getReminderSnoozeQueue(): String? {
         return ReminderSnoozeQueue.getAndClear(activity)
+    }
+
+    /** Reminder Done taps as `[{id, taskId}]`; each stays until ackReminderDoneQueue(id). */
+    @Suppress("unused")
+    @JavascriptInterface
+    fun peekReminderDoneQueue(): String? {
+        return ReminderDoneQueue.peekJson(activity)
+    }
+
+    /** Remove one Done tap once its op is written, or the app skipped it. */
+    @Suppress("unused")
+    @JavascriptInterface
+    fun ackReminderDoneQueue(id: String) {
+        ReminderDoneQueue.acknowledge(activity, id)
+    }
+
+    /** Reminder snoozes as `[{id, taskId, newRemindAt, reminderType}]`, kept until acked. */
+    @Suppress("unused")
+    @JavascriptInterface
+    fun peekReminderSnoozeQueue(): String? {
+        return ReminderSnoozeQueue.peekJson(activity)
+    }
+
+    /** Remove one snooze once its op is written, or the app skipped it. */
+    @Suppress("unused")
+    @JavascriptInterface
+    fun ackReminderSnoozeQueue(id: String) {
+        ReminderSnoozeQueue.acknowledge(activity, id)
     }
 
     /**

@@ -2,7 +2,8 @@
 
 > **Status: Step 0 shipped in v20.0.0** (#11330, § 5); step 1 does not work
 > on a frozen app as designed (emulator, § 17), so only its ack-after-persist
-> part is built, for the widget queue; step 2 and § 14 stay parked (§ 16)
+> part is built, for the widget queue and (SPork) the reminder Done/Snooze
+> queues; step 2 and § 14 stay parked (§ 16)
 >
 > **Owner / tracking:** Unassigned; #11365.
 > Each implementation step is a sync PR (AGENTS.md sync rules 15–16).
@@ -319,7 +320,9 @@ ops pending
   moves it to exactly the moment the OS likes to kill processes. That is why
   ack-after-persist is part of step 1, not separate hardening. For the
   widget queue the loss was reproduced on an emulator and is closed by
-  ack-after-persist (§ 17); the reminder queues have no observed instance.
+  ack-after-persist (§ 17); the reminder queues have no observed instance
+  on a device. In SPork the same loss is reproduced in E2E for them and
+  closed the same way (§ 17).
 - **R2 (iOS, unverified): the retained action event lives only in the
   plugin's memory.** If iOS evicts the process before JS registers its
   listener, the tap is lost. Reproduce it on a device before building
@@ -341,6 +344,9 @@ ops pending
   update together, but entries queued before the update must still be read.
   The JS drain accepts both shapes for one release. This is a local
   persisted format, so it is the allowed compatibility exception.
+  As built in SPork (§ 17), native gives an entry of the old shape an id
+  derived from its content, and the clearing read still returns the old
+  shapes, so JS accepts both only from that read.
 
 ## 11. Test strategy
 
@@ -567,12 +573,27 @@ drain signal for the reminder queues, no push, no `goAsync()`.
   and then emptied the queue. Frozen 1 min, tap, resume: written and
   acknowledged within 0.4 s of the resume.
 - Not covered: a legacy online-mode shell older than this change keeps
-  get-and-clear, and the reminder queues are unchanged.
+  get-and-clear. The reminder queues were unchanged here; see below for
+  SPork.
 - Accepted: a tap stays queued while its write is stuck or failed, or when it
   landed while remote ops were being applied (the ack is then left to the
   next drain). If the user sets the same task the other way in the app before
   that drain, the drain applies the widget's target again. The emulator runs
   predate the buffered-action condition and had no sync provider.
+
+**SPork, 2026-12-15: ack-after-persist for the reminder Done/Snooze
+queues.** Each entry gets a native id (`ReminderDoneQueue`,
+`ReminderSnoozeQueue`); JS reads with `peekReminderDoneQueue` /
+`peekReminderSnoozeQueue` and acknowledges one entry once its op is written,
+or once the handler skipped it (task gone, already done, already at the
+snooze time), after buffered remote-apply actions are drained
+(`src/app/features/android/android-reminder-action-queue.ts`). An entry being
+handled is not handled again when the start and resume reads both deliver
+it. A legacy online-mode shell keeps get-and-clear; the old web app gets the
+old shapes from it. Reproduction:
+`e2e/tests/mobile/android-reminder-action-killed.spec.ts` (Done and Snooze,
+writes stalled, reload). No drain signal was added, and nothing was run on a
+device or emulator.
 
 Still not safe: a drain signal for the reminder queues without
 ack-after-persist.

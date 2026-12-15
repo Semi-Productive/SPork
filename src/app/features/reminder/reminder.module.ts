@@ -42,6 +42,8 @@ import {
 import { Log } from '../../core/log';
 import { IS_ANDROID_WEB_VIEW } from '../../util/is-android-web-view';
 import { androidInterface } from '../android/android-interface';
+import { AndroidReminderActionQueueService } from '../android/android-reminder-action-queue.service';
+import { isReminderSnoozeApplied } from '../android/android-reminder-action-queue';
 import { DateService } from '../../core/date/date.service';
 import { startLoopingAlarm, stopLoopingAlarm } from '../../util/looping-alarm';
 import { TaskRepeatCfgService } from '../task-repeat-cfg/task-repeat-cfg.service';
@@ -85,6 +87,7 @@ export class ReminderModule {
   private readonly _syncWrapperService = inject(SyncWrapperService);
   private readonly _dateService = inject(DateService);
   private readonly _taskRepeatCfgService = inject(TaskRepeatCfgService);
+  private readonly _reminderActionQueue = inject(AndroidReminderActionQueueService);
   private readonly _isElectron = inject(IS_ELECTRON_TOKEN);
 
   constructor() {
@@ -394,12 +397,17 @@ export class ReminderModule {
       }
     });
 
-    this._handleAfterDataLoaded(androidInterface.onReminderDone$, (taskId: string) => {
-      this._handleDoneAction(taskId);
+    // Each tap stays in its native queue until its op is written (R1).
+    this._handleAfterDataLoaded(androidInterface.onReminderDone$, (entry) => {
+      this._reminderActionQueue.handleDone(entry.id, () =>
+        this._handleDoneAction(entry.taskId),
+      );
     });
 
     this._handleAfterDataLoaded(androidInterface.onReminderSnooze$, (event) => {
-      this._handleSnoozeAction(event.taskId, event.newRemindAt, event.reminderType);
+      this._reminderActionQueue.handleSnooze(event.id, () =>
+        this._handleSnoozeAction(event.taskId, event.newRemindAt, event.reminderType),
+      );
     });
   }
 
@@ -587,7 +595,12 @@ export class ReminderModule {
     }
 
     const task = await firstValueFrom(this._taskService.getByIdOnce$(taskId));
-    if (!task || task.isDone) {
+    // Already at the target: a snooze read again before its acknowledgement.
+    if (
+      !task ||
+      task.isDone ||
+      isReminderSnoozeApplied(task, newRemindAt, reminderType)
+    ) {
       return;
     }
     this._dispatchSnooze(task, newRemindAt, reminderType);
