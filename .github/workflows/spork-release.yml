@@ -43,6 +43,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      upstream_commit: ${{ steps.upstream.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
@@ -72,6 +73,15 @@ jobs:
           fi
           node tools/stamp-spork-version.js "$TAG"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      # SPork may include upstream changes made after its last release, so the
+      # release notes name the last upstream commit, not only the version.
+      - name: Find the last upstream commit
+        id: upstream
+        run: |
+          set -euo pipefail
+          COMMIT="$(git merge-base HEAD origin/master)"
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
 
       - name: Check that the tag is on spork and signing is set up
         if: github.event_name == 'push'
@@ -286,6 +296,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prepare.outputs.tag }}
+          UPSTREAM_COMMIT: ${{ needs.prepare.outputs.upstream_commit }}
         run: |
           set -euo pipefail
           VERSION="${TAG#spork-v}"
@@ -295,7 +306,7 @@ jobs:
           cat SHA256SUMS.txt
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "SPork $VERSION" --generate-notes \
-            --notes "Based on [Super Productivity $UPSTREAM](https://github.com/super-productivity/super-productivity/releases/tag/v$UPSTREAM). SPork is an unofficial fork.
+            --notes "Based on [Super Productivity $UPSTREAM](https://github.com/super-productivity/super-productivity/releases/tag/v$UPSTREAM), with upstream's changes up to [\`${UPSTREAM_COMMIT:0:10}\`](https://github.com/super-productivity/super-productivity/commit/$UPSTREAM_COMMIT). SPork is an unofficial fork.
 
           - **Linux:** \`spork-x86_64.AppImage\` or \`spork-x86_64.rpm\`
           - **Windows:** \`SPork-Setup.exe\`. It isn't signed, so Windows warns before the first start.

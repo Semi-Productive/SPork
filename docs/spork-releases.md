@@ -57,16 +57,16 @@ After an upstream merge, check for new workflows that publish something.
 
 ## Make a release
 
-1. Merge upstream at the commit of its latest release, not at a later one. Otherwise SPork ships changes that upstream hasn't released yet.
+1. Merge upstream at the commit of its latest release, or at its latest commit to get changes it hasn't released yet. Those have had less testing: upstream's testers get them first.
 2. Push `spork`, then [run the checks](#run-the-checks-by-hand) and wait for them to pass.
-3. Tag the commit with upstream's version and a SPork number that starts at 1, then push the tag:
+3. Tag the commit with upstream's version and a SPork number, then push the tag. The number starts at 1 for each upstream version:
 
    ```bash
    git tag spork-v20.4.0-spork.1
    git push origin spork-v20.4.0-spork.1
    ```
 
-The version in `package.json` stays upstream's. The workflow writes SPork's version into the build, and stops if the tag names a different upstream version.
+The version in `package.json` stays upstream's, and upstream changes it only when it releases. After a merge at a later commit, the tag therefore still names upstream's last release, and the release notes link the last upstream commit that SPork contains. The workflow writes SPork's version into the build, and stops if the tag names a different upstream version.
 
 The workflow publishes the release itself. Don't publish or re-publish one by hand: that would start upstream's release workflows if they are still on.
 
