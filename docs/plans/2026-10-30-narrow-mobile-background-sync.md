@@ -595,6 +595,15 @@ old shapes from it. Reproduction:
 writes stalled, reload). No drain signal was added, and nothing was run on a
 device or emulator.
 
+- Accepted, as for the widget: an entry stays queued while its write is stuck
+  or failed, or if the app dies between the write and the ack, and the next
+  read applies it again. If the user meanwhile undid the task or set another
+  reminder time in the app, that read re-applies the tap. A Done read again
+  after its op was written shows "Task already completed".
+- Past 20 entries at start, the oldest wait for the next read, so an older
+  snooze of a task can land after a newer one.
+- In SPork the paragraph below describes upstream's get-and-clear.
+
 Still not safe: a drain signal for the reminder queues without
 ack-after-persist.
 `_handleDoneAction` awaits a full `sync()` before it marks the task done, and
