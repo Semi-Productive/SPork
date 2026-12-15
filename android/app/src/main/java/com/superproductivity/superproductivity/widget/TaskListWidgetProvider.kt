@@ -29,8 +29,8 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 
 /**
- * Home screen widget listing Today's tasks, or the open tasks of one project (#9518),
- * tag or the Overdue list picked per widget instance (a task checked there stays
+ * Home screen widget listing the open tasks of Today, or of one project (#9518),
+ * tag or the Overdue list picked per widget instance (a task checked on it stays
  * listed for five seconds),
  * from the `widget_data` KeyValStore snapshot pushed
  * by Angular. Checkbox taps enqueue the task ID in [WidgetDoneQueue]; Angular
@@ -303,11 +303,10 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         }
 
         /**
-         * Re-renders the widgets once a row checked on a project widget has had its
+         * Re-renders the widgets once a row checked on a widget has had its
          * [WidgetData.PROJECT_DONE_TASK_GRACE_MS], so the row goes even if the app
          * never pushes again. One alarm per task keeps each tap's own deadline; an
-         * undo cancels it. Nothing is scheduled while every widget shows Today:
-         * Today keeps its done rows, so the refresh would change nothing.
+         * undo cancels it.
          *
          * The non-waking alarm still reaches the provider after process death while
          * the device is awake. Without exact-alarm access (the default for this app
@@ -321,10 +320,6 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             val pendingIntent = doneGraceRefreshPendingIntent(appContext, taskId)
             if (!setDone) {
                 alarmManager.cancel(pendingIntent)
-                return
-            }
-            val ids = widgetIds(appContext, AppWidgetManager.getInstance(appContext))
-            if (ids.none { selectedSource(appContext, it) != null }) {
                 return
             }
             val refreshAtMs = WidgetDoneQueue.peekDoneTapTimes(appContext)[taskId]

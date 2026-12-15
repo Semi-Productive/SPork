@@ -134,8 +134,9 @@ object WidgetData {
     const val PROJECT_OPEN_REQUEST_TTL_MS = 60_000L
 
     /**
-     * How long a project widget keeps a task checked on it before the row goes, so
-     * the tap is visibly confirmed and can be undone with a second tap.
+     * How long a widget keeps a task checked on it before the row goes ([isListed]),
+     * so the tap is visibly confirmed and can be undone with a second tap. The name
+     * predates Today widgets hiding done tasks.
      */
     const val PROJECT_DONE_TASK_GRACE_MS = 5_000L
 
@@ -211,7 +212,7 @@ object WidgetData {
      * done ([WidgetDoneQueue.peekDoneTapTimes]). Local instants only: a synced
      * `doneOn` comes from whichever device completed the task, with its clock.
      * @param nowMs picks the day a Today widget lists ([activeDay]) and ends the
-     * done grace of the other lists' rows.
+     * done grace of checked rows ([isListed]).
      */
     fun parse(
         json: String,
@@ -234,12 +235,9 @@ object WidgetData {
             val task = tasksArray.getJSONObject(i)
             val id = task.getString("id")
             val isDone = pendingDoneTargets[id] ?: task.optBoolean("isDone", false)
-            // Today keeps its done tasks. Any other list shows one only for five
-            // seconds after this widget's own checkbox tap, as confirmation; the
-            // recent done tasks Angular adds to those lists exist just for that.
-            if (listTasks != null && isDone &&
-                !isInDoneGrace(doneTapTimes[id] ?: 0L, nowMs)
-            ) {
+            // The recent done tasks Angular adds to project, tag and Overdue lists,
+            // and Today's done tasks, are there only for a tapped row's grace.
+            if (!isListed(isDone, doneTapTimes[id] ?: 0L, nowMs)) {
                 continue
             }
             // isNull guard: optString maps JSON null to the literal string "null"
@@ -332,6 +330,17 @@ object WidgetData {
         task.isDone -> WidgetCheckboxAction.MARK_UNDONE
         else -> WidgetCheckboxAction.MARK_DONE
     }
+
+    /**
+     * Whether a row is listed: an open task always, a done one only during the
+     * grace after this device's widget checkbox tap on it ([tappedAtMs], 0 = none),
+     * so the tap is confirmed and a second tap undoes it. Every list follows this
+     * rule, Today and its next days included, so tasks completed elsewhere are
+     * never listed. A row added above the snapshot that can be done must follow it
+     * too.
+     */
+    fun isListed(isDone: Boolean, tappedAtMs: Long, nowMs: Long): Boolean =
+        !isDone || isInDoneGrace(tappedAtMs, nowMs)
 
     /** Whether a done tap at [tappedAtMs] (0 = unknown) still keeps its row listed. */
     fun isInDoneGrace(tappedAtMs: Long, nowMs: Long): Boolean =
