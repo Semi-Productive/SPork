@@ -93,6 +93,14 @@ the relaunch after a package update, does not repeat the navigation.
 - Native checkbox taps write only to `WidgetDoneQueue`. The renderer overlays
   queued target states immediately; Angular later drains, deduplicates, and
   applies those intents. Native code must never rewrite the snapshot.
+- A tap to done also silences the task's reminders until Angular applies it:
+  the tap dismisses the task's posted reminder notifications
+  (`dismissReminderNotificationsForTask`), and `ReminderAlarmReceiver` drops
+  any alarm of the task (reminder, deadline or due date) that fires while the
+  queue holds the task as done (`isReminderForWidgetDoneTask`, in
+  `WidgetTickReminders.kt`). The tap cancels no alarm, so after an undo within
+  the five seconds later reminders still ring. A dismissed notification does
+  not come back, nor does an alarm that fired within those five seconds.
 - Per-widget project selections and pending project navigation live in
   `task_list_widget` SharedPreferences. This file must remain excluded from
   Android backup and device transfer unless widget-ID remapping is implemented.
