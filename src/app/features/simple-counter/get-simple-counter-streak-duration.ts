@@ -197,7 +197,7 @@ const calculateWeeklyFrequencyStreak = (
   return totalCompletedDays || currentWeekCount;
 };
 
-const getWeekStart = (date: Date): Date => {
+export const getWeekStart = (date: Date): Date => {
   const result = new Date(date);
   const day = result.getDay();
   const diff = day === 0 ? 6 : day - 1; // Monday as week start
@@ -206,7 +206,7 @@ const getWeekStart = (date: Date): Date => {
   return result;
 };
 
-const getWeekCompletionCount = (
+export const getWeekCompletionCount = (
   weekStart: Date,
   isDayMet: (dateStr: string) => boolean,
 ): number => {
