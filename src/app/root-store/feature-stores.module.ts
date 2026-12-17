@@ -75,6 +75,7 @@ import {
   IS_WIDGET_PLATFORM,
   WidgetEffects,
 } from '../features/widget/store/widget.effects';
+import { WidgetHabitEffects } from '../features/widget/store/widget-habit.effects';
 import { MobileNotificationEffects } from '../features/mobile/store/mobile-notification.effects';
 import { IS_IOS_NATIVE, IS_NATIVE_PLATFORM } from '../util/is-native-platform';
 import { IosBackgroundTrackingEffects } from '../features/ios/store/ios-background-tracking.effects';
@@ -195,6 +196,7 @@ import { ReducerFailureSnackEffects } from './meta/reducer-failure-snack.effects
             AndroidForegroundTrackingEffects,
             AndroidSyncBridgeEffects,
             AndroidTimeEstimateEffects,
+            WidgetHabitEffects,
           ]
         : []),
     ]),

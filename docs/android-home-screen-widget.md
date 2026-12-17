@@ -152,6 +152,14 @@ the relaunch after a package update, does not repeat the navigation.
   whose day is no longer the snapshot's current day (the widget sat unrefreshed
   past midnight) queues nothing and only redraws. The check is a string
   comparison; native does no date math.
+- Angular applies queued habit ticks (`widget-habit.effects.ts`) at cold start
+  after the first sync and on resume, once the sync window is closed; never on
+  the "drain now" signal, which can arrive late and would beat edits made
+  elsewhere. It peeks the queue, applies one `setSimpleCounterCounterForDate`
+  per change (deleted, disabled, non-qualifying and no-op entries are skipped),
+  flushes the op writes, pushes the snapshot, then acknowledges the read, so
+  skipped entries clear from the widget too. A read applied but not
+  acknowledged is remembered in memory and not applied twice.
 
 The serializer and Kotlin parser are locked to the same golden shape by
 `widget.selectors.spec.ts` and `WidgetDataTest.kt`. Update both ends and
