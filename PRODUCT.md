@@ -49,6 +49,7 @@ SPork is all of Super Productivity, private and offline, plus changes made for o
 - The Android widget hides completed tasks, and a task added with its "+" can be ticked off before the app runs.
 - Ticking a task on the Android widget stops its reminders, even before the app runs.
 - Today widgets on Android list once-a-day habits, which can be ticked off and hidden per habit or globally.
+- Today widgets on Android also list up to three overdue tasks, which can be ticked off like any task.
 
 **Ideas, not commitments.** Don't design around these until the maintainer confirms them:
 

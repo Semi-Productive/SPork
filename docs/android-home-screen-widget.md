@@ -142,8 +142,18 @@ the relaunch after a package update, does not repeat the navigation.
   the widget" switched off) and in snapshots from older apps; older APKs ignore
   it. iOS pushes the plain widget data without it.
 - A Today widget lists its rows in this order: pending quick adds, habits, the
-  snapshot's tasks, then the "more tasks" row. Project, tag and Overdue widgets
-  list no habits. A snapshot past its last pushed day shows no habit rows.
+  overdue block, the snapshot's tasks, then the "more tasks" row. Project, tag
+  and Overdue widgets list no habits and no overdue block. A snapshot past its
+  last pushed day shows no habit rows.
+- The overdue block is an "Overdue" label, up to three overdue tasks of the
+  active day (the same per-day list an Overdue widget reads, so a task left open
+  at midnight shows up with the app closed) and, when more are open, "More
+  overdue in the app". A past-last-day Today widget reads the root's overdue
+  list, like its tasks. The label shows only when at least one overdue row fits
+  in the 20-row budget shared with quick adds, habits and tasks; when they use
+  it up, the block is left out and "More tasks in the app" covers it. Overdue
+  rows tick through the task done queue like any task row, with the same
+  five-second grace, and tapping the label or the "more" row opens Today.
 - Habit taps never touch the snapshot either. A tap writes
   `{habitId|dayStr: isDone}` to `WidgetHabitQueue` (its own prefs file,
   excluded from backup and device transfer) and the renderer overlays it. A
