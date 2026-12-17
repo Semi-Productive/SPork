@@ -25,6 +25,9 @@ import { EMPTY_SIMPLE_COUNTER } from '../simple-counter.const';
 import { SimpleCounterService } from '../simple-counter.service';
 import { DialogConfirmComponent } from '../../../ui/dialog-confirm/dialog-confirm.component';
 import { DateService } from '../../../core/date/date.service';
+import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../../util/is-android-web-view';
+import { GlobalConfigService } from '../../config/global-config.service';
+import { getHabitWidgetMode, isSimpleCompletionHabit } from '../habit-rules.util';
 
 @Component({
   selector: 'dialog-simple-counter-edit-settings',
@@ -49,6 +52,8 @@ export class DialogSimpleCounterEditSettingsComponent {
   private readonly _simpleCounterService = inject(SimpleCounterService);
   private readonly _matDialog = inject(MatDialog);
   private readonly _dateService = inject(DateService);
+  private readonly _isAndroidWebView = inject(IS_ANDROID_WEB_VIEW_TOKEN);
+  private readonly _globalConfigService = inject(GlobalConfigService);
   readonly dialogData = inject<{ simpleCounter: SimpleCounterCopy }>(MAT_DIALOG_DATA);
 
   readonly T = T;
@@ -59,8 +64,12 @@ export class DialogSimpleCounterEditSettingsComponent {
   private readonly _fieldArray = SIMPLE_COUNTER_FORM.items?.[0]?.fieldArray as
     | { fieldGroup?: FormlyFieldConfig[] }
     | undefined;
+  // Set only when the user picks a value in this dialog, so a stored value they
+  // did not touch (missing, unknown, from a newer build) is never rewritten.
+  private _pickedWidgetMode: string | undefined;
   readonly fields: FormlyFieldConfig[] = adjustToDialogFormlyForm([
     ...(this._fieldArray?.fieldGroup ?? []),
+    ...(this._isWidgetModeAvailable() ? [this._widgetModeField()] : []),
   ]);
 
   private readonly _initialModel = this._extractSettingsModel(
@@ -74,6 +83,9 @@ export class DialogSimpleCounterEditSettingsComponent {
       return;
     }
     const normalized = this._normalizeSettings(this.model);
+    if (this._pickedWidgetMode !== undefined) {
+      normalized.widgetMode = this._pickedWidgetMode;
+    }
     const isAvoid = normalized.streakDirection === 'avoid';
     const id = this.dialogData.simpleCounter.id;
     if (id) {
@@ -123,9 +135,60 @@ export class DialogSimpleCounterEditSettingsComponent {
 
   isDirty(): boolean {
     return (
+      this._pickedWidgetMode !== undefined ||
       JSON.stringify(this._normalizeSettings(this._initialModel)) !==
-      JSON.stringify(this._normalizeSettings(this.model))
+        JSON.stringify(this._normalizeSettings(this.model))
     );
+  }
+
+  private _isWidgetModeAvailable(): boolean {
+    const features = this._globalConfigService.appFeatures();
+    return (
+      this._isAndroidWebView &&
+      !!features.isHabitsEnabled &&
+      features.isHabitsOnWidgetEnabled !== false
+    );
+  }
+
+  private _widgetModeField(): FormlyFieldConfig {
+    const stored = this.dialogData.simpleCounter;
+    const resolve = (model: SimpleCounterCfgFields): string =>
+      this._pickedWidgetMode ??
+      getHabitWidgetMode({ ...stored, ...model } as SimpleCounter);
+    return {
+      key: 'widgetMode',
+      type: 'select',
+      props: {
+        label: T.F.SIMPLE_COUNTER.FORM.L_WIDGET_MODE,
+        change: (_field, event) => {
+          this._pickedWidgetMode = event?.value ?? event?.target?.value;
+        },
+      },
+      resetOnHide: false,
+      expressions: {
+        hide: (field) =>
+          !isSimpleCompletionHabit({ ...stored, ...field.model } as SimpleCounter),
+        // shows what will happen, e.g. weekly -> weekdays falls back to hide-when-done
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        'model.widgetMode': (field) => resolve(field.model),
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        'props.options': (field) => [
+          {
+            label: T.F.SIMPLE_COUNTER.FORM.L_WIDGET_MODE_HIDE_WHEN_DONE,
+            value: 'hide-when-done',
+          },
+          ...(field.model.streakMode === 'weekly-frequency'
+            ? [
+                {
+                  label: T.F.SIMPLE_COUNTER.FORM.L_WIDGET_MODE_HIDE_WHEN_WEEK_MET,
+                  value: 'hide-when-week-met',
+                },
+              ]
+            : []),
+          { label: T.F.SIMPLE_COUNTER.FORM.L_WIDGET_MODE_HIDDEN, value: 'hidden' },
+        ],
+      },
+    };
   }
 
   private _extractSettingsModel(counter: SimpleCounterCopy): SimpleCounterCfgFields {
