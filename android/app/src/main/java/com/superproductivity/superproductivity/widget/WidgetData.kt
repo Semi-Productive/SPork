@@ -128,7 +128,7 @@ sealed interface WidgetHeader {
  */
 object WidgetData {
     const val KEYVAL_KEY = "widget_data"
-    private const val SUPPORTED_VERSION = 1
+    internal const val SUPPORTED_VERSION = 1
     private const val DAY_STR_PATTERN = "yyyy-MM-dd"
 
     /**
@@ -240,6 +240,21 @@ object WidgetData {
             capturesJson,
             selectedSource?.takeIf { listTasks != null }
         )
+        return parseTasks(root, tasksArray, pendingDoneTargets, doneTapTimes, nowMs)
+    }
+
+    /**
+     * The listed rows of one task array of [root]: the done overlay and grace as in
+     * [parse], project colours from the snapshot. Shared with the Today widget's
+     * overdue block ([WidgetTodayRows.overdue]).
+     */
+    internal fun parseTasks(
+        root: JSONObject,
+        tasksArray: JSONArray,
+        pendingDoneTargets: Map<String, Boolean>,
+        doneTapTimes: Map<String, Long>,
+        nowMs: Long
+    ): List<WidgetTask> {
         val projectColors = root.optJSONObject("projectColors")
         val result = mutableListOf<WidgetTask>()
         for (i in 0 until tasksArray.length()) {

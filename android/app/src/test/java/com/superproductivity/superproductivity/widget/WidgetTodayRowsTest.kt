@@ -111,6 +111,92 @@ class WidgetTodayRowsTest {
         assertNull(WidgetTodayRows.currentHabitDay(snapshot(), nextValidUntil + 1L))
     }
 
+    // --- overdue ---
+
+    private fun overdueSnapshot(
+        rootOverdue: String? = """[{"id":"r1","title":"Root one","isDone":false}]""",
+        rootHasMore: Boolean = false,
+        dayOverdue: String? = """[{"id":"d1","title":"Day one","isDone":false}]""",
+        dayHasMore: Boolean = false
+    ): String {
+        val root = rootOverdue?.let { ""","overdue":$it""" } ?: ""
+        val rootMore = if (rootHasMore) ""","overdueHasMore":true""" else ""
+        val day = dayOverdue?.let { ""","overdue":$it""" } ?: ""
+        val dayMore = if (dayHasMore) ""","overdueHasMore":true""" else ""
+        return """{"v":1,"dayStr":"2026-12-17","validUntil":$validUntil,"tasks":[]$root$rootMore,""" +
+            """"nextDays":[{"dayStr":"2026-12-18","validUntil":$nextValidUntil,"tasks":[]$day$dayMore}]}"""
+    }
+
+    @Test
+    fun overdueReadsTheRootListBeforeTheBoundary() {
+        val (tasks, more) = WidgetTodayRows.overdue(overdueSnapshot(), now, emptyMap(), emptyMap())
+        assertEquals(listOf("r1"), tasks.map { it.id })
+        assertEquals(false, more)
+    }
+
+    @Test
+    fun overdueReadsTheNextDaysListAfterTheBoundary() {
+        val (tasks, _) = WidgetTodayRows.overdue(
+            overdueSnapshot(), validUntil + 1L, emptyMap(), emptyMap()
+        )
+        assertEquals(listOf("d1"), tasks.map { it.id })
+    }
+
+    @Test
+    fun overdueFallsBackToTheRootWhenTheDayHasNoList() {
+        val (tasks, _) = WidgetTodayRows.overdue(
+            overdueSnapshot(dayOverdue = null), validUntil + 1L, emptyMap(), emptyMap()
+        )
+        assertEquals(listOf("r1"), tasks.map { it.id })
+    }
+
+    @Test
+    fun outdatedTodayWidgetReadsTheRootList() {
+        val (tasks, _) = WidgetTodayRows.overdue(
+            overdueSnapshot(), nextValidUntil + 1L, emptyMap(), emptyMap()
+        )
+        assertEquals(listOf("r1"), tasks.map { it.id })
+    }
+
+    @Test
+    fun overdueCarriesTheDaysHasMoreMarker() {
+        val (_, more) = WidgetTodayRows.overdue(
+            overdueSnapshot(dayHasMore = true), validUntil + 1L, emptyMap(), emptyMap()
+        )
+        assertTrue(more)
+        val (_, rootMore) = WidgetTodayRows.overdue(
+            overdueSnapshot(rootHasMore = true), now, emptyMap(), emptyMap()
+        )
+        assertTrue(rootMore)
+    }
+
+    @Test
+    fun overdueQueueTargetKeepsTheTickedRowInGrace() {
+        val (tasks, _) = WidgetTodayRows.overdue(
+            overdueSnapshot(), now, mapOf("r1" to true), mapOf("r1" to now - 1_000L)
+        )
+        assertEquals(listOf("r1"), tasks.map { it.id })
+        assertTrue(tasks[0].isDone)
+    }
+
+    @Test
+    fun overdueTickedRowIsHiddenOnceTheGraceEnds() {
+        val (tasks, _) = WidgetTodayRows.overdue(
+            overdueSnapshot(),
+            now,
+            mapOf("r1" to true),
+            mapOf("r1" to now - WidgetData.PROJECT_DONE_TASK_GRACE_MS - 1L)
+        )
+        assertTrue(tasks.isEmpty())
+    }
+
+    @Test
+    fun overdueOfAnUnreadableSnapshotIsEmpty() {
+        val (tasks, more) = WidgetTodayRows.overdue("""{"v":99}""", now, emptyMap(), emptyMap())
+        assertTrue(tasks.isEmpty())
+        assertEquals(false, more)
+    }
+
     // --- compose ---
 
     @Test

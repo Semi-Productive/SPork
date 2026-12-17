@@ -57,6 +57,28 @@ object WidgetTodayRows {
         }
     }
 
+    /**
+     * The overdue tasks of the day [nowMs] falls in, and whether the snapshot left
+     * more out. Unlike the Overdue widget ([WidgetData.overdueDay]) an outdated Today
+     * widget reads the root's list, as it does for its tasks. The day's list falls
+     * back to the root's when the entry has none (a snapshot from an older app).
+     * The done overlay and grace are those of task rows.
+     */
+    fun overdue(
+        json: String,
+        nowMs: Long,
+        pendingDoneTargets: Map<String, Boolean>,
+        doneTapTimes: Map<String, Long>
+    ): Pair<List<WidgetTask>, Boolean> {
+        val root = JSONObject(json).takeIf { it.optInt("v", -1) == WidgetData.SUPPORTED_VERSION }
+            ?: return emptyList<WidgetTask>() to false
+        val active = WidgetData.activeDay(root, nowMs)
+        val day = if (active.has("overdue")) active else root
+        val array = day.optJSONArray("overdue") ?: return emptyList<WidgetTask>() to false
+        val tasks = WidgetData.parseTasks(root, array, pendingDoneTargets, doneTapTimes, nowMs)
+        return tasks to day.optBoolean("overdueHasMore")
+    }
+
     /** Whether the snapshot itself left tasks out of Today's list ([WidgetData.isListCut]). */
     fun listCut(json: String, nowMs: Long): Boolean = WidgetData.isListCut(json, null, nowMs)
 
