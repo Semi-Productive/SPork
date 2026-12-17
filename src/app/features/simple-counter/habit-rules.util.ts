@@ -42,3 +42,30 @@ export const getHabitWeekCount = (counter: SimpleCounter, dayStr: string): numbe
     (day) => (countOnDay[day] ?? 0) > 0,
   );
 };
+
+export type HabitWidgetMode = 'hide-when-done' | 'hide-when-week-met' | 'hidden';
+
+/**
+ * Resolves the stored, open-ended `widgetMode` string. Missing, unknown or garbage
+ * values mean 'hide-when-done'; 'hide-when-week-met' only counts on a weekly-frequency
+ * habit with a goal of at least 1.
+ */
+export const getHabitWidgetMode = (counter: SimpleCounter): HabitWidgetMode => {
+  if (counter.widgetMode === 'hidden') {
+    return 'hidden';
+  }
+  if (
+    counter.widgetMode === 'hide-when-week-met' &&
+    counter.streakMode === 'weekly-frequency' &&
+    (counter.streakWeeklyFrequency ?? 0) >= 1
+  ) {
+    return 'hide-when-week-met';
+  }
+  return 'hide-when-done';
+};
+
+/** Whether a habit can appear on a widget at all. */
+export const isHabitOnWidget = (counter: SimpleCounter): boolean =>
+  counter.isEnabled &&
+  isSimpleCompletionHabit(counter) &&
+  getHabitWidgetMode(counter) !== 'hidden';

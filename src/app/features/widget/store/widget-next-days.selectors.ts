@@ -14,6 +14,18 @@ import { getDbDateStr } from '../../../util/get-db-date-str';
 /** How many days after today a Today widget can move on to by itself. */
 const WIDGET_NEXT_DAY_COUNT = 7;
 
+/** The date strings of the WIDGET_NEXT_DAY_COUNT days after `todayStr`, in order. */
+export const getWidgetNextDayStrs = (todayStr: string): string[] =>
+  Array.from({ length: WIDGET_NEXT_DAY_COUNT }, (_, i) =>
+    getDbDateStr(getNoonOfDayAfter(todayStr, i + 1)),
+  );
+
+// Noon: no DST shift can move it onto a neighbouring calendar day.
+const getNoonOfDayAfter = (todayStr: string, offset: number): Date => {
+  const [year, month, day] = todayStr.split('-').map(Number);
+  return new Date(year, month - 1, day + offset, 12);
+};
+
 export interface WidgetNextDayPlan {
   dayStr: string;
   taskIds: string[];
@@ -47,11 +59,8 @@ export const selectWidgetNextDayPlans = createSelector(
     todayStr,
     startOfNextDayDiffMs,
   ): WidgetNextDayPlan[] => {
-    const [year, month, day] = todayStr.split('-').map(Number);
-    return Array.from({ length: WIDGET_NEXT_DAY_COUNT }, (_, i) => {
-      // Noon: no DST shift can move it onto a neighbouring calendar day.
-      const noon = new Date(year, month - 1, day + i + 1, 12);
-      const dayStr = getDbDateStr(noon);
+    return getWidgetNextDayStrs(todayStr).map((dayStr, i) => {
+      const noon = getNoonOfDayAfter(todayStr, i + 1);
       const ids = computeOrderedTaskIdsForToday(
         { taskIds: plannerState.days[dayStr] ?? [] },
         snapshots,

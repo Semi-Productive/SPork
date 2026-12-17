@@ -136,6 +136,11 @@ the relaunch after a package update, does not repeat the navigation.
   keeps the typed title in `QuickAddDraft`, a file outside backups, and the next
   "+" shows it again. There is one draft for all widgets, and it goes where that
   "+" goes.
+- Android only: the snapshot may carry `habits` (and `habits` on each `nextDays`
+  entry): `{ id, title, isDone }` for the habits a Today widget lists that day.
+  The field is missing when habits are off for the widget (Habits or "Habits on
+  the widget" switched off) and in snapshots from older apps; older APKs ignore
+  it. iOS pushes the plain widget data without it.
 
 The serializer and Kotlin parser are locked to the same golden shape by
 `widget.selectors.spec.ts` and `WidgetDataTest.kt`. Update both ends and

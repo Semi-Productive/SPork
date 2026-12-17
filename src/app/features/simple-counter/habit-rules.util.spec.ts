@@ -1,7 +1,9 @@
 /* eslint-disable @typescript-eslint/naming-convention */
 import {
   getHabitWeekCount,
+  getHabitWidgetMode,
   isHabitDayEnabled,
+  isHabitOnWidget,
   isSimpleCompletionHabit,
 } from './habit-rules.util';
 import { SimpleCounter, SimpleCounterType } from './simple-counter.model';
@@ -131,6 +133,78 @@ describe('habit-rules.util', () => {
         countOnDay: { '2026-03-02': 1, '2026-03-08': 1, '2026-03-09': 1 },
       });
       expect(getHabitWeekCount(us, '2026-03-08')).toBe(2);
+    });
+  });
+  describe('getHabitWidgetMode', () => {
+    const weekly = { streakMode: 'weekly-frequency' as const, streakWeeklyFrequency: 3 };
+
+    it('defaults to hide-when-done when missing', () => {
+      expect(getHabitWidgetMode(counter())).toBe('hide-when-done');
+    });
+
+    it('reads hide-when-done and hidden as stored', () => {
+      expect(getHabitWidgetMode(counter({ widgetMode: 'hide-when-done' }))).toBe(
+        'hide-when-done',
+      );
+      expect(getHabitWidgetMode(counter({ widgetMode: 'hidden' }))).toBe('hidden');
+    });
+
+    it('reads unknown values as hide-when-done', () => {
+      expect(getHabitWidgetMode(counter({ widgetMode: 'from-the-future' }))).toBe(
+        'hide-when-done',
+      );
+    });
+
+    it('reads garbage such as a number as hide-when-done', () => {
+      expect(getHabitWidgetMode(counter({ widgetMode: 5 as unknown as string }))).toBe(
+        'hide-when-done',
+      );
+    });
+
+    it('keeps hide-when-week-met on a weekly habit with a goal', () => {
+      expect(
+        getHabitWidgetMode(counter({ ...weekly, widgetMode: 'hide-when-week-met' })),
+      ).toBe('hide-when-week-met');
+    });
+
+    it('reads hide-when-week-met on a weekday habit as hide-when-done', () => {
+      expect(
+        getHabitWidgetMode(
+          counter({ streakMode: 'specific-days', widgetMode: 'hide-when-week-met' }),
+        ),
+      ).toBe('hide-when-done');
+      expect(getHabitWidgetMode(counter({ widgetMode: 'hide-when-week-met' }))).toBe(
+        'hide-when-done',
+      );
+    });
+
+    it('reads hide-when-week-met on a weekly habit without a goal as hide-when-done', () => {
+      expect(
+        getHabitWidgetMode(
+          counter({
+            streakMode: 'weekly-frequency',
+            streakWeeklyFrequency: 0,
+            widgetMode: 'hide-when-week-met',
+          }),
+        ),
+      ).toBe('hide-when-done');
+      expect(
+        getHabitWidgetMode(
+          counter({ streakMode: 'weekly-frequency', widgetMode: 'hide-when-week-met' }),
+        ),
+      ).toBe('hide-when-done');
+    });
+  });
+
+  describe('isHabitOnWidget', () => {
+    it('is true for an enabled simple completion habit', () => {
+      expect(isHabitOnWidget(counter())).toBe(true);
+    });
+
+    it('is false when disabled, not a simple completion, or hidden', () => {
+      expect(isHabitOnWidget(counter({ isEnabled: false }))).toBe(false);
+      expect(isHabitOnWidget(counter({ streakMinValue: 3 }))).toBe(false);
+      expect(isHabitOnWidget(counter({ widgetMode: 'hidden' }))).toBe(false);
     });
   });
 });

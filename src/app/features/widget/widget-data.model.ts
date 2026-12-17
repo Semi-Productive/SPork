@@ -30,6 +30,14 @@ export interface WidgetTask {
   isPending?: true;
 }
 
+/** One habit as a widget lists it. */
+export interface WidgetHabit {
+  id: string;
+  title: string;
+  /** countOnDay[dayStr] > 0 for the day of the list this habit is in. */
+  isDone: boolean;
+}
+
 /** What the device already knows about one day after the snapshot's own. */
 export interface WidgetDay {
   /** DISPLAY ONLY, like WidgetData.dayStr. */
@@ -39,6 +47,8 @@ export interface WidgetDay {
   tasks: WidgetTask[];
   /** Same as WidgetProject.hasMore. */
   hasMore?: true;
+  /** Habits listed on this day; same rules as WidgetData.habits. */
+  habits?: WidgetHabit[];
 }
 
 export interface WidgetCurrentTask {
@@ -150,4 +160,11 @@ export interface WidgetData {
   overdue: WidgetTask[];
   /** WidgetProject.hasMore for `overdue`. */
   overdueHasMore?: true;
+  /**
+   * Android only. The habits a Today widget lists for `dayStr`, in the Habits page
+   * order. Missing when habits are off for the widget (Habits or "Habits on the widget"
+   * switched off), and in snapshots from older apps. Done habits stay in the list;
+   * native hides them (except during the grace after a widget tap).
+   */
+  habits?: WidgetHabit[];
 }

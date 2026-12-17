@@ -25,7 +25,7 @@ import { SnackService } from '../../../core/snack/snack.service';
 import { Log } from '../../../core/log';
 import { T } from '../../../t.const';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
-import { selectWidgetData } from './widget.selectors';
+import { selectWidgetPushData } from './widget-today-extras.selectors';
 import { selectTaskEntities } from '../../tasks/store/task.selectors';
 import { Dictionary } from '@ngrx/entity';
 import { Task } from '../../tasks/task.model';
@@ -290,7 +290,7 @@ export class WidgetEffects {
     IS_WIDGET_PLATFORM &&
     createEffect(
       () =>
-        this._store.select(selectWidgetData).pipe(
+        this._store.select(selectWidgetPushData).pipe(
           filter(() => !this._hydrationState.isApplyingRemoteOps()),
           debounceTime(500),
           tap(() => this._widgetDataService.pushCurrent()),
