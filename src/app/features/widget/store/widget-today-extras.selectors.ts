@@ -7,11 +7,27 @@ import {
   isHabitDayEnabled,
   isHabitOnWidget,
 } from '../../simple-counter/habit-rules.util';
-import { selectTodayStr } from '../../../root-store/app-state/app-state.selectors';
+import {
+  selectStartOfNextDayDiffMs,
+  selectTodayStr,
+} from '../../../root-store/app-state/app-state.selectors';
+import {
+  selectTaskEntities,
+  selectTaskSchedulingSnapshot,
+} from '../../tasks/store/task.selectors';
+import {
+  getLogicalTodayStartMs,
+  isTaskOverdueByThreshold,
+} from '../../tasks/util/is-task-overdue';
 import { selectAppFeaturesConfig } from '../../config/store/global-config.reducer';
 import { IS_ANDROID_WEB_VIEW } from '../../../util/is-android-web-view';
-import { selectWidgetData } from './widget.selectors';
-import { WidgetData, WidgetHabit } from '../widget-data.model';
+import {
+  getDueSortKey,
+  MAX_WIDGET_PROJECT_TASKS,
+  selectWidgetData,
+} from './widget.selectors';
+import { WidgetData, WidgetHabit, WidgetTask } from '../widget-data.model';
+import { Task } from '../../tasks/task.model';
 import { getWidgetNextDayStrs } from './widget-next-days.selectors';
 
 const isSameList = (a: readonly SimpleCounter[], b: readonly SimpleCounter[]): boolean =>
@@ -75,26 +91,105 @@ export const selectWidgetHabitsByDay = createSelector(
   },
 );
 
+export interface WidgetOverdueIds {
+  ids: string[];
+  hasMore?: true;
+}
+
+const isSameOverdueIds = (
+  a: Record<string, WidgetOverdueIds>,
+  b: Record<string, WidgetOverdueIds>,
+): boolean => {
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every(
+      (key) =>
+        !!b[key] &&
+        a[key].hasMore === b[key].hasMore &&
+        a[key].ids.length === b[key].ids.length &&
+        a[key].ids.every((id, i) => id === b[key].ids[i]),
+    )
+  );
+};
+
 /**
- * What the Android app pushes: the base blob plus the habits of today and of each next
- * day. With habits off for the widget the base blob is returned as is, so no `habits`
- * field is written.
+ * The ids each next day lists as overdue: open tasks whose due date is before that
+ * day, oldest first, cut at the widget's list size. A task due today is overdue
+ * tomorrow, which the pushed overdue list of today cannot know. Keeps its previous
+ * result while the lists are the same, so a recompute for an unrelated task change
+ * does not rebuild the snapshot.
+ */
+export const selectWidgetOverdueIdsByNextDay = createSelector(
+  selectTaskSchedulingSnapshot,
+  selectTodayStr,
+  selectStartOfNextDayDiffMs,
+  (() => {
+    let prev: Record<string, WidgetOverdueIds> = {};
+    return (
+      snapshot: ReturnType<typeof selectTaskSchedulingSnapshot>,
+      todayStr: string,
+      startOfNextDayDiffMs: number,
+    ): Record<string, WidgetOverdueIds> => {
+      const next: Record<string, WidgetOverdueIds> = {};
+      for (const dayStr of getWidgetNextDayStrs(todayStr)) {
+        const thresholdMs = getLogicalTodayStartMs(dayStr, startOfNextDayDiffMs);
+        const overdue = snapshot
+          .filter(
+            (snap) => !snap.isDone && isTaskOverdueByThreshold(snap, dayStr, thresholdMs),
+          )
+          .sort((a, b) => getDueSortKey(a) - getDueSortKey(b));
+        next[dayStr] = {
+          ids: overdue.slice(0, MAX_WIDGET_PROJECT_TASKS).map((snap) => snap.id),
+          ...(overdue.length > MAX_WIDGET_PROJECT_TASKS && { hasMore: true as const }),
+        };
+      }
+      if (isSameOverdueIds(prev, next)) {
+        return prev;
+      }
+      prev = next;
+      return next;
+    };
+  })(),
+);
+
+// projectColors needs no entry for these: every overdue task of a next day is already
+// listed in the root's overdue list, today's tasks or the next days' own lists.
+const toWidgetTask = (task: Task): WidgetTask => ({
+  id: task.id,
+  title: task.title,
+  isDone: task.isDone,
+  ...(task.projectId && { projectId: task.projectId }),
+});
+
+/**
+ * What the Android app pushes: the base blob plus the habits and the overdue list of
+ * each next day, and the habits of today. With habits off for the widget no `habits`
+ * field is written; the per-day overdue lists are written regardless.
  */
 export const selectWidgetSnapshot = createSelector(
   selectWidgetData,
   selectWidgetHabitsByDay,
-  (base, habitsByDay): WidgetData => {
-    if (!habitsByDay) {
-      return base;
-    }
-    return {
-      ...base,
-      habits: habitsByDay[base.dayStr] ?? [],
-      nextDays: base.nextDays.map((day) =>
-        habitsByDay[day.dayStr] ? { ...day, habits: habitsByDay[day.dayStr] } : day,
-      ),
-    };
-  },
+  selectWidgetOverdueIdsByNextDay,
+  selectTaskEntities,
+  (base, habitsByDay, overdueByDay, taskEntities): WidgetData => ({
+    ...base,
+    ...(habitsByDay && { habits: habitsByDay[base.dayStr] ?? [] }),
+    nextDays: base.nextDays.map((day) => {
+      const overdue = overdueByDay[day.dayStr];
+      return {
+        ...day,
+        ...(habitsByDay?.[day.dayStr] && { habits: habitsByDay[day.dayStr] }),
+        ...(overdue && {
+          overdue: overdue.ids.flatMap((id) => {
+            const task = taskEntities[id];
+            return task ? [toWidgetTask(task)] : [];
+          }),
+          ...(overdue.hasMore && { overdueHasMore: true as const }),
+        }),
+      };
+    }),
+  }),
 );
 
 /** Android pushes the snapshot with habits; iOS keeps the plain widget data. */

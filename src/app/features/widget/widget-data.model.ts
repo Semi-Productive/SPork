@@ -52,6 +52,15 @@ export interface WidgetDay {
   hasMore?: true;
   /** Habits listed on this day; same rules as WidgetData.habits. */
   habits?: WidgetHabit[];
+  /**
+   * Android only. Tasks due before this day (the app's overdue rule with the
+   * start-of-next-day offset), oldest first, with `WidgetData.overdue`'s rules: the
+   * day-change twin of the root's `overdue`. Missing in snapshots from older apps;
+   * native then falls back to the root's list.
+   */
+  overdue?: WidgetTask[];
+  /** WidgetProject.hasMore for this day's `overdue`. */
+  overdueHasMore?: true;
 }
 
 export interface WidgetCurrentTask {
