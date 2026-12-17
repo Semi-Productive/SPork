@@ -2664,6 +2664,8 @@
       "FOCUS_MODE_HINT": "A full-screen view for working on one task at a time, with a Pomodoro, Flowtime or countdown timer.",
       "HABITS": "Habits",
       "HABITS_HINT": "Track recurring habits like exercise or reading with simple daily check-ins.",
+      "HABITS_ON_WIDGET": "Habits on the widget",
+      "HABITS_ON_WIDGET_HINT": "Show habits you check off once a day on Today widgets.",
       "HELP": "Turn off what you don't use to keep the app simple. Turning a feature off hides it and stops what it does; your data stays.",
       "ISSUES_PANEL": "Issues panel",
       "ISSUES_PANEL_HINT": "A side panel to search and import issues from connected integrations like GitHub, Jira or GitLab.",
