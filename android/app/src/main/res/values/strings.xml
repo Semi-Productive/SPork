@@ -45,6 +45,8 @@
   <string name="widget_not_loaded">Open the app to load your tasks</string>
   <!-- Last row when the list is longer than the widget shows; opens the list -->
   <string name="widget_more">More tasks in the app</string>
+  <!-- Closes the overdue block of a Today widget when more open overdue tasks exist; opens Today -->
+  <string name="widget_more_overdue">More overdue in the app</string>
   <string name="widget_task_done">Toggle task done</string>
   <!-- Screen-reader labels of a row's checkbox; %1$s is the task title -->
   <string name="widget_task_mark_done">Mark as done: %1$s</string>

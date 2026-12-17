@@ -120,7 +120,7 @@ private class TaskListRemoteViewsFactory(
             Log.e(TAG, "Failed to read habits", e)
             emptyList()
         }
-        return WidgetTodayRows.compose(allTasks, habits, listCut)
+        return WidgetTodayRows.compose(allTasks, habits, emptyList(), false, listCut)
     }
 
     override fun onDestroy() {
@@ -133,6 +133,8 @@ private class TaskListRemoteViewsFactory(
         return when (val row = rows.getOrNull(position)) {
             is WidgetRow.Task -> taskRow(row.task)
             is WidgetRow.Habit -> habitRow(row.habit)
+            WidgetRow.OverdueLabel -> moreRow(R.string.widget_overdue_title)
+            WidgetRow.MoreOverdue -> moreRow(R.string.widget_more_overdue)
             WidgetRow.MoreTasks -> moreRow(R.string.widget_more)
             // A recycled view must not keep a neighbour's content: draw an empty task row.
             null -> emptyRow()
