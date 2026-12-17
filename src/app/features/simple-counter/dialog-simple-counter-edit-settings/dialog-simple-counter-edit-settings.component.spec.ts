@@ -204,6 +204,51 @@ describe('DialogSimpleCounterEditSettingsComponent widgetMode', () => {
       );
       expect(expr(f, 'model.widgetMode', weekly)).toBe('hide-when-week-met');
     });
+
+    // Formly writes each result back into the same live model, which the next
+    // evaluation reads again.
+    const roundTrip = (
+      c: DialogSimpleCounterEditSettingsComponent,
+      model: Record<string, unknown>,
+    ): string[] => {
+      const f = fieldOf(c);
+      const show = (): string =>
+        (model.widgetMode = expr(f, 'model.widgetMode', model)) as string;
+      const shown = [show()];
+      model.streakMode = 'specific-days';
+      shown.push(show());
+      model.streakMode = 'weekly-frequency';
+      shown.push(show());
+      return shown;
+    };
+
+    it('shows the stored week goal again after weekly -> weekdays -> weekly', () => {
+      const c = create(
+        habit({
+          streakMode: 'weekly-frequency',
+          streakWeeklyFrequency: 3,
+          widgetMode: 'hide-when-week-met',
+        }),
+      );
+      expect(
+        roundTrip(c, { streakMode: 'weekly-frequency', streakWeeklyFrequency: 3 }),
+      ).toEqual(['hide-when-week-met', 'hide-when-done', 'hide-when-week-met']);
+    });
+
+    it('shows a picked week goal resolved the same way', () => {
+      const c = create(
+        habit({ streakMode: 'weekly-frequency', streakWeeklyFrequency: 3 }),
+      );
+      const f = fieldOf(c);
+      f.props!.change!(f, { value: 'hide-when-week-met' });
+      expect(
+        roundTrip(c, { streakMode: 'weekly-frequency', streakWeeklyFrequency: 3 }),
+      ).toEqual(['hide-when-week-met', 'hide-when-done', 'hide-when-week-met']);
+      c.save();
+      expect(service.updateSimpleCounter.calls.mostRecent().args[1].widgetMode).toBe(
+        'hide-when-week-met',
+      );
+    });
   });
 
   describe('saving', () => {

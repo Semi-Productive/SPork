@@ -152,9 +152,15 @@ export class DialogSimpleCounterEditSettingsComponent {
 
   private _widgetModeField(): FormlyFieldConfig {
     const stored = this.dialogData.simpleCounter;
+    // Resolves the stored or picked value, never model.widgetMode: that holds what
+    // this expression showed last, so a weekly -> weekdays -> weekly round trip
+    // would otherwise lose the week's goal from the display but not from the save.
     const resolve = (model: SimpleCounterCfgFields): string =>
-      this._pickedWidgetMode ??
-      getHabitWidgetMode({ ...stored, ...model } as SimpleCounter);
+      getHabitWidgetMode({
+        ...stored,
+        ...model,
+        widgetMode: this._pickedWidgetMode ?? stored.widgetMode,
+      } as SimpleCounter);
     return {
       key: 'widgetMode',
       type: 'select',
