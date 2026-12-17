@@ -100,8 +100,8 @@ private class TaskListRemoteViewsFactory(
     }
 
     /**
-     * A Today widget's rows: quick adds, habits, tasks. The habits are their own
-     * try: an unreadable habit list or queue must not hide the tasks.
+     * A Today widget's rows: quick adds, habits, overdue block, tasks. Habits and
+     * overdue are each their own try: an unreadable list must not hide the tasks.
      */
     private fun composeToday(
         allTasks: List<WidgetTask>,
@@ -120,7 +120,18 @@ private class TaskListRemoteViewsFactory(
             Log.e(TAG, "Failed to read habits", e)
             emptyList()
         }
-        return WidgetTodayRows.compose(allTasks, habits, emptyList(), false, listCut)
+        val (overdue, overdueHasMore) = try {
+            WidgetTodayRows.overdue(
+                json,
+                nowMs,
+                WidgetDoneQueue.peek(context),
+                WidgetDoneQueue.peekDoneTapTimes(context)
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to read overdue tasks", e)
+            emptyList<WidgetTask>() to false
+        }
+        return WidgetTodayRows.compose(allTasks, habits, overdue, overdueHasMore, listCut)
     }
 
     override fun onDestroy() {
