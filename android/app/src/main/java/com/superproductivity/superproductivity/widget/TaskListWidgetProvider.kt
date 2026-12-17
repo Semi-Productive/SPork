@@ -78,7 +78,10 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         // A collection view has a single PendingIntent template, so both row
         // outcomes arrive here; the fill-in extras decide which one was tapped.
         val taskId = intent.getStringExtra(EXTRA_TASK_ID)
+        val habitId = intent.getStringExtra(EXTRA_HABIT_ID)
         when {
+            habitId != null -> onHabitTap(context, intent, habitId)
+
             taskId != null -> {
                 // Target state computed at render time from the DISPLAYED state
                 // (incl. pending overlay), so repeated taps toggle back and forth.
@@ -95,7 +98,13 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                 // pulls the IDs from the queue itself (single delivery path).
                 LocalBroadcastManager.getInstance(context)
                     .sendBroadcast(Intent(ACTION_WIDGET_DONE_DRAIN))
-                scheduleDoneGraceRefresh(context, taskId, setDone)
+                scheduleDoneGraceRefresh(
+                    context,
+                    taskId,
+                    TASK_GRACE_URI_PREFIX,
+                    setDone,
+                    WidgetDoneQueue.peekDoneTapTimes(context)[taskId]
+                )
                 // Last: binder calls that must not hold back the checked box. The
                 // alarms stay armed for an undo (see WidgetTickReminders.kt).
                 if (setDone) {
@@ -132,6 +141,44 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                 }
             }
         }
+    }
+
+    /**
+     * A tick on a habit row. The row carries the day it was drawn for: when that
+     * is no longer the current day (the widget sat unrefreshed past midnight), the
+     * tick would land on the wrong day, so nothing is queued and the widget just
+     * redraws. A plain string comparison; native does no date math.
+     */
+    private fun onHabitTap(context: Context, intent: Intent, habitId: String) {
+        val dayStr = intent.getStringExtra(EXTRA_HABIT_DAY)
+        val nowMs = System.currentTimeMillis()
+        val currentDay = try {
+            WidgetTodayRows.currentHabitDay(
+                (context.applicationContext as App).keyValStore.get(WidgetData.KEYVAL_KEY, "{}"),
+                nowMs
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to read the habit day", e)
+            null
+        }
+        if (dayStr == null || dayStr != currentDay) {
+            Log.d(TAG, "Habit tap on a past day ignored: habitId=$habitId")
+            refreshAll(context)
+            return
+        }
+        val setDone = intent.getBooleanExtra(EXTRA_SET_DONE, true)
+        Log.d(TAG, "Toggle habit from widget: habitId=$habitId setDone=$setDone")
+        WidgetHabitQueue.setTarget(context, habitId, dayStr, setDone)
+        refreshAll(context)
+        // No drain broadcast: the app drains the habit queue on its own schedule.
+        val key = WidgetHabitQueue.key(habitId, dayStr)
+        scheduleDoneGraceRefresh(
+            context,
+            key,
+            HABIT_GRACE_URI_PREFIX,
+            setDone,
+            WidgetHabitQueue.peekTapTimes(context)[key]
+        )
     }
 
     /**
@@ -178,9 +225,13 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             "com.superproductivity.superproductivity.WIDGET_PROJECT_OPEN_DRAIN"
         const val EXTRA_TASK_ID = "WIDGET_TASK_ID"
         const val EXTRA_SET_DONE = "WIDGET_SET_DONE"
+        const val EXTRA_HABIT_ID = "WIDGET_HABIT_ID"
+        const val EXTRA_HABIT_DAY = "WIDGET_HABIT_DAY"
         const val EXTRA_OPEN_APP = "WIDGET_OPEN_APP"
         /** A project id or tag key ([WidgetSource.openKey]); the name predates tags. */
         const val EXTRA_OPEN_PROJECT_ID = "WIDGET_OPEN_PROJECT_ID"
+        private const val TASK_GRACE_URI_PREFIX = "widget-done-grace:"
+        private const val HABIT_GRACE_URI_PREFIX = "widget-habit-grace:"
         private const val ACTION_DONE_GRACE_REFRESH =
             "com.superproductivity.superproductivity.WIDGET_DONE_GRACE_REFRESH"
 
@@ -310,8 +361,9 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         /**
          * Re-renders the widgets once a row checked on a widget has had its
          * [WidgetData.PROJECT_DONE_TASK_GRACE_MS], so the row goes even if the app
-         * never pushes again. One alarm per task keeps each tap's own deadline; an
-         * undo cancels it.
+         * never pushes again. One alarm per [key] keeps each tap's own deadline; an
+         * undo cancels it. [uriPrefix] keeps task and habit alarms apart; [tapTimeMs]
+         * is the tick's time from its queue, null when there is none.
          *
          * The non-waking alarm still reaches the provider after process death while
          * the device is awake. Without exact-alarm access (the default for this app
@@ -319,15 +371,21 @@ class TaskListWidgetProvider : AppWidgetProvider() {
          * refresh while the app stays alive. Neither wakes a sleeping device for
          * this cosmetic update.
          */
-        private fun scheduleDoneGraceRefresh(context: Context, taskId: String, setDone: Boolean) {
+        private fun scheduleDoneGraceRefresh(
+            context: Context,
+            key: String,
+            uriPrefix: String,
+            setDone: Boolean,
+            tapTimeMs: Long?
+        ) {
             val appContext = context.applicationContext
             val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val pendingIntent = doneGraceRefreshPendingIntent(appContext, taskId)
+            val pendingIntent = doneGraceRefreshPendingIntent(appContext, uriPrefix, key)
             if (!setDone) {
                 alarmManager.cancel(pendingIntent)
                 return
             }
-            val refreshAtMs = WidgetDoneQueue.peekDoneTapTimes(appContext)[taskId]
+            val refreshAtMs = tapTimeMs
                 ?.plus(WidgetData.PROJECT_DONE_TASK_GRACE_MS)
                 ?: return
             val delayMs = (refreshAtMs - System.currentTimeMillis()).coerceAtLeast(0L)
@@ -366,11 +424,15 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             )
         }
 
-        private fun doneGraceRefreshPendingIntent(context: Context, taskId: String): PendingIntent {
+        private fun doneGraceRefreshPendingIntent(
+            context: Context,
+            uriPrefix: String,
+            key: String
+        ): PendingIntent {
             val intent = Intent(context, TaskListWidgetProvider::class.java).apply {
                 action = ACTION_DONE_GRACE_REFRESH
-                // Only PendingIntent identity, one per task; never logged or shown.
-                data = Uri.parse("widget-done-grace:$taskId")
+                // Only PendingIntent identity, one per key; never logged or shown.
+                data = Uri.parse("$uriPrefix$key")
             }
             return PendingIntent.getBroadcast(
                 context,

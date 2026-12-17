@@ -10,7 +10,9 @@
     android:paddingEnd="6dp"
     android:minHeight="48dp">
 
+    <!-- Text is set per row in TaskListWidgetService: the layout is recycled. -->
     <TextView
+        android:id="@+id/widget_more_text"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="@string/widget_more"

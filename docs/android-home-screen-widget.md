@@ -141,6 +141,17 @@ the relaunch after a package update, does not repeat the navigation.
   The field is missing when habits are off for the widget (Habits or "Habits on
   the widget" switched off) and in snapshots from older apps; older APKs ignore
   it. iOS pushes the plain widget data without it.
+- A Today widget lists its rows in this order: pending quick adds, habits, the
+  snapshot's tasks, then the "more tasks" row. Project, tag and Overdue widgets
+  list no habits. A snapshot past its last pushed day shows no habit rows.
+- Habit taps never touch the snapshot either. A tap writes
+  `{habitId|dayStr: isDone}` to `WidgetHabitQueue` (its own prefs file,
+  excluded from backup and device transfer) and the renderer overlays it. A
+  ticked row leaves the list after the same five-second grace; a second tap
+  within it undoes the tick. Each row carries the day it was drawn for: a tap
+  whose day is no longer the snapshot's current day (the widget sat unrefreshed
+  past midnight) queues nothing and only redraws. The check is a string
+  comparison; native does no date math.
 
 The serializer and Kotlin parser are locked to the same golden shape by
 `widget.selectors.spec.ts` and `WidgetDataTest.kt`. Update both ends and

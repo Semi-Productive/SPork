@@ -1,0 +1,96 @@
+package com.superproductivity.superproductivity.widget
+
+import org.json.JSONObject
+
+/** A habit the Today widget lists; [dayStr] is the day a tick on it is for. */
+data class WidgetHabitRow(
+    val id: String,
+    val title: String,
+    val dayStr: String,
+    val isDone: Boolean
+)
+
+/** One row of a Today widget's list, in display order. */
+sealed interface WidgetRow {
+    data class Task(val task: WidgetTask) : WidgetRow
+    data class Habit(val habit: WidgetHabitRow) : WidgetRow
+
+    /** "More tasks in the app": something was left out of the list. */
+    data object MoreTasks : WidgetRow
+}
+
+/**
+ * Pure row logic of a Today widget (no Context, so JUnit can cover it): which
+ * habits it lists and in which order they sit between quick adds and tasks.
+ * Project, tag and Overdue widgets do not use it.
+ */
+object WidgetTodayRows {
+
+    /**
+     * The habits of the day [nowMs] falls in ([WidgetData.activeDay]), open ones
+     * and ticked ones still inside their grace. Empty when the snapshot is outdated
+     * (past the last day the app sent ahead: a habit tick would name a day long
+     * gone) or the day has no `habits`. [pendingTargets] and [tapTimes] come from
+     * [WidgetHabitQueue].
+     */
+    fun habits(
+        json: String,
+        nowMs: Long,
+        pendingTargets: Map<String, Boolean>,
+        tapTimes: Map<String, Long>
+    ): List<WidgetHabitRow> {
+        val dayStr = currentHabitDay(json, nowMs) ?: return emptyList()
+        val array = WidgetData.activeDay(JSONObject(json), nowMs).optJSONArray("habits")
+            ?: return emptyList()
+        return (0 until array.length()).mapNotNull { i ->
+            val entry = array.optJSONObject(i) ?: return@mapNotNull null
+            // isNull: optString maps JSON null to the string "null".
+            if (entry.isNull("id") || entry.isNull("title")) return@mapNotNull null
+            val id = entry.optString("id").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val key = WidgetHabitQueue.key(id, dayStr)
+            val isDone = pendingTargets[key] ?: entry.optBoolean("isDone", false)
+            // Unlike a task, a done habit leaves the list once its grace is over.
+            if (isDone && !WidgetData.isInDoneGrace(tapTimes[key] ?: 0L, nowMs)) {
+                return@mapNotNull null
+            }
+            WidgetHabitRow(id, entry.optString("title"), dayStr, isDone)
+        }
+    }
+
+    /** Whether the snapshot itself left tasks out of Today's list ([WidgetData.isListCut]). */
+    fun listCut(json: String, nowMs: Long): Boolean = WidgetData.isListCut(json, null, nowMs)
+
+    /**
+     * The day a habit tick would be for right now: the active day's `dayStr`, or
+     * null when the snapshot is outdated or names no day. The provider compares a
+     * tapped row's day with it; a plain string equality, native does no date math.
+     */
+    fun currentHabitDay(json: String, nowMs: Long): String? {
+        // parseMeta gives no day for an unreadable blob or an unsupported version.
+        val meta = WidgetData.parseMeta(json, nowMs)
+        return meta.dayStr.takeUnless { WidgetData.isSnapshotStale(meta, nowMs) }
+    }
+
+    /**
+     * Today's rows: the leading quick adds of [tasks], the [habits], then the
+     * other tasks, within [WidgetData.MAX_TASKS] rows. [MoreTasks][WidgetRow.MoreTasks]
+     * closes the list when an open row was left out or [listCut] says the snapshot
+     * itself left tasks out.
+     *
+     * Step 7 puts the overdue block between the habits and the tasks.
+     */
+    fun compose(
+        tasks: List<WidgetTask>,
+        habits: List<WidgetHabitRow>,
+        listCut: Boolean
+    ): List<WidgetRow> {
+        val (quickAdds, rest) = tasks.partition { it.isQuickAdd }
+        val all: List<WidgetRow> = quickAdds.map { WidgetRow.Task(it) } +
+            habits.map { WidgetRow.Habit(it) } +
+            rest.map { WidgetRow.Task(it) }
+        val shown = all.take(WidgetData.MAX_TASKS)
+        // A done task past the budget is not "more to do", as in hasMoreTasks.
+        val cut = all.drop(WidgetData.MAX_TASKS).any { it !is WidgetRow.Task || !it.task.isDone }
+        return if (cut || listCut) shown + WidgetRow.MoreTasks else shown
+    }
+}

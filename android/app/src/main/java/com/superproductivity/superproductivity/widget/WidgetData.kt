@@ -15,7 +15,12 @@ data class WidgetTask(
      * is no task to toggle. A quick add not imported yet is not pending: its
      * capture id becomes its task id, so a tap on it can be queued.
      */
-    val isPending: Boolean = false
+    val isPending: Boolean = false,
+    /**
+     * Set by [WidgetData.withPendingCaptures] for the rows it adds, so the Today
+     * list can keep quick adds above the habit rows ([WidgetTodayRows]).
+     */
+    val isQuickAdd: Boolean = false
 )
 
 /**
@@ -158,7 +163,7 @@ object WidgetData {
     ): Boolean =
         tasks.drop(MAX_TASKS).any { !it.isDone } || isListCut(json, selectedSource, nowMs)
 
-    private fun isListCut(json: String, selectedSource: WidgetSource?, nowMs: Long): Boolean {
+    internal fun isListCut(json: String, selectedSource: WidgetSource?, nowMs: Long): Boolean {
         val root = JSONObject(json)
         if (root.optInt("v", -1) != SUPPORTED_VERSION) {
             return false
@@ -259,7 +264,8 @@ object WidgetData {
                     title = task.getString("title"),
                     isDone = isDone,
                     projectColor = color,
-                    isPending = task.optBoolean("isPending", false)
+                    isPending = task.optBoolean("isPending", false),
+                    isQuickAdd = task.optBoolean("isQuickAdd", false)
                 )
             )
         }
@@ -275,7 +281,7 @@ object WidgetData {
      * without the field, it stays the snapshot itself — expired, and labelled so by
      * [headerFor].
      */
-    private fun activeDay(root: JSONObject, nowMs: Long): JSONObject {
+    internal fun activeDay(root: JSONObject, nowMs: Long): JSONObject {
         val validUntil = root.optLong("validUntil", 0L)
         if (validUntil <= 0L || nowMs < validUntil) {
             return root
@@ -422,6 +428,7 @@ object WidgetData {
                     JSONObject()
                         .put("id", it.getString("id"))
                         .put("title", it.getString("title"))
+                        .put("isQuickAdd", true)
                 }
         } catch (e: Exception) {
             return tasks
