@@ -186,9 +186,15 @@ opens the app, which creates it. Once the snapshot's `validUntil` has passed,
 rows come from it; the header says "Today". Native still only compares `now`
 with boundaries Angular wrote. Past the last entry the widget shows the
 snapshot's own list again, labelled outdated. Project and Inbox widgets do not
-depend on the day and ignore `nextDays`; neither do tag widgets. An Overdue
-widget keeps its pushed list across a day change: a task due on the day that
-ended joins it only after the app's next push.
+depend on the day and ignore `nextDays`; neither do tag widgets.
+
+An Overdue widget follows the day too. Each `nextDays` entry carries `overdue`
+(and `overdueHasMore`): the tasks overdue as of that day, so a task due today is
+listed from tomorrow's boundary on, with the app closed
+(`selectWidgetOverdueIdsByNextDay`). `WidgetData.overdueDay` picks the entry like
+`activeDay`; an entry without the field (a snapshot from an older app) falls back
+to the root's list, and once outdated the widget keeps the last entry that has
+one. `WidgetDay.dayStr` still never decides staleness.
 
 The next days are a forecast of each day's first run, not a replay of it:
 recurring tasks set to wait for completion are left out, a recurring task missed
