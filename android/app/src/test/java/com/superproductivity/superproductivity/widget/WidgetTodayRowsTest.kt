@@ -337,7 +337,14 @@ class WidgetTodayRowsTest {
 
     @Test
     fun composeShowsNoLabelWithoutOverdueRows() {
-        val rows = WidgetTodayRows.compose(listOf(task("a")), emptyList(), emptyList(), true, false)
+        val rows = WidgetTodayRows.compose(listOf(task("a")), emptyList(), emptyList(), false, false)
         assertEquals(listOf("t:a"), ids(rows))
+    }
+
+    @Test
+    fun composeSaysMoreTasksWhenOnlyTheOverdueMarkerIsLeft() {
+        // Every listed overdue row hidden after its grace, more still open in the app.
+        val rows = WidgetTodayRows.compose(listOf(task("a")), emptyList(), emptyList(), true, false)
+        assertEquals(listOf("t:a", "more"), ids(rows))
     }
 }

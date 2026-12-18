@@ -107,8 +107,9 @@ object WidgetTodayRows {
      * The block is [WidgetRow.OverdueLabel] (only if a row fits), up to
      * [TODAY_OVERDUE_ROWS] of [overdue], and [WidgetRow.MoreOverdue] when an open
      * overdue row was left out or [overdueHasMore] is set; done rows in their grace
-     * do not count, as in [WidgetData.hasMoreTasks]. When quick adds and habits use
-     * the whole budget the block is left out and [WidgetRow.MoreTasks] covers it.
+     * do not count, as in [WidgetData.hasMoreTasks]. When no overdue row is shown
+     * (quick adds and habits use the whole budget, or every listed row is hidden)
+     * but more are open, the block is left out and [WidgetRow.MoreTasks] covers it.
      * MoreTasks also closes the list when an open quick add, habit or task was cut
      * or [listCut] says the snapshot itself left tasks out.
      */
@@ -131,8 +132,9 @@ object WidgetTodayRows {
         budget -= overdueShown.size
         val overdueLeftOut = overdue.drop(overdueShown.size).any { !it.isDone } || overdueHasMore
         val block: List<WidgetRow> = if (overdueShown.isEmpty()) {
-            // No room at all: the block is dropped, so MoreTasks has to cover it.
-            if (budget == 0 && overdueLeftOut) cut = true
+            // No row to show (no room left, or every listed row hidden after its
+            // grace) while more are open: MoreTasks has to cover the dropped block.
+            if (overdueLeftOut) cut = true
             emptyList()
         } else {
             listOf<WidgetRow>(WidgetRow.OverdueLabel) + overdueShown.map { WidgetRow.Task(it) } +
