@@ -6,7 +6,11 @@ import { DateService } from '../../../core/date/date.service';
 import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../../util/is-android-web-view';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { FormlyFieldConfig } from '@ngx-formly/core';
-import { SimpleCounterCopy, SimpleCounterType } from '../simple-counter.model';
+import {
+  SimpleCounter,
+  SimpleCounterCopy,
+  SimpleCounterType,
+} from '../simple-counter.model';
 
 describe('DialogSimpleCounterEditSettingsComponent avoid start marker', () => {
   const TODAY = '2026-01-29';
@@ -134,8 +138,10 @@ describe('DialogSimpleCounterEditSettingsComponent widgetMode', () => {
 
   const fieldOf = (c: DialogSimpleCounterEditSettingsComponent): FormlyFieldConfig =>
     c.fields.find((f) => f.key === 'widgetMode') as FormlyFieldConfig;
-  const expr = (f: FormlyFieldConfig, key: string, model: object): any =>
-    (f.expressions as any)[key]({ model });
+  const expr = (f: FormlyFieldConfig, key: string, model: object): unknown =>
+    (f.expressions as Record<string, (field: FormlyFieldConfig) => unknown>)[key]({
+      model,
+    });
 
   beforeEach(() => {
     service = jasmine.createSpyObj('SimpleCounterService', [
@@ -175,7 +181,8 @@ describe('DialogSimpleCounterEditSettingsComponent widgetMode', () => {
   });
 
   describe('options and displayed value', () => {
-    const values = (opts: any[]): string[] => opts.map((o) => o.value);
+    const values = (opts: unknown): string[] =>
+      (opts as { value: string }[]).map((o) => o.value);
 
     it('offers the week goal only for weekly habits', () => {
       const f = fieldOf(create(habit()));
@@ -252,7 +259,8 @@ describe('DialogSimpleCounterEditSettingsComponent widgetMode', () => {
   });
 
   describe('saving', () => {
-    const changes = (): any => service.updateSimpleCounter.calls.mostRecent().args[1];
+    const changes = (): Partial<SimpleCounter> =>
+      service.updateSimpleCounter.calls.mostRecent().args[1];
 
     it('leaves an untouched stored value out, including an unknown string', () => {
       const c = create(habit({ widgetMode: 'from-the-future' }));
