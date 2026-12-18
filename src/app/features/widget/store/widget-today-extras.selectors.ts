@@ -20,6 +20,7 @@ import {
   isTaskOverdueByThreshold,
 } from '../../tasks/util/is-task-overdue';
 import { selectAppFeaturesConfig } from '../../config/store/global-config.reducer';
+import { selectProjectFeatureState } from '../../project/store/project.selectors';
 import { IS_ANDROID_WEB_VIEW } from '../../../util/is-android-web-view';
 import {
   getDueSortKey,
@@ -153,29 +154,40 @@ export const selectWidgetOverdueIdsByNextDay = createSelector(
   })(),
 );
 
-// projectColors needs no entry for these: every overdue task of a next day is already
-// listed in the root's overdue list, today's tasks or the next days' own lists.
-const toWidgetTask = (task: Task): WidgetTask => ({
-  id: task.id,
-  title: task.title,
-  isDone: task.isDone,
-  ...(task.projectId && { projectId: task.projectId }),
-});
-
 /**
  * What the Android app pushes: the base blob plus the habits and the overdue list of
  * each next day, and the habits of today. With habits off for the widget no `habits`
  * field is written; the per-day overdue lists are written regardless.
+ *
+ * A next day's overdue task can belong to a project whose colour the base blob lacks
+ * (no base list names it, e.g. a project hidden from the menu whose task sits past a
+ * next day's cut), so its colour is added to `projectColors` here, as
+ * `selectWidgetData` does for the rows it writes.
  */
 export const selectWidgetSnapshot = createSelector(
   selectWidgetData,
   selectWidgetHabitsByDay,
   selectWidgetOverdueIdsByNextDay,
   selectTaskEntities,
-  (base, habitsByDay, overdueByDay, taskEntities): WidgetData => ({
-    ...base,
-    ...(habitsByDay && { habits: habitsByDay[base.dayStr] ?? [] }),
-    nextDays: base.nextDays.map((day) => {
+  selectProjectFeatureState,
+  (base, habitsByDay, overdueByDay, taskEntities, projectState): WidgetData => {
+    const projectColors = { ...base.projectColors };
+    const toWidgetTask = (task: Task): WidgetTask => {
+      const projectId = task.projectId;
+      if (projectId && !projectColors[projectId]) {
+        const color = projectState.entities[projectId]?.theme?.primary;
+        if (color) {
+          projectColors[projectId] = color;
+        }
+      }
+      return {
+        id: task.id,
+        title: task.title,
+        isDone: task.isDone,
+        ...(projectId && { projectId }),
+      };
+    };
+    const nextDays = base.nextDays.map((day) => {
       const overdue = overdueByDay[day.dayStr];
       return {
         ...day,
@@ -188,8 +200,14 @@ export const selectWidgetSnapshot = createSelector(
           ...(overdue.hasMore && { overdueHasMore: true as const }),
         }),
       };
-    }),
-  }),
+    });
+    return {
+      ...base,
+      ...(habitsByDay && { habits: habitsByDay[base.dayStr] ?? [] }),
+      projectColors,
+      nextDays,
+    };
+  },
 );
 
 /** Android pushes the snapshot with habits; iOS keeps the plain widget data. */

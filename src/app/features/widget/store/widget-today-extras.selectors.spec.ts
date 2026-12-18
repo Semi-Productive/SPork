@@ -18,6 +18,7 @@ import { WidgetData, WidgetHabit } from '../widget-data.model';
 import { SchedulingSnapshot } from '../../tasks/store/task.selectors';
 import { Task } from '../../tasks/task.model';
 import { AppFeaturesConfig } from '../../config/global-config.model';
+import { ProjectState } from '../../project/project.model';
 
 // Friday; the next days run Saturday 2026-07-18 to Friday 2026-07-24.
 const FRIDAY = '2026-07-17';
@@ -177,6 +178,7 @@ describe('widget-today-extras selectors', () => {
       v: 1,
       dayStr: FRIDAY,
       tasks: [],
+      projectColors: { p0: '#000000' },
       nextDays: [
         { dayStr: SATURDAY, validUntil: 1, tasks: [] },
         { dayStr: MONDAY, validUntil: 2, tasks: [] },
@@ -194,12 +196,26 @@ describe('widget-today-extras selectors', () => {
     };
     const entities = {
       t1: { id: 't1', title: 'T1', isDone: false, projectId: 'p1' },
+      t2: { id: 't2', title: 'T2', isDone: false, projectId: 'p0' },
     } as unknown as Dictionary<Task>;
+    const projectState = {
+      ids: ['p0', 'p1'],
+      entities: {
+        p0: { id: 'p0', theme: { primary: '#ffffff' } },
+        p1: { id: 'p1', theme: { primary: '#123456' } },
+      },
+    } as unknown as ProjectState;
     const run = (
       habits: Record<string, WidgetHabit[]> | null,
       overdue: Record<string, WidgetOverdueIds> = overdueIds,
     ): WidgetData =>
-      selectWidgetSnapshot.projector(base, habits, overdue, entities) as WidgetData;
+      selectWidgetSnapshot.projector(
+        base,
+        habits,
+        overdue,
+        entities,
+        projectState,
+      ) as WidgetData;
 
     it('should add habits to the root and match next days by dayStr', () => {
       const result = run(byDay);
@@ -229,6 +245,15 @@ describe('widget-today-extras selectors', () => {
       expect('overdueHasMore' in result.nextDays[1]).toBe(false);
     });
 
+    it("should add the colour of a next day's overdue task to projectColors", () => {
+      expect(run(null).projectColors).toEqual({ p0: '#000000', p1: '#123456' });
+    });
+
+    it('should keep the colours the base blob already has', () => {
+      const result = run(null, { [SATURDAY]: { ids: ['t2'] } });
+      expect(result.projectColors).toEqual({ p0: '#000000' });
+    });
+
     it('should keep the base days when overdue is missing for a day', () => {
       const result = run(null, {});
       expect('overdue' in result.nextDays[0]).toBe(false);
@@ -239,14 +264,8 @@ describe('widget-today-extras selectors', () => {
       expect('habits' in base).toBe(false);
       expect('habits' in base.nextDays[0]).toBe(false);
       expect('overdue' in base.nextDays[0]).toBe(false);
+      expect(base.projectColors).toEqual({ p0: '#000000' });
     });
-  });
-});
-
-describe('getWidgetPushSelector', () => {
-  it('uses the habit snapshot on Android and the plain data elsewhere', () => {
-    expect(getWidgetPushSelector(true)).toBe(selectWidgetSnapshot);
-    expect(getWidgetPushSelector(false)).toBe(selectWidgetData);
   });
 
   describe('selectWidgetOverdueIdsByNextDay', () => {
@@ -271,7 +290,7 @@ describe('getWidgetPushSelector', () => {
     ): ReturnType<typeof selectWidgetOverdueIdsByNextDay.projector> =>
       selectWidgetOverdueIdsByNextDay.projector(snaps, FRIDAY, offset);
 
-    it('should list an open task due today as overdue on the first next day only', () => {
+    it('should list an open task due today as overdue from the first next day, not today', () => {
       const result = run([snap('a', { dueDay: FRIDAY })]);
       expect(result[SATURDAY].ids).toEqual(['a']);
       expect(result[FRIDAY]).toBeUndefined();
@@ -324,5 +343,12 @@ describe('getWidgetPushSelector', () => {
       expect(run(snaps)).toBe(run(snaps));
       expect(run([...snaps])).toBe(run(snaps));
     });
+  });
+});
+
+describe('getWidgetPushSelector', () => {
+  it('uses the habit snapshot on Android and the plain data elsewhere', () => {
+    expect(getWidgetPushSelector(true)).toBe(selectWidgetSnapshot);
+    expect(getWidgetPushSelector(false)).toBe(selectWidgetData);
   });
 });
