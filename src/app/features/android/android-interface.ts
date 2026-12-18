@@ -193,6 +193,12 @@ export interface AndroidInterface {
   // (legacy online-mode installs load this web app into an older APK).
   getWidgetDoneQueue?(): string | null;
 
+  // Widget habit ticks as a JSON object string `{"<habitId>|<dayStr>": targetIsDone}`.
+  // Read with peek, then ack that read once applied or skipped. Absent on an
+  // older native shell; the drain then does nothing.
+  peekWidgetHabitQueue?(): string | null;
+  ackWidgetHabitQueue?(ackedJson: string): void;
+
   // List key (project id, or `tag:<id>`) of the most recent project/tag widget
   // tap (header or row); see getWidgetListRoute
   getWidgetProjectToOpen?(): string | null;

@@ -15,7 +15,12 @@ data class WidgetTask(
      * is no task to toggle. A quick add not imported yet is not pending: its
      * capture id becomes its task id, so a tap on it can be queued.
      */
-    val isPending: Boolean = false
+    val isPending: Boolean = false,
+    /**
+     * Set by [WidgetData.withPendingCaptures] for the rows it adds, so the Today
+     * list can keep quick adds above the habit rows ([WidgetTodayRows]).
+     */
+    val isQuickAdd: Boolean = false
 )
 
 /**
@@ -123,7 +128,7 @@ sealed interface WidgetHeader {
  */
 object WidgetData {
     const val KEYVAL_KEY = "widget_data"
-    private const val SUPPORTED_VERSION = 1
+    internal const val SUPPORTED_VERSION = 1
     private const val DAY_STR_PATTERN = "yyyy-MM-dd"
 
     /**
@@ -158,18 +163,18 @@ object WidgetData {
     ): Boolean =
         tasks.drop(MAX_TASKS).any { !it.isDone } || isListCut(json, selectedSource, nowMs)
 
-    private fun isListCut(json: String, selectedSource: WidgetSource?, nowMs: Long): Boolean {
+    internal fun isListCut(json: String, selectedSource: WidgetSource?, nowMs: Long): Boolean {
         val root = JSONObject(json)
         if (root.optInt("v", -1) != SUPPORTED_VERSION) {
             return false
         }
-        val source = selectedSource?.takeIf { sourceTasks(root, it) != null }
+        val source = selectedSource?.takeIf { sourceTasks(root, it, nowMs) != null }
         return when (source) {
             is WidgetSource.Project ->
                 usableList(root, "projects", source.id)?.optBoolean("hasMore") == true
             is WidgetSource.Tag ->
                 usableList(root, "tags", source.id)?.optBoolean("hasMore") == true
-            WidgetSource.Overdue -> root.optBoolean("overdueHasMore")
+            WidgetSource.Overdue -> overdueDay(root, nowMs).optBoolean("overdueHasMore")
             // The snapshot's own day arrives uncut and has no marker; the next days do.
             null -> activeDay(root, nowMs).optBoolean("hasMore")
         }
@@ -229,12 +234,27 @@ object WidgetData {
         // A blob this version cannot read has no rows of its own (fail closed).
         val root = JSONObject(json).takeIf { it.optInt("v", -1) == SUPPORTED_VERSION }
             ?: JSONObject()
-        val listTasks = selectedSource?.let { sourceTasks(root, it) }
+        val listTasks = selectedSource?.let { sourceTasks(root, it, nowMs) }
         val tasksArray = withPendingCaptures(
             listTasks ?: activeDay(root, nowMs).optJSONArray("tasks") ?: JSONArray(),
             capturesJson,
             selectedSource?.takeIf { listTasks != null }
         )
+        return parseTasks(root, tasksArray, pendingDoneTargets, doneTapTimes, nowMs)
+    }
+
+    /**
+     * The listed rows of one task array of [root]: the done overlay and grace as in
+     * [parse], project colours from the snapshot. Shared with the Today widget's
+     * overdue block ([WidgetTodayRows.overdue]).
+     */
+    internal fun parseTasks(
+        root: JSONObject,
+        tasksArray: JSONArray,
+        pendingDoneTargets: Map<String, Boolean>,
+        doneTapTimes: Map<String, Long>,
+        nowMs: Long
+    ): List<WidgetTask> {
         val projectColors = root.optJSONObject("projectColors")
         val result = mutableListOf<WidgetTask>()
         for (i in 0 until tasksArray.length()) {
@@ -259,7 +279,8 @@ object WidgetData {
                     title = task.getString("title"),
                     isDone = isDone,
                     projectColor = color,
-                    isPending = task.optBoolean("isPending", false)
+                    isPending = task.optBoolean("isPending", false),
+                    isQuickAdd = task.optBoolean("isQuickAdd", false)
                 )
             )
         }
@@ -275,7 +296,7 @@ object WidgetData {
      * without the field, it stays the snapshot itself — expired, and labelled so by
      * [headerFor].
      */
-    private fun activeDay(root: JSONObject, nowMs: Long): JSONObject {
+    internal fun activeDay(root: JSONObject, nowMs: Long): JSONObject {
         val validUntil = root.optLong("validUntil", 0L)
         if (validUntil <= 0L || nowMs < validUntil) {
             return root
@@ -284,6 +305,29 @@ object WidgetData {
         return (0 until nextDays.length())
             .mapNotNull { nextDays.optJSONObject(it) }
             .firstOrNull { nowMs < it.optLong("validUntil", 0L) }
+            ?: root
+    }
+
+    /**
+     * The part of the snapshot holding the overdue list for the day [nowMs] falls in:
+     * the [activeDay] when it carries `overdue` (the tasks overdue as of that day,
+     * which the root's list cannot know), else the snapshot itself, as for a
+     * snapshot from an older app. Once outdated (past the last `nextDays` entry) the
+     * last entry that has the field, so the list stays that of the last day known.
+     */
+    internal fun overdueDay(root: JSONObject, nowMs: Long): JSONObject {
+        val day = activeDay(root, nowMs)
+        if (day !== root) {
+            return if (day.has("overdue")) day else root
+        }
+        val validUntil = root.optLong("validUntil", 0L)
+        if (validUntil <= 0L || nowMs < validUntil) {
+            return root
+        }
+        val nextDays = root.optJSONArray("nextDays") ?: return root
+        return (nextDays.length() - 1 downTo 0)
+            .mapNotNull { nextDays.optJSONObject(it) }
+            .firstOrNull { it.has("overdue") }
             ?: root
     }
 
@@ -308,11 +352,16 @@ object WidgetData {
 
     /**
      * Whether [source] is a usable list in the snapshot — the same check [parse]
-     * uses, so header, taps and rows always fall back to Today together.
+     * uses, so header, taps and rows always fall back to Today together. Pass the
+     * same [nowMs] as to [parse]: the Overdue list is picked by day.
      */
-    fun isAvailable(json: String, source: WidgetSource): Boolean {
+    fun isAvailable(
+        json: String,
+        source: WidgetSource,
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean {
         val root = JSONObject(json)
-        return root.optInt("v", -1) == SUPPORTED_VERSION && sourceTasks(root, source) != null
+        return root.optInt("v", -1) == SUPPORTED_VERSION && sourceTasks(root, source, nowMs) != null
     }
 
     /**
@@ -357,11 +406,11 @@ object WidgetData {
     fun isProjectOpenRequestFresh(queuedAtMs: Long, nowMs: Long): Boolean =
         queuedAtMs > 0L && nowMs >= queuedAtMs && nowMs - queuedAtMs < PROJECT_OPEN_REQUEST_TTL_MS
 
-    private fun sourceTasks(root: JSONObject, source: WidgetSource): JSONArray? =
+    private fun sourceTasks(root: JSONObject, source: WidgetSource, nowMs: Long): JSONArray? =
         when (source) {
             is WidgetSource.Project -> usableList(root, "projects", source.id)?.optJSONArray("tasks")
             is WidgetSource.Tag -> usableList(root, "tags", source.id)?.optJSONArray("tasks")
-            WidgetSource.Overdue -> root.optJSONArray("overdue")
+            WidgetSource.Overdue -> overdueDay(root, nowMs).optJSONArray("overdue")
         }
 
     private fun usableList(root: JSONObject, field: String, id: String): JSONObject? {
@@ -422,6 +471,7 @@ object WidgetData {
                     JSONObject()
                         .put("id", it.getString("id"))
                         .put("title", it.getString("title"))
+                        .put("isQuickAdd", true)
                 }
         } catch (e: Exception) {
             return tasks

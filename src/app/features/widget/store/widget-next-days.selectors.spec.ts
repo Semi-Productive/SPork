@@ -1,4 +1,7 @@
-import { selectWidgetNextDayPlans } from './widget-next-days.selectors';
+import {
+  getWidgetNextDayStrs,
+  selectWidgetNextDayPlans,
+} from './widget-next-days.selectors';
 import {
   DEFAULT_TASK_REPEAT_CFG,
   TaskRepeatCfg,
@@ -151,5 +154,19 @@ describe('selectWidgetNextDayPlans', () => {
       0,
     );
     expect(plans.flatMap((plan) => plan.repeatCfgs)).toEqual([]);
+  });
+});
+
+describe('getWidgetNextDayStrs', () => {
+  it('lists the seven days after today, across a month end', () => {
+    expect(getWidgetNextDayStrs('2026-07-29')).toEqual([
+      '2026-07-30',
+      '2026-07-31',
+      '2026-08-01',
+      '2026-08-02',
+      '2026-08-03',
+      '2026-08-04',
+      '2026-08-05',
+    ]);
   });
 });

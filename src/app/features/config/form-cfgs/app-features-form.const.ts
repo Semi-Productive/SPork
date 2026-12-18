@@ -5,6 +5,7 @@ import {
 } from '../global-config.model';
 import { T } from '../../../t.const';
 import { IS_DONATION_UI_RESTRICTED } from '../../../app.constants';
+import { IS_ANDROID_WEB_VIEW } from '../../../util/is-android-web-view';
 
 /**
  * Also shown at the top of the Time Tracking tab: people who want tracking off
@@ -20,6 +21,25 @@ export const TIME_TRACKING_SWITCH_FORM_ITEM: LimitedFormlyFieldConfig<AppFeature
       icon: 'play_arrow',
     },
   };
+
+/**
+ * Android only (the widget exists only there). Exported so a spec can test it
+ * although the platform flag is false in Karma.
+ */
+export const HABITS_ON_WIDGET_FORM_ITEM: LimitedFormlyFieldConfig<AppFeaturesConfig> = {
+  key: 'isHabitsOnWidgetEnabled',
+  type: 'slide-toggle',
+  defaultValue: true,
+  resetOnHide: false,
+  expressions: {
+    hide: (f) => !f.model.isHabitsEnabled,
+  },
+  props: {
+    label: T.GCF.APP_FEATURES.HABITS_ON_WIDGET,
+    description: T.GCF.APP_FEATURES.HABITS_ON_WIDGET_HINT,
+    icon: 'widgets',
+  },
+};
 
 export const APP_FEATURES_FORM_CFG: ConfigFormSection<AppFeaturesConfig> = {
   title: T.GCF.APP_FEATURES.TITLE,
@@ -62,6 +82,7 @@ export const APP_FEATURES_FORM_CFG: ConfigFormSection<AppFeaturesConfig> = {
         icon: 'heart_check',
       },
     },
+    ...(IS_ANDROID_WEB_VIEW ? [HABITS_ON_WIDGET_FORM_ITEM] : []),
     TIME_TRACKING_SWITCH_FORM_ITEM,
     {
       key: 'isFocusModeEnabled',

@@ -46,4 +46,11 @@
   <exclude
     domain="sharedpref"
     path="task_list_widget.xml" />
+  <!--
+    Pending widget habit ticks are dated and meant for THIS device's app;
+    restored onto another device they would be applied there.
+  -->
+  <exclude
+    domain="sharedpref"
+    path="SuperProductivityWidgetHabits.xml" />
 </full-backup-content>

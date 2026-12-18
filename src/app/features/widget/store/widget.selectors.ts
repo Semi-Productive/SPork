@@ -188,7 +188,7 @@ const orderTodayTasksLikeTodayScreen = (
 };
 
 /** Rows a widget can show for a project or a next day; the native list's MAX_TASKS. */
-const MAX_WIDGET_PROJECT_TASKS = 20;
+export const MAX_WIDGET_PROJECT_TASKS = 20;
 
 /**
  * Done tasks per project kept for the native tap grace (see selectWidgetData).
@@ -235,7 +235,7 @@ const toTasks = (taskIds: readonly string[], taskEntities: Dictionary<Task>): Ta
   });
 
 /** When a task became due, for listing overdue tasks oldest first. */
-const getDueSortKey = (task: Task): number => {
+export const getDueSortKey = (task: Pick<Task, 'dueDay' | 'dueWithTime'>): number => {
   if (task.dueWithTime) {
     return task.dueWithTime;
   }

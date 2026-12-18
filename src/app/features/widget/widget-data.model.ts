@@ -30,15 +30,38 @@ export interface WidgetTask {
   isPending?: true;
 }
 
+/** One habit as a widget lists it. */
+export interface WidgetHabit {
+  id: string;
+  title: string;
+  /** countOnDay[dayStr] > 0 for the day of the list this habit is in. */
+  isDone: boolean;
+}
+
 /** What the device already knows about one day after the snapshot's own. */
 export interface WidgetDay {
-  /** DISPLAY ONLY, like WidgetData.dayStr. */
+  /**
+   * Like WidgetData.dayStr: a label, and the day a habit tick on this entry's rows
+   * names. Native picks the entry by `validUntil`, never by this.
+   */
   dayStr: string;
   /** The end of this day; same rule as WidgetData.validUntil. */
   validUntil: number;
   tasks: WidgetTask[];
   /** Same as WidgetProject.hasMore. */
   hasMore?: true;
+  /** Habits listed on this day; same rules as WidgetData.habits. */
+  habits?: WidgetHabit[];
+  /**
+   * Android only. Open tasks due before this day (the app's overdue rule with the
+   * start-of-next-day offset), oldest first, at most 20: the day-change twin of the
+   * root's `overdue`, but with no recently done tasks for the tap grace, and without
+   * the instances the app's first run that day would delete ("skip overdue" repeats).
+   * Missing in snapshots from older apps; native then falls back to the root's list.
+   */
+  overdue?: WidgetTask[];
+  /** WidgetProject.hasMore for this day's `overdue`. */
+  overdueHasMore?: true;
 }
 
 export interface WidgetCurrentTask {
@@ -79,10 +102,12 @@ export interface WidgetProject {
 export interface WidgetData {
   v: 1;
   /**
-   * DISPLAY ONLY — the logical day (YYYY-MM-DD) this snapshot was computed for, shown
-   * in the header once the snapshot expires. Never compare it natively to derive
-   * staleness; that is `validUntil`'s job. Parsing it wrong yields a wrong label; the
-   * verdict stays correct.
+   * The logical day (YYYY-MM-DD) this snapshot was computed for, shown in the header
+   * once the snapshot expires. On Android it is also the day a habit tick on this
+   * snapshot's rows names (`habitId|dayStr` in the queue); native compares that key
+   * as a string only. Never compare it natively to derive staleness; that is
+   * `validUntil`'s job. Parsing it wrong yields a wrong label; the verdict stays
+   * correct.
    */
   dayStr: string;
   /**
@@ -144,10 +169,19 @@ export interface WidgetData {
   /**
    * Tasks due before the logical today (the app's overdue rule, start-of-next-day
    * offset included), oldest first, with `projects`' open/done rules. Computed at
-   * push time like everything else: tasks that become overdue while the app does
-   * not run appear after its next push. May be missing like `tags`.
+   * push time like everything else. On Android each next day carries its own list
+   * (`WidgetDay.overdue`), so a task that becomes overdue at a day boundary is listed
+   * with the app closed; elsewhere it appears after the app's next push. May be
+   * missing like `tags`.
    */
   overdue: WidgetTask[];
   /** WidgetProject.hasMore for `overdue`. */
   overdueHasMore?: true;
+  /**
+   * Android only. The habits a Today widget lists for `dayStr`, in the Habits page
+   * order. Missing when habits are off for the widget (Habits or "Habits on the widget"
+   * switched off), and in snapshots from older apps. Done habits stay in the list;
+   * native hides them (except during the grace after a widget tap).
+   */
+  habits?: WidgetHabit[];
 }
