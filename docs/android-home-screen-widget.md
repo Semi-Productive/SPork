@@ -169,7 +169,9 @@ both tests when the contract changes.
 
 Angular supplies `dayStr` and `validUntil`. Native code judges staleness only as
 `now >= validUntil`; it must not reproduce logical-day offsets, recurring-task
-materialization, overdue carry-over, or virtual `TODAY_TAG` membership.
+materialization, overdue carry-over, or virtual `TODAY_TAG` membership. `dayStr`
+is a label and, on Android, the day a habit tick names; native compares it as a
+string and never uses it for staleness.
 
 So that a Today widget survives a day change without the app (#11944), Angular
 also supplies `nextDays`: the Today list of each of the next seven days as far as

@@ -40,7 +40,10 @@ export interface WidgetHabit {
 
 /** What the device already knows about one day after the snapshot's own. */
 export interface WidgetDay {
-  /** DISPLAY ONLY, like WidgetData.dayStr. */
+  /**
+   * Like WidgetData.dayStr: a label, and the day a habit tick on this entry's rows
+   * names. Native picks the entry by `validUntil`, never by this.
+   */
   dayStr: string;
   /** The end of this day; same rule as WidgetData.validUntil. */
   validUntil: number;
@@ -89,10 +92,12 @@ export interface WidgetProject {
 export interface WidgetData {
   v: 1;
   /**
-   * DISPLAY ONLY — the logical day (YYYY-MM-DD) this snapshot was computed for, shown
-   * in the header once the snapshot expires. Never compare it natively to derive
-   * staleness; that is `validUntil`'s job. Parsing it wrong yields a wrong label; the
-   * verdict stays correct.
+   * The logical day (YYYY-MM-DD) this snapshot was computed for, shown in the header
+   * once the snapshot expires. On Android it is also the day a habit tick on this
+   * snapshot's rows names (`habitId|dayStr` in the queue); native compares that key
+   * as a string only. Never compare it natively to derive staleness; that is
+   * `validUntil`'s job. Parsing it wrong yields a wrong label; the verdict stays
+   * correct.
    */
   dayStr: string;
   /**
