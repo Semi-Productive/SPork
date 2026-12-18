@@ -2,7 +2,7 @@ import { inject, Injectable, Injector } from '@angular/core';
 import { createEffect } from '@ngrx/effects';
 import { Store } from '@ngrx/store';
 import { Dictionary } from '@ngrx/entity';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Observable } from 'rxjs';
 import { exhaustMap, first, startWith, switchMap } from 'rxjs/operators';
 import { IS_ANDROID_WEB_VIEW } from '../../../util/is-android-web-view';
 import { androidInterface } from '../../android/android-interface';
@@ -170,6 +170,28 @@ export const drainWidgetHabitQueue = async (
   return ticks.length;
 };
 
+/**
+ * When the queue is drained: once at cold start, after `coldStartReady$` (the first
+ * sync), then on each resume, after `resumeReady$`. exhaustMap: a resume during a drain
+ * (including one replayed at subscription) is covered by that drain's read, so it
+ * starts no second drain.
+ */
+export const habitDrainTrigger$ = (
+  resume$: Observable<unknown>,
+  coldStartReady$: Observable<unknown>,
+  resumeReady$: Observable<unknown>,
+  drain: () => Promise<void>,
+): Observable<void> =>
+  resume$.pipe(
+    startWith(undefined),
+    exhaustMap((_, index) =>
+      (index === 0 ? coldStartReady$ : resumeReady$).pipe(
+        first(),
+        switchMap(() => drain()),
+      ),
+    ),
+  );
+
 @Injectable()
 export class WidgetHabitEffects {
   private _store = inject(Store);
@@ -185,20 +207,16 @@ export class WidgetHabitEffects {
   private _drainState: WidgetHabitDrainState = {};
 
   // Cold start (after the first sync) and resume only; never the widget's "drain now"
-  // signal (see the header comment). exhaustMap: a resume during a drain is covered by
-  // that drain's read.
+  // signal (see the header comment).
   drainWidgetHabitQueue$ =
     IS_ANDROID_WEB_VIEW &&
     createEffect(
       () =>
-        androidInterface.onResume$.pipe(
-          startWith(undefined),
-          exhaustMap((_, index) =>
-            (index === 0
-              ? this._syncTriggerService.afterInitialSyncDoneStrict$.pipe(first())
-              : this._dataInitState.isAllDataLoadedInitially$.pipe(first())
-            ).pipe(switchMap(() => this._drain())),
-          ),
+        habitDrainTrigger$(
+          androidInterface.onResume$,
+          this._syncTriggerService.afterInitialSyncDoneStrict$,
+          this._dataInitState.isAllDataLoadedInitially$,
+          () => this._drain(),
         ),
       { dispatch: false },
     );

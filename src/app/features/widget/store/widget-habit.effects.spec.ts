@@ -3,9 +3,11 @@ import {
   SimpleCounter,
   SimpleCounterType,
 } from '../../simple-counter/simple-counter.model';
+import { Subject, Subscription } from 'rxjs';
 import {
   drainWidgetHabitQueue,
   getHabitTicksToApply,
+  habitDrainTrigger$,
   WidgetHabitDrainDeps,
   WidgetHabitDrainState,
 } from './widget-habit.effects';
@@ -247,5 +249,60 @@ describe('drainWidgetHabitQueue', () => {
     const { deps, calls, state } = setup({ hasUnrecoveredPersistFailure: () => true });
     await expectAsync(drainWidgetHabitQueue(deps, state)).toBeRejected();
     expect(calls.some((c) => c.startsWith('set:') || c.startsWith('ack:'))).toBeFalse();
+  });
+});
+
+describe('habitDrainTrigger$', () => {
+  // Lets a resolved drain promise reach the operators.
+  const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve));
+  let resume$: Subject<void>;
+  let coldStartReady$: Subject<void>;
+  let resumeReady$: Subject<void>;
+  let finishDrain: (() => void)[];
+  let drain: jasmine.Spy<() => Promise<void>>;
+  let sub: Subscription;
+
+  beforeEach(() => {
+    resume$ = new Subject();
+    coldStartReady$ = new Subject();
+    resumeReady$ = new Subject();
+    finishDrain = [];
+    drain = jasmine
+      .createSpy('drain')
+      .and.callFake(() => new Promise<void>((resolve) => finishDrain.push(resolve)));
+    sub = habitDrainTrigger$(resume$, coldStartReady$, resumeReady$, drain).subscribe();
+  });
+
+  afterEach(() => sub.unsubscribe());
+
+  it('drains at cold start only once the first sync is done', () => {
+    resumeReady$.next();
+    expect(drain).not.toHaveBeenCalled();
+    coldStartReady$.next();
+    expect(drain).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts no second drain for resumes while waiting or draining', async () => {
+    resume$.next();
+    coldStartReady$.next();
+    resume$.next();
+    resumeReady$.next();
+    expect(drain).toHaveBeenCalledTimes(1);
+    finishDrain[0]();
+    await settle();
+    // Nothing was queued behind the drain.
+    resumeReady$.next();
+    expect(drain).toHaveBeenCalledTimes(1);
+  });
+
+  it('drains on a later resume once the data is loaded, not on the first-sync signal', async () => {
+    coldStartReady$.next();
+    finishDrain[0]();
+    await settle();
+    resume$.next();
+    coldStartReady$.next();
+    expect(drain).toHaveBeenCalledTimes(1);
+    resumeReady$.next();
+    expect(drain).toHaveBeenCalledTimes(2);
   });
 });
