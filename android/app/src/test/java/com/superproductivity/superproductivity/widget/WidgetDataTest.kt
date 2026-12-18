@@ -423,6 +423,17 @@ class WidgetDataTest {
     }
 
     @Test
+    fun overdueAvailabilityIsJudgedAtTheGivenTime() {
+        // Only the next day has a list. The app never writes this, but the check must
+        // pick the same day as parse at the same time.
+        val nextDayOnly = """{"v":1,"validUntil":1000,"tasks":[],
+            "nextDays":[{"dayStr":"2026-07-18","validUntil":2000,"tasks":[],
+            "overdue":[{"id":"a1","title":"Late on A","isDone":false}]}]}"""
+        assertFalse(WidgetData.isAvailable(nextDayOnly, WidgetSource.Overdue, 999L))
+        assertTrue(WidgetData.isAvailable(nextDayOnly, WidgetSource.Overdue, 1000L))
+    }
+
+    @Test
     fun missingTagOrOverdueFallsBackToToday() {
         // A deleted tag, or a blob pushed before `tags` and `overdue` existed.
         val legacy = """{"v":1,"tasks":[{"id":"t1","title":"Today","isDone":false}]}"""

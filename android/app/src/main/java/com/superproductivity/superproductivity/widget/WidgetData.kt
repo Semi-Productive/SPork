@@ -352,11 +352,16 @@ object WidgetData {
 
     /**
      * Whether [source] is a usable list in the snapshot — the same check [parse]
-     * uses, so header, taps and rows always fall back to Today together.
+     * uses, so header, taps and rows always fall back to Today together. Pass the
+     * same [nowMs] as to [parse]: the Overdue list is picked by day.
      */
-    fun isAvailable(json: String, source: WidgetSource): Boolean {
+    fun isAvailable(
+        json: String,
+        source: WidgetSource,
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean {
         val root = JSONObject(json)
-        return root.optInt("v", -1) == SUPPORTED_VERSION && sourceTasks(root, source) != null
+        return root.optInt("v", -1) == SUPPORTED_VERSION && sourceTasks(root, source, nowMs) != null
     }
 
     /**
@@ -401,11 +406,7 @@ object WidgetData {
     fun isProjectOpenRequestFresh(queuedAtMs: Long, nowMs: Long): Boolean =
         queuedAtMs > 0L && nowMs >= queuedAtMs && nowMs - queuedAtMs < PROJECT_OPEN_REQUEST_TTL_MS
 
-    private fun sourceTasks(
-        root: JSONObject,
-        source: WidgetSource,
-        nowMs: Long = System.currentTimeMillis()
-    ): JSONArray? =
+    private fun sourceTasks(root: JSONObject, source: WidgetSource, nowMs: Long): JSONArray? =
         when (source) {
             is WidgetSource.Project -> usableList(root, "projects", source.id)?.optJSONArray("tasks")
             is WidgetSource.Tag -> usableList(root, "tags", source.id)?.optJSONArray("tasks")

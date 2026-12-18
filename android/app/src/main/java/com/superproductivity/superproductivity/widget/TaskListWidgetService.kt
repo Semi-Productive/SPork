@@ -53,7 +53,7 @@ private class TaskListRemoteViewsFactory(
                 .get(WidgetData.KEYVAL_KEY, "{}")
             // Same check as the header, so rows and header fall back to Today together.
             source = TaskListWidgetProvider.selectedSource(context, appWidgetId)
-                ?.takeIf { WidgetData.isAvailable(json, it) }
+                ?.takeIf { WidgetData.isAvailable(json, it, nowMs) }
             WidgetData.parse(
                 json,
                 WidgetDoneQueue.peek(context),
