@@ -622,6 +622,15 @@ class JavaScriptInterface(
     @JavascriptInterface
     fun ackWidgetHabitQueue(ackedJson: String) {
         WidgetHabitQueue.acknowledge(activity, ackedJson)
+        // The renderer overlays the queue, and the push before this is skipped when
+        // the snapshot did not change (an entry the drain skipped), so redraw here or
+        // the acknowledged overlay lingers. Separate try: a failed redraw must not
+        // fail the acknowledge.
+        try {
+            TaskListWidgetProvider.refreshAll(activity)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to refresh widget after habit acknowledge", e)
+        }
     }
 
     /** Get the project selected by the most recent widget row tap and clear it. */
