@@ -16,6 +16,7 @@ import {
   getAvoidStartDayStr,
   isAvoidHabit,
 } from '../get-simple-counter-streak-duration';
+import { isHabitDayEnabled, isSimpleCompletionHabit } from '../habit-rules.util';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { T } from '../../../t.const';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -243,28 +244,11 @@ export class HabitTrackerComponent {
   }
 
   isDayEnabled(counter: SimpleCounter, dow: number): boolean {
-    if (!counter.isTrackStreaks || counter.streakMode === 'weekly-frequency') {
-      return true;
-    }
-    // Default to 'specific-days' logic
-    if (!counter.streakWeekDays) {
-      return true;
-    }
-    return !!counter.streakWeekDays[dow];
+    return isHabitDayEnabled(counter, dow);
   }
 
   isSimpleCompletion(counter: SimpleCounter): boolean {
-    // Simple completion: a habit tracked as a streak whose goal is a single click.
-    // Streak tracking is required because the settings dialog clears streakMinValue
-    // whenever streaks are off, which would otherwise render plain tallies (the
-    // shipped "Coffee Counter" default) as a checkmark and hide their count.
-    return (
-      counter.type === SimpleCounterType.ClickCounter &&
-      !!counter.isTrackStreaks &&
-      // in avoid mode a click is a slip, not a completion
-      !isAvoidHabit(counter) &&
-      (!counter.streakMinValue || counter.streakMinValue === 1)
-    );
+    return isSimpleCompletionHabit(counter);
   }
 
   isDone(counter: SimpleCounter, day: string): boolean {

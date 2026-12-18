@@ -814,10 +814,19 @@ class WidgetDataTest {
         // Raw title: short syntax is only applied when the app imports it. Not
         // pending: the capture id becomes the task id, so it can be checked off.
         assertEquals(
-            WidgetTask("c1", "Older @tomorrow", isDone = false, projectColor = null),
+            WidgetTask(
+                "c1", "Older @tomorrow", isDone = false, projectColor = null, isQuickAdd = true
+            ),
             tasks[1]
         )
         assertTrue(tasks.none { it.isPending })
+    }
+
+    @Test
+    fun onlyRowsAddedFromQuickAddsAreMarkedAsQuickAdds() {
+        val tasks = WidgetData.parse(blob, capturesJson = captures)
+        assertEquals(listOf("c2", "c1"), tasks.filter { it.isQuickAdd }.map { it.id })
+        assertTrue(tasks.drop(2).none { it.isQuickAdd })
     }
 
     @Test

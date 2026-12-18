@@ -136,6 +136,30 @@ the relaunch after a package update, does not repeat the navigation.
   keeps the typed title in `QuickAddDraft`, a file outside backups, and the next
   "+" shows it again. There is one draft for all widgets, and it goes where that
   "+" goes.
+- Android only: the snapshot may carry `habits` (and `habits` on each `nextDays`
+  entry): `{ id, title, isDone }` for the habits a Today widget lists that day.
+  The field is missing when habits are off for the widget (Habits or "Habits on
+  the widget" switched off) and in snapshots from older apps; older APKs ignore
+  it. iOS pushes the plain widget data without it.
+- A Today widget lists its rows in this order: pending quick adds, habits, the
+  snapshot's tasks, then the "more tasks" row. Project, tag and Overdue widgets
+  list no habits. A snapshot past its last pushed day shows no habit rows.
+- Habit taps never touch the snapshot either. A tap writes
+  `{habitId|dayStr: isDone}` to `WidgetHabitQueue` (its own prefs file,
+  excluded from backup and device transfer) and the renderer overlays it. A
+  ticked row leaves the list after the same five-second grace; a second tap
+  within it undoes the tick. Each row carries the day it was drawn for: a tap
+  whose day is no longer the snapshot's current day (the widget sat unrefreshed
+  past midnight) queues nothing and only redraws. The check is a string
+  comparison; native does no date math.
+- Angular applies queued habit ticks (`widget-habit.effects.ts`) at cold start
+  after the first sync and on resume, once the sync window is closed; never on
+  the "drain now" signal, which can arrive late and would beat edits made
+  elsewhere. It peeks the queue, applies one `setSimpleCounterCounterForDate`
+  per change (deleted, disabled, non-qualifying and no-op entries are skipped),
+  flushes the op writes, pushes the snapshot, then acknowledges the read, so
+  skipped entries clear from the widget too. A read applied but not
+  acknowledged is remembered in memory and not applied twice.
 
 The serializer and Kotlin parser are locked to the same golden shape by
 `widget.selectors.spec.ts` and `WidgetDataTest.kt`. Update both ends and
@@ -145,7 +169,9 @@ both tests when the contract changes.
 
 Angular supplies `dayStr` and `validUntil`. Native code judges staleness only as
 `now >= validUntil`; it must not reproduce logical-day offsets, recurring-task
-materialization, overdue carry-over, or virtual `TODAY_TAG` membership.
+materialization, overdue carry-over, or virtual `TODAY_TAG` membership. `dayStr`
+is a label and, on Android, the day a habit tick names; native compares it as a
+string and never uses it for staleness.
 
 So that a Today widget survives a day change without the app (#11944), Angular
 also supplies `nextDays`: the Today list of each of the next seven days as far as

@@ -235,6 +235,7 @@ const COUNTER_FIELDS: Required<SimpleCounterCopy> = {
   streakWeekDays: Object.fromEntries([[1, true]]),
   streakWeeklyFrequency: 2,
   streakDirection: 'avoid',
+  widgetMode: 'hidden',
   countdownDuration: 60000,
   countOnDay: Object.fromEntries([[DAY, 4]]),
   isOn: true,

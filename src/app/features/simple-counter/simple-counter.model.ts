@@ -21,6 +21,9 @@ export interface SimpleCounterCfgFields {
   streakMode?: 'specific-days' | 'weekly-frequency';
   streakWeekDays?: { [key: number]: boolean };
   streakWeeklyFrequency?: number;
+  // Opaque string on purpose (older builds must not fail validation). Resolved by
+  // getHabitWidgetMode: missing/unknown = hide when done, 'hide-when-week-met', 'hidden'.
+  widgetMode?: string;
   // 'avoid': a day is met when its value stays below streakMinValue (undefined = 'build')
   streakDirection?: 'build' | 'avoid';
 

@@ -29,7 +29,7 @@ When things compete for space, SPork's three main jobs come first: **planning th
 
 ## Capabilities and Constraints
 
-**Today:** a widget shows up to 20 tasks from Today, Overdue, Inbox, a project or a tag. It can tick tasks off, add one by title, and show the task being tracked.
+**Today:** a widget shows up to 20 tasks from Today, Overdue, Inbox, a project or a tag. It can tick tasks off, add one by title, show the task being tracked, and (Today widgets) tick off habits.
 
 **Idea, not a commitment:** a better widget. Don't design around it until the maintainer confirms what it should do.
 
