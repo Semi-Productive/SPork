@@ -38,7 +38,7 @@
   <!-- Same, but the snapshot's own date could not be read — must still not say "Today" -->
   <string name="widget_header_outdated_unknown">Outdated</string>
   <string name="widget_description">Shows tasks from Today, Overdue, Inbox, a project, or a tag and lets you mark them done, with habits and overdue tasks on Today</string>
-  <!-- Header and picker entry of a widget showing overdue tasks -->
+  <!-- Header and picker entry of a widget showing overdue tasks; also the label of a Today widget's overdue block -->
   <string name="widget_overdue_title">Overdue</string>
   <string name="widget_empty">No tasks</string>
   <!-- Instead of "No tasks" while the app has not saved a list this widget can read -->

@@ -54,15 +54,17 @@ followed by the backlog, up to the 20-row limit. Tag widgets list the tag's open
 tasks in its order. Overdue widgets list open tasks whose `dueDay`/`dueWithTime`
 is before the logical today (`selectOverdueTasks`, start-of-next-day offset
 included), oldest first. Like everything else in the snapshot it is computed at
-push time: a task that becomes overdue while the app does not run is listed
-after its next push. A task checked on the widget stays listed, checked, for
+push time; on Android the next days carry their own overdue lists (see below), so
+a task that becomes overdue at a day boundary is listed with the app closed, and
+on iOS it is listed after the next push. A task checked on the widget stays listed, checked, for
 five seconds, so the tap is confirmed and a second tap undoes it; then the row
 goes, whether or not the app is running. The five seconds count from the local
 tap time in `WidgetDoneQueue`, never from a synced `doneOn`, which carries
 another device's clock. Tasks completed elsewhere are not listed.
 `WidgetData.isListed` applies this rule to every list. For the five seconds,
 Angular adds the five most recently done tasks of each project, tag and the
-Overdue list in their place; they do not count against the open rows. Today's
+snapshot's own Overdue list in their place (the next days' overdue lists hold
+open tasks only); they do not count against the open rows. Today's
 list, and each next day's, has its done tasks after the open ones, and the widget
 keeps no row positions of its own. So on a Today widget, when the app is running
 it applies the tap and pushes within about half a second, and the checked row
@@ -201,7 +203,12 @@ depend on the day and ignore `nextDays`; neither do tag widgets.
 An Overdue widget follows the day too. Each `nextDays` entry carries `overdue`
 (and `overdueHasMore`): the tasks overdue as of that day, so a task due today is
 listed from tomorrow's boundary on, with the app closed
-(`selectWidgetOverdueIdsByNextDay`). `WidgetData.overdueDay` picks the entry like
+(`selectWidgetOverdueIdsByNextDay`). Like the app's first run that day, a day's
+list leaves out an open instance of a "skip overdue" recurring task once that
+task is due again on a next day up to it, unless the instance has time spent or
+subtask progress (`selectWidgetSnapshot`); the app's cleanup also keeps an
+instance the user edited, which the forecast cannot tell and hides until the app
+runs. `WidgetData.overdueDay` picks the entry like
 `activeDay`; an entry without the field (a snapshot from an older app) falls back
 to the root's list, and once outdated the widget keeps the last entry that has
 one. `WidgetDay.dayStr` still never decides staleness.

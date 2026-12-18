@@ -29,7 +29,12 @@ import {
 } from './widget.selectors';
 import { WidgetData, WidgetHabit, WidgetTask } from '../widget-data.model';
 import { Task } from '../../tasks/task.model';
-import { getWidgetNextDayStrs } from './widget-next-days.selectors';
+import { Dictionary } from '@ngrx/entity';
+import {
+  getWidgetNextDayStrs,
+  selectWidgetNextDayPlans,
+  WidgetNextDayPlan,
+} from './widget-next-days.selectors';
 
 const isSameList = (a: readonly SimpleCounter[], b: readonly SimpleCounter[]): boolean =>
   a.length === b.length && a.every((counter, i) => counter === b[i]);
@@ -118,8 +123,8 @@ const isSameOverdueIds = (
  * The ids each next day lists as overdue: open tasks whose due date is before that
  * day, oldest first, cut at the widget's list size. A task due today is overdue
  * tomorrow, which the pushed overdue list of today cannot know. Keeps its previous
- * result while the lists are the same, so a recompute for an unrelated task change
- * does not rebuild the snapshot.
+ * result while the lists are the same. `selectWidgetSnapshot` leaves out the
+ * instances the app would delete on that day.
  */
 export const selectWidgetOverdueIdsByNextDay = createSelector(
   selectTaskSchedulingSnapshot,
@@ -155,9 +160,58 @@ export const selectWidgetOverdueIdsByNextDay = createSelector(
 );
 
 /**
+ * For each next day, the ids of the "skip overdue" repeat configs due on that day or
+ * an earlier next day: by then the app has made a newer instance of each.
+ */
+const getSkipOverdueCfgIdsByDay = (
+  plans: readonly WidgetNextDayPlan[],
+): Map<string, ReadonlySet<string>> => {
+  const byDay = new Map<string, ReadonlySet<string>>();
+  const soFar = new Set<string>();
+  for (const plan of plans) {
+    for (const cfg of plan.repeatCfgs) {
+      if (cfg.skipOverdue) {
+        soFar.add(cfg.id);
+      }
+    }
+    byDay.set(plan.dayStr, new Set(soFar));
+  }
+  return byDay;
+};
+
+/**
+ * Whether the app's first run on a day deletes this overdue task:
+ * TaskRepeatCleanupEffects removes an older instance of a "skip overdue" repeat once
+ * a newer one exists, unless it has time spent or subtask progress.
+ *
+ * shortcut: the cleanup also keeps an instance the user edited (title, notes,
+ * estimate, ...). That check is not mirrored, so an edited instance is left out here
+ * until the app runs.
+ */
+const isDeletedOnFirstRun = (
+  task: Task,
+  skipOverdueCfgIds: ReadonlySet<string>,
+  taskEntities: Dictionary<Task>,
+): boolean =>
+  !!task.repeatCfgId &&
+  !task.parentId &&
+  skipOverdueCfgIds.has(task.repeatCfgId) &&
+  !task.isDone &&
+  !(task.timeSpent > 0) &&
+  !task.subTaskIds.some((id) => {
+    const subTask = taskEntities[id];
+    return !!subTask && (subTask.isDone || subTask.timeSpent > 0);
+  });
+
+const NO_CFG_IDS: ReadonlySet<string> = new Set();
+
+/**
  * What the Android app pushes: the base blob plus the habits and the overdue list of
  * each next day, and the habits of today. With habits off for the widget no `habits`
- * field is written; the per-day overdue lists are written regardless.
+ * field is written; the per-day overdue lists are written regardless. A day's overdue
+ * list leaves out the instances the app's first run that day would delete
+ * (`isDeletedOnFirstRun`), so a daily "skip overdue" task is not listed twice:
+ * overdue, and as that day's pending row.
  *
  * A next day's overdue task can belong to a project whose colour the base blob lacks
  * (no base list names it, e.g. a project hidden from the menu whose task sits past a
@@ -170,8 +224,17 @@ export const selectWidgetSnapshot = createSelector(
   selectWidgetOverdueIdsByNextDay,
   selectTaskEntities,
   selectProjectFeatureState,
-  (base, habitsByDay, overdueByDay, taskEntities, projectState): WidgetData => {
+  selectWidgetNextDayPlans,
+  (
+    base,
+    habitsByDay,
+    overdueByDay,
+    taskEntities,
+    projectState,
+    nextDayPlans,
+  ): WidgetData => {
     const projectColors = { ...base.projectColors };
+    const skipOverdueCfgIdsByDay = getSkipOverdueCfgIdsByDay(nextDayPlans);
     const toWidgetTask = (task: Task): WidgetTask => {
       const projectId = task.projectId;
       if (projectId && !projectColors[projectId]) {
@@ -189,13 +252,16 @@ export const selectWidgetSnapshot = createSelector(
     };
     const nextDays = base.nextDays.map((day) => {
       const overdue = overdueByDay[day.dayStr];
+      const skipOverdueCfgIds = skipOverdueCfgIdsByDay.get(day.dayStr) ?? NO_CFG_IDS;
       return {
         ...day,
         ...(habitsByDay?.[day.dayStr] && { habits: habitsByDay[day.dayStr] }),
         ...(overdue && {
           overdue: overdue.ids.flatMap((id) => {
             const task = taskEntities[id];
-            return task ? [toWidgetTask(task)] : [];
+            return task && !isDeletedOnFirstRun(task, skipOverdueCfgIds, taskEntities)
+              ? [toWidgetTask(task)]
+              : [];
           }),
           ...(overdue.hasMore && { overdueHasMore: true as const }),
         }),

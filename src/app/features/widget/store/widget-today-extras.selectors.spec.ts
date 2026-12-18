@@ -19,6 +19,8 @@ import { SchedulingSnapshot } from '../../tasks/store/task.selectors';
 import { Task } from '../../tasks/task.model';
 import { AppFeaturesConfig } from '../../config/global-config.model';
 import { ProjectState } from '../../project/project.model';
+import { TaskRepeatCfg } from '../../task-repeat-cfg/task-repeat-cfg.model';
+import { WidgetNextDayPlan } from './widget-next-days.selectors';
 
 // Friday; the next days run Saturday 2026-07-18 to Friday 2026-07-24.
 const FRIDAY = '2026-07-17';
@@ -215,6 +217,7 @@ describe('widget-today-extras selectors', () => {
         overdue,
         entities,
         projectState,
+        [],
       ) as WidgetData;
 
     it('should add habits to the root and match next days by dayStr', () => {
@@ -257,6 +260,74 @@ describe('widget-today-extras selectors', () => {
     it('should keep the base days when overdue is missing for a day', () => {
       const result = run(null, {});
       expect('overdue' in result.nextDays[0]).toBe(false);
+    });
+
+    describe('skip overdue repeats', () => {
+      const SUNDAY = '2026-07-19';
+      const instance = (id: string, partial: Partial<Task> = {}): Task =>
+        ({
+          id,
+          title: id,
+          isDone: false,
+          repeatCfgId: 'c1',
+          subTaskIds: [],
+          timeSpent: 0,
+          ...partial,
+        }) as Task;
+      const cfg = (skipOverdue: boolean): TaskRepeatCfg =>
+        ({ id: 'c1', skipOverdue }) as TaskRepeatCfg;
+      const plan = (
+        dayStr: string,
+        ...repeatCfgs: TaskRepeatCfg[]
+      ): WidgetNextDayPlan => ({
+        dayStr,
+        taskIds: [],
+        repeatCfgs,
+      });
+      const overdueOf = (
+        tasks: Dictionary<Task>,
+        plans: WidgetNextDayPlan[],
+      ): string[][] =>
+        (
+          selectWidgetSnapshot.projector(
+            base,
+            null,
+            { [SATURDAY]: { ids: ['r'] }, [MONDAY]: { ids: ['r'] } },
+            tasks,
+            projectState,
+            plans,
+          ) as WidgetData
+        ).nextDays.map((day) => (day.overdue ?? []).map((task) => task.id));
+
+      it('should leave out an untouched instance from the day its repeat is due again', () => {
+        const tasks = { r: instance('r') };
+        expect(
+          overdueOf(tasks, [plan(SATURDAY, cfg(true)), plan(SUNDAY), plan(MONDAY)]),
+        ).toEqual([[], []]);
+        expect(
+          overdueOf(tasks, [plan(SATURDAY), plan(SUNDAY, cfg(true)), plan(MONDAY)]),
+        ).toEqual([['r'], []]);
+      });
+
+      it('should keep the instances the app keeps', () => {
+        const plans = [plan(SATURDAY, cfg(true)), plan(SUNDAY), plan(MONDAY)];
+        const doneSubTask = instance('s', { parentId: 'r', isDone: true });
+        const kept: Dictionary<Task>[] = [
+          { r: instance('r', { timeSpent: 60000 }) },
+          { r: instance('r', { subTaskIds: ['s'] }), s: doneSubTask },
+          { r: instance('r', { repeatCfgId: 'other' }) },
+          { r: instance('r', { parentId: 'p' }) },
+        ];
+        for (const tasks of kept) {
+          expect(overdueOf(tasks, plans)).toEqual([['r'], ['r']]);
+        }
+      });
+
+      it('should keep instances of repeats without skip overdue', () => {
+        expect(
+          overdueOf({ r: instance('r') }, [plan(SATURDAY, cfg(false)), plan(MONDAY)]),
+        ).toEqual([['r'], ['r']]);
+      });
     });
 
     it('should not mutate the base snapshot', () => {
