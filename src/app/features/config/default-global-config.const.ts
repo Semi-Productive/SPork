@@ -34,6 +34,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     isSearchEnabled: true,
     isDonatePageEnabled: true,
     isHabitsEnabled: true,
+    isHabitsOnWidgetEnabled: true,
     isFinishDayEnabled: true,
   },
   localization: {

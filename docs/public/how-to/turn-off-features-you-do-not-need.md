@@ -30,20 +30,24 @@ To turn off time tracking this way, right-click the play button in the header wh
 1. Open **Settings → General**.
 2. Under **App Features**, switch off each feature that you do not use.
 
-| Switch        | What switching it off hides                                               |
-| ------------- | ------------------------------------------------------------------------- |
-| Planner       | The **Planner** view, where you drag tasks onto the coming days           |
-| Schedule      | The **Schedule** view and the time grid next to your task list            |
-| Views         | Saved views in the side menu, such as a board across projects             |
-| Habits        | Habit tracking with daily check-ins                                       |
-| Time tracking | The play buttons that start and stop a timer on a task                    |
-| Focus mode    | The full-screen view that shows one task and a timer                      |
-| Finish day    | The **Finish Day** button below today's tasks and its day summary         |
-| Issues panel  | The side panel that imports issues from GitHub, Jira, GitLab, and others  |
-| Project notes | The notes panel of a project or tag                                       |
-| Sync button   | The sync button in the header; sync itself keeps running if you set it up |
-| Search        | The search entry in the side menu                                         |
-| Donate page   | The donate entry in the side menu                                         |
+| Switch               | What switching it off hides                                               |
+| -------------------- | ------------------------------------------------------------------------- |
+| Planner              | The **Planner** view, where you drag tasks onto the coming days           |
+| Schedule             | The **Schedule** view and the time grid next to your task list            |
+| Views                | Saved views in the side menu, such as a board across projects             |
+| Habits               | Habit tracking with daily check-ins                                       |
+| Habits on the widget | Habits on Today widgets (Android only; shown while Habits is on)          |
+| Time tracking        | The play buttons that start and stop a timer on a task                    |
+| Focus mode           | The full-screen view that shows one task and a timer                      |
+| Finish day           | The **Finish Day** button below today's tasks and its day summary         |
+| Issues panel         | The side panel that imports issues from GitHub, Jira, GitLab, and others  |
+| Project notes        | The notes panel of a project or tag                                       |
+| Sync button          | The sync button in the header; sync itself keeps running if you set it up |
+| Search               | The search entry in the side menu                                         |
+| Donate page          | The donate entry in the side menu                                         |
+
+> [!NOTE]
+> Not released yet: the **Habits on the widget** switch ships in the first stable release after spork-v20.3.2-spork.2.
 
 The **Time tracking** switch also sits at the top of **Settings → Time & Tracking**.
 

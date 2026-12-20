@@ -48,6 +48,7 @@ SPork is all of Super Productivity, private and offline, plus changes made for o
 - A new install starts on the Korea theme, in dark mode, with the donate page off.
 - The Android widget hides completed tasks, and a task added with its "+" can be ticked off before the app runs.
 - Ticking a task on the Android widget stops its reminders, even before the app runs.
+- Today widgets on Android list once-a-day habits, which can be ticked off and hidden per habit or globally.
 
 **Ideas, not commitments.** Don't design around these until the maintainer confirms them:
 
@@ -56,7 +57,7 @@ SPork is all of Super Productivity, private and offline, plus changes made for o
 | Roll unfinished tasks over    | Today lists them under **From previous days**, with an **Add to Today** button ([details](docs/wiki/4.01-The-Today-View.md))                                    |
 | Make urgent deadlines obvious | A deadline is separate from the planned date. Until the day it is due, the Planner and Schedule only show a flag ([details](docs/wiki/4.12-Scheduled-Tasks.md)) |
 | Better Android widget         | Shows up to 20 tasks from Today, Overdue, Inbox, a project or a tag, which can be ticked off ([details](docs/android-home-screen-widget.md))                    |
-| Habit tracking                | A Habits page with simple counters. Upstream [won't go further](docs/market/README.md#target)                                                                   |
+| Habit tracking                | A Habits page with simple counters, and habits on Android Today widgets. Upstream [won't go further](docs/market/README.md#target)                              |
 
 **Constraints:**
 

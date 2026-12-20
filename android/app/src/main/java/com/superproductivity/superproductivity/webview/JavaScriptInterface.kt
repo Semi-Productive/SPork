@@ -39,6 +39,7 @@ import com.superproductivity.superproductivity.widget.ReminderTapQueue
 import com.superproductivity.superproductivity.widget.ShareIntentQueue
 import com.superproductivity.superproductivity.widget.TaskListWidgetProvider
 import com.superproductivity.superproductivity.widget.WidgetDoneQueue
+import com.superproductivity.superproductivity.widget.WidgetHabitQueue
 import com.superproductivity.superproductivity.widget.WidgetTaskQueue
 import org.json.JSONObject
 
@@ -607,6 +608,29 @@ class JavaScriptInterface(
     @JavascriptInterface
     fun ackWidgetDoneQueue(ackedJson: String) {
         WidgetDoneQueue.acknowledge(activity, ackedJson)
+    }
+
+    /** Widget habit ticks as `{"<habitId>|<dayStr>": targetIsDone}`, kept until acked. */
+    @Suppress("unused")
+    @JavascriptInterface
+    fun peekWidgetHabitQueue(): String? {
+        return WidgetHabitQueue.peekJson(activity)
+    }
+
+    /** Remove the entries of a peekWidgetHabitQueue() read once they are applied or skipped. */
+    @Suppress("unused")
+    @JavascriptInterface
+    fun ackWidgetHabitQueue(ackedJson: String) {
+        WidgetHabitQueue.acknowledge(activity, ackedJson)
+        // The renderer overlays the queue, and the push before this is skipped when
+        // the snapshot did not change (an entry the drain skipped), so redraw here or
+        // the acknowledged overlay lingers. Separate try: a failed redraw must not
+        // fail the acknowledge.
+        try {
+            TaskListWidgetProvider.refreshAll(activity)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to refresh widget after habit acknowledge", e)
+        }
     }
 
     /** Get the project selected by the most recent widget row tap and clear it. */

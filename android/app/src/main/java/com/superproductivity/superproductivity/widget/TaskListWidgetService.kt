@@ -29,10 +29,8 @@ private class TaskListRemoteViewsFactory(
     private val appWidgetId: Int
 ) : RemoteViewsService.RemoteViewsFactory {
 
-    private var tasks: List<WidgetTask> = emptyList()
-
-    /** Whether a last row says that the list goes on in the app. */
-    private var hasMore = false
+    /** Rows in display order, ending in [WidgetRow.MoreTasks] when the list goes on in the app. */
+    private var rows: List<WidgetRow> = emptyList()
 
     /** The list this widget shows, or null for Today; also what a row tap opens. */
     private var source: WidgetSource? = null
@@ -83,36 +81,125 @@ private class TaskListRemoteViewsFactory(
                 emptyList()
             }
         }
-        hasMore = try {
-            WidgetData.hasMoreTasks(allTasks, json, source, nowMs)
+        val hasMore = try {
+            if (source == null) {
+                WidgetTodayRows.listCut(json, nowMs)
+            } else {
+                WidgetData.hasMoreTasks(allTasks, json, source, nowMs)
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to read whether the list goes on", e)
             false
         }
-        tasks = allTasks.take(WidgetData.MAX_TASKS)
+        rows = if (source == null) {
+            composeToday(allTasks, json, nowMs, hasMore)
+        } else {
+            allTasks.take(WidgetData.MAX_TASKS).map { WidgetRow.Task(it) } +
+                listOfNotNull(WidgetRow.MoreTasks.takeIf { hasMore })
+        }
+    }
+
+    /**
+     * A Today widget's rows: quick adds, habits, tasks. The habits are their own
+     * try: an unreadable habit list or queue must not hide the tasks.
+     */
+    private fun composeToday(
+        allTasks: List<WidgetTask>,
+        json: String,
+        nowMs: Long,
+        listCut: Boolean
+    ): List<WidgetRow> {
+        val habits = try {
+            WidgetTodayRows.habits(
+                json,
+                nowMs,
+                WidgetHabitQueue.peek(context),
+                WidgetHabitQueue.peekTapTimes(context)
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to read habits", e)
+            emptyList()
+        }
+        return WidgetTodayRows.compose(allTasks, habits, listCut)
     }
 
     override fun onDestroy() {
-        tasks = emptyList()
-        hasMore = false
+        rows = emptyList()
     }
 
-    override fun getCount(): Int = tasks.size + if (hasMore) 1 else 0
+    override fun getCount(): Int = rows.size
 
     override fun getViewAt(position: Int): RemoteViews {
-        if (hasMore && position == tasks.size) {
-            return RemoteViews(context.packageName, R.layout.widget_more_row).apply {
-                setOnClickFillInIntent(R.id.widget_more_row, openListIntent())
-            }
+        return when (val row = rows.getOrNull(position)) {
+            is WidgetRow.Task -> taskRow(row.task)
+            is WidgetRow.Habit -> habitRow(row.habit)
+            WidgetRow.MoreTasks -> moreRow(R.string.widget_more)
+            // A recycled view must not keep a neighbour's content: draw an empty task row.
+            null -> emptyRow()
         }
+    }
 
+    /**
+     * Every bind of a layout sets every property any row of it sets: the host may
+     * apply a row onto a recycled view of the same layout, and an unset property
+     * keeps the previous row's value.
+     */
+    private fun moreRow(textRes: Int): RemoteViews {
+        val text = context.getString(textRes)
+        return RemoteViews(context.packageName, R.layout.widget_more_row).apply {
+            setTextViewText(R.id.widget_more_text, text)
+            setContentDescription(R.id.widget_more_row, text)
+            setOnClickFillInIntent(R.id.widget_more_row, openListIntent())
+        }
+    }
+
+    private fun emptyRow(): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_task_row)
+        rv.setTextViewText(R.id.widget_task_title, "")
+        rv.setViewVisibility(R.id.widget_project_dot, android.view.View.GONE)
+        rv.setImageViewResource(R.id.widget_done_checkbox, R.drawable.ic_widget_check_outline)
+        rv.setContentDescription(R.id.widget_done_checkbox, "")
+        return rv
+    }
 
-        if (position >= tasks.size) {
-            return rv
-        }
+    /**
+     * A habit on the task row layout: a ring marker in the dot's slot, the circle or
+     * tick, and a tap that carries the day the row was drawn for.
+     */
+    private fun habitRow(habit: WidgetHabitRow): RemoteViews {
+        val rv = RemoteViews(context.packageName, R.layout.widget_task_row)
+        rv.setTextViewText(R.id.widget_task_title, habit.title)
+        rv.setTextColor(
+            R.id.widget_task_title,
+            context.getColor(if (habit.isDone) R.color.widget_ink_muted else R.color.widget_ink)
+        )
+        rv.setViewVisibility(R.id.widget_project_dot, android.view.View.VISIBLE)
+        rv.setImageViewResource(R.id.widget_project_dot, R.drawable.widget_habit_marker)
+        rv.setInt(R.id.widget_project_dot, "setColorFilter", context.getColor(R.color.widget_ink))
+        rv.setImageViewResource(
+            R.id.widget_done_checkbox,
+            if (habit.isDone) R.drawable.ic_widget_check_done else R.drawable.ic_widget_check_outline
+        )
+        rv.setOnClickFillInIntent(
+            R.id.widget_done_checkbox,
+            Intent()
+                .putExtra(TaskListWidgetProvider.EXTRA_HABIT_ID, habit.id)
+                .putExtra(TaskListWidgetProvider.EXTRA_HABIT_DAY, habit.dayStr)
+                .putExtra(TaskListWidgetProvider.EXTRA_SET_DONE, !habit.isDone)
+        )
+        rv.setContentDescription(
+            R.id.widget_done_checkbox,
+            context.getString(
+                if (habit.isDone) R.string.widget_habit_mark_undone else R.string.widget_habit_mark_done,
+                habit.title
+            )
+        )
+        rv.setOnClickFillInIntent(R.id.widget_task_row, openListIntent())
+        return rv
+    }
 
-        val task = tasks[position]
+    private fun taskRow(task: WidgetTask): RemoteViews {
+        val rv = RemoteViews(context.packageName, R.layout.widget_task_row)
         rv.setTextViewText(R.id.widget_task_title, task.title)
         rv.setTextColor(
             R.id.widget_task_title,
@@ -139,6 +226,8 @@ private class TaskListRemoteViewsFactory(
                 null
             }
         }
+        // The image too: a recycled view may still show a habit's ring.
+        rv.setImageViewResource(R.id.widget_project_dot, R.drawable.widget_project_dot)
         if (color != null) {
             rv.setViewVisibility(R.id.widget_project_dot, android.view.View.VISIBLE)
             rv.setInt(R.id.widget_project_dot, "setColorFilter", color)

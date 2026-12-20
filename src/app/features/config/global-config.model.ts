@@ -21,6 +21,8 @@ export type AppFeaturesConfig = Readonly<{
   isSearchEnabled: boolean;
   isDonatePageEnabled: boolean;
   isHabitsEnabled: boolean;
+  /** Android only. Missing means on: readers use `!== false`. */
+  isHabitsOnWidgetEnabled?: boolean;
   isFinishDayEnabled: boolean;
 }>;
 
