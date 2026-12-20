@@ -53,7 +53,7 @@ private class TaskListRemoteViewsFactory(
                 .get(WidgetData.KEYVAL_KEY, "{}")
             // Same check as the header, so rows and header fall back to Today together.
             source = TaskListWidgetProvider.selectedSource(context, appWidgetId)
-                ?.takeIf { WidgetData.isAvailable(json, it) }
+                ?.takeIf { WidgetData.isAvailable(json, it, nowMs) }
             WidgetData.parse(
                 json,
                 WidgetDoneQueue.peek(context),
@@ -100,8 +100,8 @@ private class TaskListRemoteViewsFactory(
     }
 
     /**
-     * A Today widget's rows: quick adds, habits, tasks. The habits are their own
-     * try: an unreadable habit list or queue must not hide the tasks.
+     * A Today widget's rows: quick adds, habits, overdue block, tasks. Habits and
+     * overdue are each their own try: an unreadable list must not hide the tasks.
      */
     private fun composeToday(
         allTasks: List<WidgetTask>,
@@ -120,7 +120,18 @@ private class TaskListRemoteViewsFactory(
             Log.e(TAG, "Failed to read habits", e)
             emptyList()
         }
-        return WidgetTodayRows.compose(allTasks, habits, listCut)
+        val (overdue, overdueHasMore) = try {
+            WidgetTodayRows.overdue(
+                json,
+                nowMs,
+                WidgetDoneQueue.peek(context),
+                WidgetDoneQueue.peekDoneTapTimes(context)
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to read overdue tasks", e)
+            emptyList<WidgetTask>() to false
+        }
+        return WidgetTodayRows.compose(allTasks, habits, overdue, overdueHasMore, listCut)
     }
 
     override fun onDestroy() {
@@ -133,6 +144,8 @@ private class TaskListRemoteViewsFactory(
         return when (val row = rows.getOrNull(position)) {
             is WidgetRow.Task -> taskRow(row.task)
             is WidgetRow.Habit -> habitRow(row.habit)
+            WidgetRow.OverdueLabel -> moreRow(R.string.widget_overdue_title)
+            WidgetRow.MoreOverdue -> moreRow(R.string.widget_more_overdue)
             WidgetRow.MoreTasks -> moreRow(R.string.widget_more)
             // A recycled view must not keep a neighbour's content: draw an empty task row.
             null -> emptyRow()

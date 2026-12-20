@@ -1,9 +1,12 @@
 /* eslint-disable @typescript-eslint/naming-convention */
+import { Dictionary } from '@ngrx/entity';
 import {
   getWidgetPushSelector,
   selectWidgetHabitSources,
   selectWidgetHabitsByDay,
+  selectWidgetOverdueIdsByNextDay,
   selectWidgetSnapshot,
+  WidgetOverdueIds,
 } from './widget-today-extras.selectors';
 import { selectWidgetData } from './widget.selectors';
 import { EMPTY_SIMPLE_COUNTER } from '../../simple-counter/simple-counter.const';
@@ -11,8 +14,13 @@ import {
   SimpleCounter,
   SimpleCounterType,
 } from '../../simple-counter/simple-counter.model';
-import { WidgetData } from '../widget-data.model';
+import { WidgetData, WidgetHabit } from '../widget-data.model';
+import { SchedulingSnapshot } from '../../tasks/store/task.selectors';
+import { Task } from '../../tasks/task.model';
 import { AppFeaturesConfig } from '../../config/global-config.model';
+import { ProjectState } from '../../project/project.model';
+import { TaskRepeatCfg } from '../../task-repeat-cfg/task-repeat-cfg.model';
+import { WidgetNextDayPlan } from './widget-next-days.selectors';
 
 // Friday; the next days run Saturday 2026-07-18 to Friday 2026-07-24.
 const FRIDAY = '2026-07-17';
@@ -172,6 +180,7 @@ describe('widget-today-extras selectors', () => {
       v: 1,
       dayStr: FRIDAY,
       tasks: [],
+      projectColors: { p0: '#000000' },
       nextDays: [
         { dayStr: SATURDAY, validUntil: 1, tasks: [] },
         { dayStr: MONDAY, validUntil: 2, tasks: [] },
@@ -183,28 +192,227 @@ describe('widget-today-extras selectors', () => {
       [MONDAY]: [],
     };
 
+    const overdueIds = {
+      [SATURDAY]: { ids: ['t1', 'gone'], hasMore: true as const },
+      [MONDAY]: { ids: [] },
+    };
+    const entities = {
+      t1: { id: 't1', title: 'T1', isDone: false, projectId: 'p1' },
+      t2: { id: 't2', title: 'T2', isDone: false, projectId: 'p0' },
+    } as unknown as Dictionary<Task>;
+    const projectState = {
+      ids: ['p0', 'p1'],
+      entities: {
+        p0: { id: 'p0', theme: { primary: '#ffffff' } },
+        p1: { id: 'p1', theme: { primary: '#123456' } },
+      },
+    } as unknown as ProjectState;
+    const run = (
+      habits: Record<string, WidgetHabit[]> | null,
+      overdue: Record<string, WidgetOverdueIds> = overdueIds,
+    ): WidgetData =>
+      selectWidgetSnapshot.projector(
+        base,
+        habits,
+        overdue,
+        entities,
+        projectState,
+        [],
+      ) as WidgetData;
+
     it('should add habits to the root and match next days by dayStr', () => {
-      const result = selectWidgetSnapshot.projector(base, byDay);
+      const result = run(byDay);
       expect(result.habits).toEqual(byDay[FRIDAY]);
       expect(result.nextDays[0].habits).toEqual(byDay[SATURDAY]);
       expect(result.nextDays[1].habits).toEqual([]);
     });
 
     it('should leave a next day without habits when its day is not in the map', () => {
-      const result = selectWidgetSnapshot.projector(base, { [FRIDAY]: [] });
+      const result = run({ [FRIDAY]: [] });
       expect('habits' in result.nextDays[0]).toBe(false);
     });
 
     it('should write no habits field at all when habits are off', () => {
-      const result = selectWidgetSnapshot.projector(base, null);
-      expect(result).toBe(base);
+      const result = run(null);
       expect('habits' in result).toBe(false);
+      expect('habits' in result.nextDays[0]).toBe(false);
+    });
+
+    it('should map overdue ids to tasks per day, skipping missing tasks', () => {
+      const result = run(null);
+      expect(result.nextDays[0].overdue).toEqual([
+        { id: 't1', title: 'T1', isDone: false, projectId: 'p1' },
+      ]);
+      expect(result.nextDays[0].overdueHasMore).toBeTrue();
+      expect(result.nextDays[1].overdue).toEqual([]);
+      expect('overdueHasMore' in result.nextDays[1]).toBe(false);
+    });
+
+    it("should add the colour of a next day's overdue task to projectColors", () => {
+      expect(run(null).projectColors).toEqual({ p0: '#000000', p1: '#123456' });
+    });
+
+    it('should keep the colours the base blob already has', () => {
+      const result = run(null, { [SATURDAY]: { ids: ['t2'] } });
+      expect(result.projectColors).toEqual({ p0: '#000000' });
+    });
+
+    it('should keep the base days when overdue is missing for a day', () => {
+      const result = run(null, {});
+      expect('overdue' in result.nextDays[0]).toBe(false);
+    });
+
+    describe('skip overdue repeats', () => {
+      const SUNDAY = '2026-07-19';
+      const instance = (id: string, partial: Partial<Task> = {}): Task =>
+        ({
+          id,
+          title: id,
+          isDone: false,
+          repeatCfgId: 'c1',
+          subTaskIds: [],
+          timeSpent: 0,
+          ...partial,
+        }) as Task;
+      const cfg = (skipOverdue: boolean): TaskRepeatCfg =>
+        ({ id: 'c1', skipOverdue }) as TaskRepeatCfg;
+      const plan = (
+        dayStr: string,
+        ...repeatCfgs: TaskRepeatCfg[]
+      ): WidgetNextDayPlan => ({
+        dayStr,
+        taskIds: [],
+        repeatCfgs,
+      });
+      const overdueOf = (
+        tasks: Dictionary<Task>,
+        plans: WidgetNextDayPlan[],
+      ): string[][] =>
+        (
+          selectWidgetSnapshot.projector(
+            base,
+            null,
+            { [SATURDAY]: { ids: ['r'] }, [MONDAY]: { ids: ['r'] } },
+            tasks,
+            projectState,
+            plans,
+          ) as WidgetData
+        ).nextDays.map((day) => (day.overdue ?? []).map((task) => task.id));
+
+      it('should leave out an untouched instance from the day its repeat is due again', () => {
+        const tasks = { r: instance('r') };
+        expect(
+          overdueOf(tasks, [plan(SATURDAY, cfg(true)), plan(SUNDAY), plan(MONDAY)]),
+        ).toEqual([[], []]);
+        expect(
+          overdueOf(tasks, [plan(SATURDAY), plan(SUNDAY, cfg(true)), plan(MONDAY)]),
+        ).toEqual([['r'], []]);
+      });
+
+      it('should keep the instances the app keeps', () => {
+        const plans = [plan(SATURDAY, cfg(true)), plan(SUNDAY), plan(MONDAY)];
+        const doneSubTask = instance('s', { parentId: 'r', isDone: true });
+        const kept: Dictionary<Task>[] = [
+          { r: instance('r', { timeSpent: 60000 }) },
+          { r: instance('r', { subTaskIds: ['s'] }), s: doneSubTask },
+          { r: instance('r', { repeatCfgId: 'other' }) },
+          { r: instance('r', { parentId: 'p' }) },
+        ];
+        for (const tasks of kept) {
+          expect(overdueOf(tasks, plans)).toEqual([['r'], ['r']]);
+        }
+      });
+
+      it('should keep instances of repeats without skip overdue', () => {
+        expect(
+          overdueOf({ r: instance('r') }, [plan(SATURDAY, cfg(false)), plan(MONDAY)]),
+        ).toEqual([['r'], ['r']]);
+      });
     });
 
     it('should not mutate the base snapshot', () => {
-      selectWidgetSnapshot.projector(base, byDay);
+      run(byDay);
       expect('habits' in base).toBe(false);
       expect('habits' in base.nextDays[0]).toBe(false);
+      expect('overdue' in base.nextDays[0]).toBe(false);
+      expect(base.projectColors).toEqual({ p0: '#000000' });
+    });
+  });
+
+  describe('selectWidgetOverdueIdsByNextDay', () => {
+    const snap = (
+      id: string,
+      partial: Partial<SchedulingSnapshot> = {},
+    ): SchedulingSnapshot => ({
+      id,
+      isDone: false,
+      dueDay: null,
+      dueWithTime: null,
+      deadlineDay: null,
+      deadlineWithTime: null,
+      parentId: null,
+      subTaskIds: [],
+      tagIds: [],
+      ...partial,
+    });
+    const run = (
+      snaps: SchedulingSnapshot[],
+      offset = 0,
+    ): ReturnType<typeof selectWidgetOverdueIdsByNextDay.projector> =>
+      selectWidgetOverdueIdsByNextDay.projector(snaps, FRIDAY, offset);
+
+    it('should list an open task due today as overdue from the first next day, not today', () => {
+      const result = run([snap('a', { dueDay: FRIDAY })]);
+      expect(result[SATURDAY].ids).toEqual(['a']);
+      expect(result[FRIDAY]).toBeUndefined();
+    });
+
+    it('should leave out done tasks', () => {
+      const result = run([snap('a', { dueDay: FRIDAY, isDone: true })]);
+      expect(result[SATURDAY].ids).toEqual([]);
+    });
+
+    it('should make a task due on a next day overdue from the day after', () => {
+      const result = run([snap('a', { dueDay: SATURDAY })]);
+      expect(result[SATURDAY].ids).toEqual([]);
+      expect(result['2026-07-19'].ids).toEqual(['a']);
+    });
+
+    it('should honour the start-of-next-day offset for dueWithTime', () => {
+      const twoHours = 2 * 60 * 60 * 1000;
+      const dueAt = new Date(2026, 6, 18, 1, 0).getTime();
+      // 01:00 on Saturday is before Saturday's logical start (02:00): overdue on Saturday
+      expect(run([snap('a', { dueWithTime: dueAt })], twoHours)[SATURDAY].ids).toEqual([
+        'a',
+      ]);
+      // without an offset it is after Saturday's start (00:00): not yet overdue
+      expect(run([snap('a', { dueWithTime: dueAt })], 0)[SATURDAY].ids).toEqual([]);
+    });
+
+    it('should sort oldest due first', () => {
+      const result = run([
+        snap('late', { dueDay: FRIDAY }),
+        snap('early', { dueDay: '2026-07-10' }),
+      ]);
+      expect(result[SATURDAY].ids).toEqual(['early', 'late']);
+    });
+
+    it('should cut at 20 ids and mark hasMore', () => {
+      const snaps = Array.from({ length: 21 }, (_, i) =>
+        snap(`t${i}`, { dueDay: FRIDAY }),
+      );
+      const day = run(snaps)[SATURDAY];
+      expect(day.ids.length).toBe(20);
+      expect(day.hasMore).toBeTrue();
+      const exact = run(snaps.slice(0, 20))[SATURDAY];
+      expect(exact.ids.length).toBe(20);
+      expect(exact.hasMore).toBeUndefined();
+    });
+
+    it('should return the same reference when the result did not change', () => {
+      const snaps = [snap('a', { dueDay: FRIDAY })];
+      expect(run(snaps)).toBe(run(snaps));
+      expect(run([...snaps])).toBe(run(snaps));
     });
   });
 });

@@ -362,6 +362,77 @@ class WidgetDataTest {
         assertNull(WidgetData.listTitle(blobWithTagAndOverdue, WidgetSource.Overdue))
     }
 
+    // Root day ends at 1_000, day A at 2_000 (has its own overdue list), day B at
+    // 3_000 (no overdue field, as from an older app).
+    private val overdueByDayBlob = """
+        {
+          "v": 1, "validUntil": 1000,
+          "tasks": [],
+          "overdue": [{"id": "r1", "title": "Root late", "isDone": false}],
+          "nextDays": [
+            {
+              "dayStr": "2026-07-18", "validUntil": 2000, "tasks": [],
+              "overdue": [{"id": "a1", "title": "Late on A", "isDone": false}],
+              "overdueHasMore": true
+            },
+            {"dayStr": "2026-07-19", "validUntil": 3000, "tasks": []}
+          ]
+        }
+    """.trimIndent()
+
+    private fun overdueIdsAt(nowMs: Long): List<String> =
+        WidgetData.parse(overdueByDayBlob, selectedSource = WidgetSource.Overdue, nowMs = nowMs)
+            .map { it.id }
+
+    @Test
+    fun overdueWidgetUsesTheRootBeforeItsBoundaryThenTheActiveDaysList() {
+        assertEquals(listOf("r1"), overdueIdsAt(999L))
+        assertEquals(listOf("a1"), overdueIdsAt(1000L))
+        assertEquals(listOf("a1"), overdueIdsAt(1999L))
+    }
+
+    @Test
+    fun overdueWidgetFallsBackToTheRootWhenTheActiveDayHasNoList() {
+        assertEquals(listOf("r1"), overdueIdsAt(2000L))
+    }
+
+    @Test
+    fun outdatedOverdueWidgetKeepsTheLastDaysListThatHasOne() {
+        assertEquals(listOf("a1"), overdueIdsAt(3000L))
+        assertEquals(listOf("a1"), overdueIdsAt(99_000L))
+        // Nothing but the root has the field: stays on the root.
+        val rootOnly = """{"v":1,"validUntil":1000,"tasks":[],
+            "overdue":[{"id":"r1","title":"Root late","isDone":false}],
+            "nextDays":[{"dayStr":"2026-07-18","validUntil":2000,"tasks":[]}]}"""
+        assertEquals(
+            listOf("r1"),
+            WidgetData.parse(rootOnly, selectedSource = WidgetSource.Overdue, nowMs = 5000L)
+                .map { it.id }
+        )
+    }
+
+    @Test
+    fun overdueHasMoreMarkerFollowsTheDayToo() {
+        val source = WidgetSource.Overdue
+        assertFalse(WidgetData.isListCut(overdueByDayBlob, source, 999L))
+        assertTrue(WidgetData.isListCut(overdueByDayBlob, source, 1500L))
+        // Day B has no field: the root's (absent) marker applies.
+        assertFalse(WidgetData.isListCut(overdueByDayBlob, source, 2500L))
+        // Outdated: the last day with a list, marker included.
+        assertTrue(WidgetData.isListCut(overdueByDayBlob, source, 99_000L))
+    }
+
+    @Test
+    fun overdueAvailabilityIsJudgedAtTheGivenTime() {
+        // Only the next day has a list. The app never writes this, but the check must
+        // pick the same day as parse at the same time.
+        val nextDayOnly = """{"v":1,"validUntil":1000,"tasks":[],
+            "nextDays":[{"dayStr":"2026-07-18","validUntil":2000,"tasks":[],
+            "overdue":[{"id":"a1","title":"Late on A","isDone":false}]}]}"""
+        assertFalse(WidgetData.isAvailable(nextDayOnly, WidgetSource.Overdue, 999L))
+        assertTrue(WidgetData.isAvailable(nextDayOnly, WidgetSource.Overdue, 1000L))
+    }
+
     @Test
     fun missingTagOrOverdueFallsBackToToday() {
         // A deleted tag, or a blob pushed before `tags` and `overdue` existed.

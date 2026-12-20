@@ -52,6 +52,16 @@ export interface WidgetDay {
   hasMore?: true;
   /** Habits listed on this day; same rules as WidgetData.habits. */
   habits?: WidgetHabit[];
+  /**
+   * Android only. Open tasks due before this day (the app's overdue rule with the
+   * start-of-next-day offset), oldest first, at most 20: the day-change twin of the
+   * root's `overdue`, but with no recently done tasks for the tap grace, and without
+   * the instances the app's first run that day would delete ("skip overdue" repeats).
+   * Missing in snapshots from older apps; native then falls back to the root's list.
+   */
+  overdue?: WidgetTask[];
+  /** WidgetProject.hasMore for this day's `overdue`. */
+  overdueHasMore?: true;
 }
 
 export interface WidgetCurrentTask {
@@ -159,8 +169,10 @@ export interface WidgetData {
   /**
    * Tasks due before the logical today (the app's overdue rule, start-of-next-day
    * offset included), oldest first, with `projects`' open/done rules. Computed at
-   * push time like everything else: tasks that become overdue while the app does
-   * not run appear after its next push. May be missing like `tags`.
+   * push time like everything else. On Android each next day carries its own list
+   * (`WidgetDay.overdue`), so a task that becomes overdue at a day boundary is listed
+   * with the app closed; elsewhere it appears after the app's next push. May be
+   * missing like `tags`.
    */
   overdue: WidgetTask[];
   /** WidgetProject.hasMore for `overdue`. */

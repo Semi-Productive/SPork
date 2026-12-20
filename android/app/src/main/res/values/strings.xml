@@ -37,14 +37,16 @@
   <string name="widget_header_outdated">%1$s (outdated)</string>
   <!-- Same, but the snapshot's own date could not be read — must still not say "Today" -->
   <string name="widget_header_outdated_unknown">Outdated</string>
-  <string name="widget_description">Shows tasks from Today, Overdue, Inbox, a project, or a tag and lets you mark them done, with habits on Today</string>
-  <!-- Header and picker entry of a widget showing overdue tasks -->
+  <string name="widget_description">Shows tasks from Today, Overdue, Inbox, a project, or a tag and lets you mark them done, with habits and overdue tasks on Today</string>
+  <!-- Header and picker entry of a widget showing overdue tasks; also the label of a Today widget's overdue block -->
   <string name="widget_overdue_title">Overdue</string>
   <string name="widget_empty">No tasks</string>
   <!-- Instead of "No tasks" while the app has not saved a list this widget can read -->
   <string name="widget_not_loaded">Open the app to load your tasks</string>
   <!-- Last row when the list is longer than the widget shows; opens the list -->
   <string name="widget_more">More tasks in the app</string>
+  <!-- Closes the overdue block of a Today widget when more open overdue tasks exist; opens Today -->
+  <string name="widget_more_overdue">More overdue in the app</string>
   <string name="widget_task_done">Toggle task done</string>
   <!-- Screen-reader labels of a row's checkbox; %1$s is the task title -->
   <string name="widget_task_mark_done">Mark as done: %1$s</string>
