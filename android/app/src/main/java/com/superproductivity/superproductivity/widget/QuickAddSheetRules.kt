@@ -45,6 +45,12 @@ object QuickAddSheetRules {
         return Start(QuickAddPicks(day = today), defaultId)
     }
 
+    /** The Project picker's list: the snapshot's projects plus the default project when it is hidden from them. */
+    fun projectChoices(projects: List<WidgetProject>, config: QuickAddConfig): List<WidgetProject> {
+        val default = config.defaultProject ?: return projects
+        return if (projects.any { it.id == default.id }) projects else projects + default
+    }
+
     /** Text and TalkBack description of a chip, and whether it holds a pick. */
     data class Chip(val text: String, val description: String, val isSet: Boolean)
 

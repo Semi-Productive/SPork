@@ -222,4 +222,20 @@ class QuickAddSheetRulesTest {
             QuickAddSheetRules.projectChip(null, null, labels).description
         )
     }
+
+    // --- project choices ---
+
+    @Test
+    fun projectChoicesAddAHiddenDefaultProjectOnce() {
+        val hidden = WidgetProject("p-hidden", "Hidden")
+        assertEquals(
+            listOf(work, hidden),
+            QuickAddSheetRules.projectChoices(listOf(work), QuickAddConfig(defaultProject = hidden))
+        )
+        assertEquals(
+            projects,
+            QuickAddSheetRules.projectChoices(projects, cfg)
+        )
+        assertEquals(projects, QuickAddSheetRules.projectChoices(projects, QuickAddConfig()))
+    }
 }
