@@ -134,6 +134,24 @@ the relaunch after a package update, does not repeat the navigation.
   If the app stops before that drain, the next start's drain applies the tap.
   Once neither the capture nor its task exists (the task was deleted first), the
   target is acknowledged and dropped like a tap on any deleted task.
+- A capture may carry a `picks` object next to `projectId`: `day`
+  (`YYYY-MM-DD`), `time` (`HH:MM`), `remindOption`, `tagIds` and `priority`
+  (1 Low, 2 Medium, 3 High). The new sheet writes it on every capture, possibly
+  as `{}` (No date, nothing picked); a capture without it is an old title-only
+  capture and is imported as before. Unset fields are left out, never written
+  as null. `day` is a logical day and `time` its clock time; the import converts
+  them with the offset in force at import, not the one at capture.
+- The import applies picks like the add bar's submit, through
+  `src/app/features/android/quick-add-capture.ts`. What the title types wins for
+  date and time (a time alone keeps a picked day after today, otherwise it
+  takes the next such time), project and priority. Typed and picked tags are
+  combined, never `TODAY`. No date is honoured, also in the Today context. The
+  picked reminder option, else the default, goes on the final time, whether
+  picked or typed; a task without a time gets none. A picked project that is
+  gone or archived falls back to the default project and keeps the picked day;
+  a picked tag that is gone is dropped. Picks that fail to parse are dropped
+  one by one. When an upstream merge touches the add bar's submit code, compare it with
+  that file.
 - Leaving the dialog without Add or Cancel (another app, back, a tap outside)
   keeps the typed title in `QuickAddDraft`, a file outside backups, and the next
   "+" shows it again. There is one draft for all widgets, and it goes where that
