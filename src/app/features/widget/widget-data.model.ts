@@ -99,6 +99,20 @@ export interface WidgetProject {
   hasMore?: true;
 }
 
+/**
+ * Android only. What the widget's quick add sheet needs from the app's settings, and
+ * missing in a blob from an older app (native then falls back to Monday, AtStart and
+ * the Inbox). The start-of-day offset is not here: native has its own copy.
+ */
+export interface WidgetQuickAddConfig {
+  /** `Date.getDay()` numbering: 0 is Sunday. */
+  firstDayOfWeek: number;
+  /** A `TaskReminderOptionId`: the reminder a quick add with a time gets by default. */
+  defaultRemindOption: string;
+  /** Sent with its title: a hidden default project is not among `projects`. */
+  defaultProject: { id: string; title: string };
+}
+
 export interface WidgetData {
   v: 1;
   /**
@@ -184,4 +198,6 @@ export interface WidgetData {
    * native hides them (except during the grace after a widget tap).
    */
   habits?: WidgetHabit[];
+  /** Android only. See WidgetQuickAddConfig. */
+  quickAdd?: WidgetQuickAddConfig;
 }

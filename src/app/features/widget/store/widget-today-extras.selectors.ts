@@ -19,7 +19,14 @@ import {
   getLogicalTodayStartMs,
   isTaskOverdueByThreshold,
 } from '../../tasks/util/is-task-overdue';
-import { selectAppFeaturesConfig } from '../../config/store/global-config.reducer';
+import {
+  selectAppFeaturesConfig,
+  selectLocalizationConfig,
+  selectReminderConfig,
+  selectTasksConfig,
+} from '../../config/store/global-config.reducer';
+import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
+import { INBOX_PROJECT } from '../../project/project.const';
 import { selectProjectFeatureState } from '../../project/store/project.selectors';
 import { IS_ANDROID_WEB_VIEW } from '../../../util/is-android-web-view';
 import {
@@ -27,8 +34,19 @@ import {
   MAX_WIDGET_PROJECT_TASKS,
   selectWidgetData,
 } from './widget.selectors';
-import { WidgetData, WidgetHabit, WidgetTask } from '../widget-data.model';
+import {
+  WidgetData,
+  WidgetHabit,
+  WidgetQuickAddConfig,
+  WidgetTask,
+} from '../widget-data.model';
 import { Task } from '../../tasks/task.model';
+import {
+  LocalizationConfig,
+  ReminderConfig,
+  TasksConfig,
+} from '../../config/global-config.model';
+import { ProjectState } from '../../project/project.model';
 import { Dictionary } from '@ngrx/entity';
 import {
   getWidgetNextDayStrs,
@@ -203,6 +221,39 @@ const isDeletedOnFirstRun = (
     return !!subTask && (subTask.isDone || subTask.timeSpent > 0);
   });
 
+const DEFAULT_FIRST_DAY_OF_WEEK = 1;
+
+/**
+ * The settings the widget's quick add sheet needs. Falls back as the app does: Monday
+ * for an unset or invalid first day (`CustomDateAdapter.getFirstDayOfWeek`), the
+ * app default reminder, and the Inbox for a default project that is unset, missing
+ * or archived (as the capture import resolves it).
+ */
+const getQuickAddConfig = (
+  localization: LocalizationConfig,
+  reminder: ReminderConfig,
+  tasksCfg: TasksConfig,
+  projectState: ProjectState,
+): WidgetQuickAddConfig => {
+  const firstDay = localization.firstDayOfWeek;
+  const defaultId = tasksCfg.defaultProjectId;
+  const defaultProject = defaultId ? projectState.entities[defaultId] : undefined;
+  const project =
+    defaultProject && !defaultProject.isArchived
+      ? defaultProject
+      : (projectState.entities[INBOX_PROJECT.id] ?? INBOX_PROJECT);
+  return {
+    firstDayOfWeek:
+      typeof firstDay === 'number' && firstDay >= 0
+        ? firstDay
+        : DEFAULT_FIRST_DAY_OF_WEEK,
+    defaultRemindOption:
+      reminder.defaultTaskRemindOption ??
+      DEFAULT_GLOBAL_CONFIG.reminder.defaultTaskRemindOption!,
+    defaultProject: { id: project.id, title: project.title },
+  };
+};
+
 const NO_CFG_IDS: ReadonlySet<string> = new Set();
 
 /**
@@ -225,6 +276,9 @@ export const selectWidgetSnapshot = createSelector(
   selectTaskEntities,
   selectProjectFeatureState,
   selectWidgetNextDayPlans,
+  selectLocalizationConfig,
+  selectReminderConfig,
+  selectTasksConfig,
   (
     base,
     habitsByDay,
@@ -232,6 +286,9 @@ export const selectWidgetSnapshot = createSelector(
     taskEntities,
     projectState,
     nextDayPlans,
+    localization,
+    reminder,
+    tasksCfg,
   ): WidgetData => {
     const projectColors = { ...base.projectColors };
     const skipOverdueCfgIdsByDay = getSkipOverdueCfgIdsByDay(nextDayPlans);
@@ -272,6 +329,7 @@ export const selectWidgetSnapshot = createSelector(
       ...(habitsByDay && { habits: habitsByDay[base.dayStr] ?? [] }),
       projectColors,
       nextDays,
+      quickAdd: getQuickAddConfig(localization, reminder, tasksCfg, projectState),
     };
   },
 );
