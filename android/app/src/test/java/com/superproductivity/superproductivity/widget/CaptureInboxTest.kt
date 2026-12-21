@@ -44,6 +44,27 @@ class CaptureInboxTest {
     }
 
     @Test
+    fun storesThePicksOfTheQuickAddSheetOnlyWhenGiven() {
+        val inbox = inbox()
+        inbox.add("Old", "widget", createdAt = 1_000)
+        inbox.add(
+            "Picked", "widget", createdAt = 2_000, projectId = "p1",
+            picks = QuickAddPicks(day = "2026-12-22", time = "15:00", priority = 3).toJson(),
+        )
+        inbox.add("Empty picks", "widget", createdAt = 3_000, picks = QuickAddPicks().toJson())
+
+        val pending = JSONArray(inbox.pendingJson())
+        assertFalse(pending.getJSONObject(0).has("picks"))
+        val picks = pending.getJSONObject(1).getJSONObject("picks")
+        assertEquals("2026-12-22", picks.getString("day"))
+        assertEquals("15:00", picks.getString("time"))
+        assertEquals(3, picks.getInt("priority"))
+        assertEquals("p1", pending.getJSONObject(1).getString("projectId"))
+        // an empty picks object is still a picks object: it marks a sheet capture
+        assertEquals(0, pending.getJSONObject(2).getJSONObject("picks").length())
+    }
+
+    @Test
     fun acknowledgeRemovesOnlyThatEntryAndIsIdempotent() {
         val inbox = inbox()
         val a = inbox.add("A", "overlay")

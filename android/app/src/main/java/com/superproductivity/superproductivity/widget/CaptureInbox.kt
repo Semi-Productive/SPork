@@ -38,6 +38,7 @@ class CaptureInbox(private val dir: File) {
         createdAt: Long = System.currentTimeMillis(),
         id: String = UUID.randomUUID().toString(),
         projectId: String? = null,
+        picks: JSONObject? = null,
     ): String {
         val trimmed = title.trim()
         require(trimmed.isNotEmpty()) { "Blank capture title" }
@@ -55,6 +56,8 @@ class CaptureInbox(private val dir: File) {
             // Quick add from a project widget: the app files it there if that
             // project is still usable, else in Today like any other quick add.
             if (projectId != null) json.put("projectId", projectId)
+            // The quick add sheet's picks ([QuickAddPicks.toJson]); an old capture has none.
+            if (picks != null) json.put("picks", picks)
             write(id, json)
         }
         return id
