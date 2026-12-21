@@ -4,7 +4,9 @@ import { dateStrToUtcDate } from '../../util/date-str-to-utc-date';
 import { getDbDateStr, isValidDBDateStr } from '../../util/get-db-date-str';
 import { DEFAULT_GLOBAL_CONFIG } from '../config/default-global-config.const';
 import { ReminderConfig, ShortSyntaxConfig } from '../config/global-config.model';
+import { INBOX_PROJECT } from '../project/project.const';
 import { Project } from '../project/project.model';
+import { TODAY_TAG } from '../tag/tag.const';
 import { Tag } from '../tag/tag.model';
 import {
   getLogicalDayForClockTime,
@@ -136,6 +138,8 @@ export const parseQuickAddTitle = async (
 export interface QuickAddCapture {
   title: string;
   createdAt: number;
+  /** The widget's project, or the one picked in the sheet. */
+  projectId?: string | null;
   picks?: unknown;
   /** From parseQuickAddTitle; absent if parsing failed. */
   parsed?: ParsedTitle;
@@ -145,6 +149,10 @@ export interface QuickAddContext {
   reminderCfg: ReminderConfig;
   defaultEstimate: number;
   startOfNextDayDiffMs: number;
+  projects: Project[];
+  tags: Tag[];
+  /** tasks.defaultProjectId */
+  defaultProjectId?: string | null | false;
 }
 
 interface Schedule {
@@ -227,6 +235,41 @@ const typedExtras = ({ parsed, createdAt }: QuickAddCapture): Partial<Task> => {
   };
 };
 
+/** The typed project, else the capture's, else the default; gone ones skipped. */
+const resolveProjectId = (
+  { parsed, projectId }: QuickAddCapture,
+  { projects, defaultProjectId }: QuickAddContext,
+): string =>
+  [parsed?.projectId, projectId, defaultProjectId].find(
+    (id): id is string => !!id && projects.some((p) => p.id === id && !p.isArchived),
+  ) ?? INBOX_PROJECT.id;
+
+/**
+ * Picked and typed tags that exist, plus the typed titles still to be created.
+ * TODAY is virtual and never a task's tag.
+ */
+const resolveTags = (
+  parsed: ParsedTitle | undefined,
+  pickedTagIds: string[],
+  tags: Tag[],
+): { tagIds: string[]; newTagTitles: string[] } => {
+  const newTagTitles: string[] = [];
+  const ids = [...pickedTagIds, ...(parsed?.taskChanges.tagIds ?? [])];
+  // a title unknown at parse time may have been created since
+  (parsed?.newTagTitles ?? []).forEach((title) => {
+    const tag = tags.find((t) => t.title.toLowerCase() === title.toLowerCase());
+    if (tag) {
+      ids.push(tag.id);
+    } else {
+      newTagTitles.push(title);
+    }
+  });
+  const tagIds = [...new Set(ids)].filter(
+    (id) => id !== TODAY_TAG.id && tags.some((t) => t.id === id),
+  );
+  return { tagIds, newTagTitles };
+};
+
 /**
  * Builds a quick add's task as the add bar's submit would. Typed syntax wins
  * over the picks. `isIgnoreShortSyntax` is false if the title was not parsed,
@@ -243,6 +286,8 @@ export const buildQuickAddTask = (
     picks.remindOption ??
     ctx.reminderCfg.defaultTaskRemindOption ??
     DEFAULT_GLOBAL_CONFIG.reminder.defaultTaskRemindOption!;
+  const { tagIds, newTagTitles } = resolveTags(parsed, picks.tagIds ?? [], ctx.tags);
+  const priority = parsed?.taskChanges.priority ?? picks.priority;
 
   return {
     task: {
@@ -256,8 +301,11 @@ export const buildQuickAddTask = (
         offsetMs,
       ),
       ...typedExtras(capture),
+      projectId: resolveProjectId(capture, ctx),
+      tagIds,
+      ...(priority ? { priority } : {}),
     },
-    newTagTitles: parsed?.newTagTitles ?? [],
+    newTagTitles,
     isIgnoreShortSyntax: !!parsed,
   };
 };

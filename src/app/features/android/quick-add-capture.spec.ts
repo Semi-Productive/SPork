@@ -2,6 +2,10 @@ import { DroidLog } from '../../core/log';
 import { getDbDateStr } from '../../util/get-db-date-str';
 import { DEFAULT_DATE_INPUT_LOCALE } from '../../core/date-time-format/date-input-locale';
 import { DEFAULT_GLOBAL_CONFIG } from '../config/default-global-config.const';
+import { DEFAULT_PROJECT, INBOX_PROJECT } from '../project/project.const';
+import { Project } from '../project/project.model';
+import { DEFAULT_TAG, TODAY_TAG } from '../tag/tag.const';
+import { Tag } from '../tag/tag.model';
 import { ShortSyntaxConfig } from '../config/global-config.model';
 import { TaskReminderOptionId } from '../tasks/task.model';
 import {
@@ -140,6 +144,21 @@ describe('buildQuickAddTask', () => {
   const at = (day: number, h: number, m = 0): number =>
     new Date(2026, 0, day, h, m).getTime();
 
+  const project = (id: string, title: string, isArchived = false): Project => ({
+    ...DEFAULT_PROJECT,
+    id,
+    title,
+    isArchived,
+  });
+  const tag = (id: string, title: string): Tag => ({ ...DEFAULT_TAG, id, title });
+  const PROJECTS = [
+    project(INBOX_PROJECT.id, 'Inbox'),
+    project('work', 'Work'),
+    project('home', 'Home'),
+    project('old', 'Old', true),
+  ];
+  const TAGS = [TODAY_TAG, tag('t1', 'errand'), tag('t2', 'phone')];
+
   const build = async (
     title: string,
     picks: QuickAddPicks = {},
@@ -149,18 +168,20 @@ describe('buildQuickAddTask', () => {
       defaultRemindOption = TaskReminderOptionId.AtStart,
       defaultEstimate = 0,
       cfg = DEFAULT_GLOBAL_CONFIG.shortSyntax,
+      projectId = undefined as string | undefined,
+      defaultProjectId = undefined as string | undefined,
     } = {},
   ): Promise<ReturnType<typeof buildQuickAddTask>> => {
     const parsed = await parseQuickAddTitle(
       title,
       createdAt,
       cfg,
-      [],
-      [],
+      TAGS,
+      PROJECTS,
       DEFAULT_DATE_INPUT_LOCALE,
     );
     return buildQuickAddTask(
-      { title, createdAt, picks, parsed },
+      { title, createdAt, projectId, picks, parsed },
       {
         reminderCfg: {
           ...DEFAULT_GLOBAL_CONFIG.reminder,
@@ -168,6 +189,9 @@ describe('buildQuickAddTask', () => {
         },
         defaultEstimate,
         startOfNextDayDiffMs: offset,
+        projects: PROJECTS,
+        tags: TAGS,
+        defaultProjectId,
       },
     );
   };
@@ -283,6 +307,8 @@ describe('buildQuickAddTask', () => {
         reminderCfg: DEFAULT_GLOBAL_CONFIG.reminder,
         defaultEstimate: 0,
         startOfNextDayDiffMs: 0,
+        projects: PROJECTS,
+        tags: TAGS,
       },
     );
 
@@ -377,6 +403,8 @@ describe('buildQuickAddTask', () => {
         reminderCfg: DEFAULT_GLOBAL_CONFIG.reminder,
         defaultEstimate: 0,
         startOfNextDayDiffMs: 0,
+        projects: PROJECTS,
+        tags: TAGS,
       },
     );
 
@@ -384,5 +412,151 @@ describe('buildQuickAddTask', () => {
     expect(task.dueWithTime).toBe(at(20, 15));
     expect(task.remindAt).toBe(at(20, 15));
     expect(isIgnoreShortSyntax).toBeFalse();
+  });
+
+  describe('project', () => {
+    it('should use the capture project', async () => {
+      const { task } = await build('Call Anna', {}, { projectId: 'home' });
+
+      expect(task.projectId).toBe('home');
+    });
+
+    it('should let a typed project win over the capture project', async () => {
+      const { task } = await build('Call Anna +Work', {}, { projectId: 'home' });
+
+      expect(task.title).toBe('Call Anna');
+      expect(task.projectId).toBe('work');
+    });
+
+    ['gone', 'old', undefined].forEach((projectId) => {
+      it(`should use the default project for capture project ${projectId}`, async () => {
+        const { task } = await build('Call Anna', PICKED, {
+          projectId,
+          defaultProjectId: 'work',
+        });
+
+        expect(task.projectId).toBe('work');
+        // the picked day is kept
+        expect(task.dueWithTime).toBe(at(20, 15));
+      });
+    });
+
+    [undefined, 'gone', 'old'].forEach((defaultProjectId) => {
+      it(`should fall back to the Inbox for default project ${defaultProjectId}`, async () => {
+        const { task } = await build('Call Anna', {}, { defaultProjectId });
+
+        expect(task.projectId).toBe(INBOX_PROJECT.id);
+      });
+    });
+
+    it('should drop a typed project that is gone since the parse', () => {
+      const { task } = buildQuickAddTask(
+        {
+          title: 'Call Anna +Gone',
+          createdAt: CREATED_AT,
+          projectId: 'home',
+          parsed: {
+            taskChanges: { title: 'Call Anna' },
+            newTagTitles: [],
+            remindAt: null,
+            projectId: 'gone',
+            attachments: [],
+            repeat: null,
+            parsedRanges: [],
+          },
+        },
+        {
+          reminderCfg: DEFAULT_GLOBAL_CONFIG.reminder,
+          defaultEstimate: 0,
+          startOfNextDayDiffMs: 0,
+          projects: PROJECTS,
+          tags: TAGS,
+        },
+      );
+
+      expect(task.projectId).toBe('home');
+    });
+  });
+
+  describe('tags', () => {
+    it('should combine picked and typed tags, each once', async () => {
+      const { task, newTagTitles } = await build('Call Anna #phone #errand', {
+        tagIds: ['t1', 't1'],
+      });
+
+      expect(task.title).toBe('Call Anna');
+      expect(task.tagIds).toEqual(['t1', 't2']);
+      expect(newTagTitles).toEqual([]);
+    });
+
+    it('should drop gone tags and never add TODAY', async () => {
+      const { task } = await build('Call Anna #today', {
+        tagIds: ['gone', TODAY_TAG.id, 't2'],
+      });
+
+      expect(task.tagIds).toEqual(['t2']);
+    });
+
+    it('should have no tags when none is picked or typed', async () => {
+      const { task } = await build('Call Anna');
+
+      expect(task.tagIds).toEqual([]);
+    });
+
+    it('should return only the unknown typed tags as new', async () => {
+      const { task, newTagTitles } = await build('Call Anna #errand #urgent');
+
+      expect(task.tagIds).toEqual(['t1']);
+      expect(newTagTitles).toEqual(['urgent']);
+    });
+
+    it('should use a tag created since the parse instead of adding it again', () => {
+      const { task, newTagTitles } = buildQuickAddTask(
+        {
+          title: 'Call Anna #Errand',
+          createdAt: CREATED_AT,
+          parsed: {
+            taskChanges: { title: 'Call Anna' },
+            newTagTitles: ['Errand'],
+            remindAt: null,
+            projectId: undefined,
+            attachments: [],
+            repeat: null,
+            parsedRanges: [],
+          },
+        },
+        {
+          reminderCfg: DEFAULT_GLOBAL_CONFIG.reminder,
+          defaultEstimate: 0,
+          startOfNextDayDiffMs: 0,
+          projects: PROJECTS,
+          tags: TAGS,
+        },
+      );
+
+      expect(task.tagIds).toEqual(['t1']);
+      expect(newTagTitles).toEqual([]);
+    });
+  });
+
+  describe('priority', () => {
+    it('should use the picked priority', async () => {
+      const { task } = await build('Call Anna', { priority: 1 });
+
+      expect(task.priority).toBe(1);
+    });
+
+    it('should let a typed priority win over the picked one', async () => {
+      const { task } = await build('Call Anna p1', { priority: 1 });
+
+      expect(task.title).toBe('Call Anna');
+      expect(task.priority).toBe(3);
+    });
+
+    it('should leave priority out when none is typed or picked', async () => {
+      const { task } = await build('Call Anna');
+
+      expect('priority' in task).toBeFalse();
+    });
   });
 });
