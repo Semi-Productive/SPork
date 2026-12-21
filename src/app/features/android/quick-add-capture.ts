@@ -111,7 +111,7 @@ export const parseQuickAddTitle = async (
       projects,
       new Date(createdAt),
       'replace',
-      false,
+      true,
       dateLocale,
     );
     // shortSyntax returns nothing for a title without syntax

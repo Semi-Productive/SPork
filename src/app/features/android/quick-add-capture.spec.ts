@@ -101,10 +101,24 @@ describe('parseQuickAddTitle', () => {
     expect(getDbDateStr(result!.taskChanges.dueWithTime!)).toBe('2026-01-16');
   });
 
-  it('should not parse repeats', async () => {
+  it('should parse a typed repeat preset', async () => {
     const result = await parse('Water plants @every friday');
 
-    expect(result?.repeat).toBeNull();
+    expect(result?.taskChanges.title).toBe('Water plants');
+    expect(result?.repeat).toEqual(jasmine.objectContaining({ type: 'PRESET' }));
+  });
+
+  it('should parse a typed repeat interval', async () => {
+    const result = await parse('Water plants @every 3 days');
+
+    expect(result?.taskChanges.title).toBe('Water plants');
+    expect(result?.repeat).toEqual(
+      jasmine.objectContaining({
+        type: 'INTERVAL',
+        repeatCycle: 'DAILY',
+        repeatEvery: 3,
+      }),
+    );
   });
 
   it('should return an empty result when there is nothing to parse', async () => {
