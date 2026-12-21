@@ -26,6 +26,13 @@ import { WorkContextType } from '../work-context/work-context.model';
 import { TODAY_TAG } from '../tag/tag.const';
 import { selectProjectFeatureState } from '../project/store/project.selectors';
 import { Project } from '../project/project.model';
+import { selectAllTags } from '../tag/store/tag.reducer';
+import { Tag } from '../tag/tag.model';
+import { DateService } from '../../core/date/date.service';
+import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
+import { DEFAULT_DATE_INPUT_LOCALE } from '../../core/date-time-format/date-input-locale';
+import { DEFAULT_GLOBAL_CONFIG } from '../config/default-global-config.const';
+import { addNewTagsFromShortSyntax } from '../tasks/store/task.actions';
 
 describe('AndroidCaptureImportService', () => {
   const id = '7DCC80FA-577A-4D99-B16E-15D4B8787B62';
@@ -41,6 +48,7 @@ describe('AndroidCaptureImportService', () => {
   let acknowledge: jasmine.Spy<(id: string) => boolean>;
   /** Undefined: an APK without share capture. */
   let shares: string | null | undefined;
+  let shortSyntaxCfg: () => unknown;
 
   const setup = (withInbox = true): void => {
     TestBed.configureTestingModule({
@@ -59,9 +67,15 @@ describe('AndroidCaptureImportService', () => {
           selectors: [
             { selector: selectTaskEntities, value: {} },
             { selector: selectProjectFeatureState, value: { ids: [], entities: {} } },
+            { selector: selectAllTags, value: [] },
           ],
         }),
         { provide: TaskService, useValue: taskService },
+        { provide: DateService, useValue: { getStartOfNextDayDiffMs: () => 0 } },
+        {
+          provide: DateTimeFormatService,
+          useValue: { dateInputLocale: () => DEFAULT_DATE_INPUT_LOCALE },
+        },
         {
           provide: DataInitStateService,
           useValue: { isAllDataLoadedInitially$: loaded },
@@ -85,6 +99,9 @@ describe('AndroidCaptureImportService', () => {
             cfg: signal({
               timeTracking: { defaultEstimate: 900_000 },
               reminder: { defaultTaskRemindOption: 'AtStart' },
+              get shortSyntax() {
+                return shortSyntaxCfg();
+              },
             }),
           },
         },
@@ -110,12 +127,16 @@ describe('AndroidCaptureImportService', () => {
     pending = entries({ id, title: 'Buy milk #shop' });
     acknowledge = jasmine.createSpy('acknowledgeCapture').and.returnValue(true);
     taskService = jasmine.createSpyObj('TaskService', ['createNewTaskWithDefaults']);
-    taskService.createNewTaskWithDefaults.and.callFake(({ title, id: taskId }) => ({
-      ...DEFAULT_TASK,
-      id: taskId as string,
-      title: title as string,
-      projectId: INBOX_PROJECT.id,
-    }));
+    taskService.createNewTaskWithDefaults.and.callFake(
+      ({ title, id: taskId, additional }) => ({
+        ...DEFAULT_TASK,
+        id: taskId as string,
+        title: title as string,
+        projectId: INBOX_PROJECT.id,
+        ...additional,
+      }),
+    );
+    shortSyntaxCfg = () => DEFAULT_GLOBAL_CONFIG.shortSyntax;
     flush = jasmine.createSpyObj('Flush', ['flushPendingWrites']);
     flush.flushPendingWrites.and.resolveTo();
     capture = jasmine.createSpyObj('Capture', ['hasUnrecoveredPersistFailure']);
@@ -299,6 +320,119 @@ describe('AndroidCaptureImportService', () => {
     pending = '["Buy milk"';
     const corrupt = await service.importPending().catch((err: unknown) => err);
     expect(getCaptureImportErrorReason(corrupt)).toBe('SyntaxError');
+  });
+
+  describe('quick add with picks', () => {
+    const createdAt = new Date(2026, 0, 15, 10, 0).getTime();
+    const picked = (title: string, picks: object, projectId?: string): string =>
+      JSON.stringify([{ v: 1, id, title, createdAt, picks, projectId }]);
+    const setProjects = (...projects: Partial<Project>[]): void => {
+      store.overrideSelector(selectProjectFeatureState, {
+        ids: projects.map((p) => p.id as string),
+        entities: Object.fromEntries(projects.map((p) => [p.id, p as Project])),
+      } as ReturnType<typeof selectProjectFeatureState>);
+      store.refreshState();
+    };
+    const setTags = (...tags: Partial<Tag>[]): void => {
+      store.overrideSelector(selectAllTags, tags as Tag[]);
+      store.refreshState();
+    };
+    const dispatched = (): { type: string }[] =>
+      (store.dispatch as jasmine.Spy).calls.allArgs().map((args) => args[0]);
+
+    beforeEach(() => {
+      loaded.next(true);
+      setProjects({ id: 'p1', title: 'Work', isArchived: false });
+      setTags({ id: 't1', title: 'home' });
+    });
+
+    it('dispatches one addTask with the typed and picked fields merged', async () => {
+      pending = picked(
+        'Call Anna 30m',
+        { day: '2026-01-20', tagIds: ['t1'], priority: 2 },
+        'p1',
+      );
+
+      expect(await service.importPending()).toBe(1);
+      expect(dispatched().length).toBe(1);
+      const action = addedTasks()[0];
+      expect(action.isIgnoreShortSyntax).toBeTrue();
+      expect(action.workContextType).toBe(WorkContextType.PROJECT);
+      expect(action.workContextId).toBe('p1');
+      expect(action.isAddToBacklog).toBeFalse();
+      expect(action.isAddToBottom).toBeFalse();
+      expect(action.task).toEqual(
+        jasmine.objectContaining({
+          id,
+          title: 'Call Anna',
+          created: createdAt,
+          projectId: 'p1',
+          tagIds: ['t1'],
+          priority: 2,
+          dueDay: '2026-01-20',
+          timeEstimate: 30 * 60 * 1000,
+        }),
+      );
+      expect(acknowledge).toHaveBeenCalledOnceWith(id);
+    });
+
+    it('keeps No date and the default estimate for empty picks', async () => {
+      pending = picked('Read', {});
+
+      await service.importPending();
+      const action = addedTasks()[0];
+      expect(action.workContextId).toBe(INBOX_PROJECT.id);
+      expect(action.task.dueDay).toBeUndefined();
+      expect(action.task.timeEstimate).toBe(900_000);
+    });
+
+    it('asks to create unknown typed tags after the task', async () => {
+      pending = picked('Read #later', {});
+
+      await service.importPending();
+      expect(dispatched().map((a) => a.type)).toEqual([
+        TaskSharedActions.addTask.type,
+        addNewTagsFromShortSyntax.type,
+      ]);
+      expect(dispatched()[1]).toEqual(
+        addNewTagsFromShortSyntax({ taskId: id, newTitles: ['later'] }),
+      );
+    });
+
+    it('rechecks the ids against the store when creating the task', async () => {
+      pending = picked('Read +Work', { tagIds: ['t1'] }, 'p1');
+      syncWindow.next(true);
+
+      const imported = service.importPending();
+      // subscribed only once the captures were read and parsed
+      while (!syncWindow.observed) {
+        await new Promise((resolve) => setTimeout(resolve));
+      }
+      setProjects();
+      setTags();
+      syncWindow.next(false);
+      await imported;
+
+      const action = addedTasks()[0];
+      expect(action.workContextId).toBe(INBOX_PROJECT.id);
+      expect(action.task.projectId).toBe(INBOX_PROJECT.id);
+      expect(action.task.tagIds).toEqual([]);
+    });
+
+    it('leaves the short syntax to the effect when parsing failed', async () => {
+      shortSyntaxCfg = () => ({
+        get isEnablePriority(): boolean {
+          throw new TypeError('Secret title');
+        },
+      });
+      pending = picked('Read +Work', { priority: 3 });
+
+      expect(await service.importPending()).toBe(1);
+      const action = addedTasks()[0];
+      expect(action.isIgnoreShortSyntax).toBeFalse();
+      expect(action.task.title).toBe('Read +Work');
+      expect(action.task.priority).toBe(3);
+    });
   });
 
   describe('shares', () => {

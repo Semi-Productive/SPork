@@ -19,7 +19,15 @@ import { INBOX_PROJECT } from '../project/project.const';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { TODAY_TAG } from '../tag/tag.const';
 import { WorkContextType } from '../work-context/work-context.model';
-import { selectProjectFeatureState } from '../project/store/project.selectors';
+import {
+  selectAllProjects,
+  selectProjectFeatureState,
+} from '../project/store/project.selectors';
+import { selectAllTags } from '../tag/store/tag.reducer';
+import { addNewTagsFromShortSyntax } from '../tasks/store/task.actions';
+import { DateService } from '../../core/date/date.service';
+import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
+import { buildQuickAddTask, ParsedTitle, parseQuickAddTitle } from './quick-add-capture';
 
 /** One entry of the native `CaptureInbox` (see CaptureInbox.kt). */
 export interface AndroidCapture {
@@ -28,6 +36,10 @@ export interface AndroidCapture {
   createdAt: number;
   /** Set by the quick add of a project widget (QuickAddActivity.EXTRA_PROJECT_ID). */
   projectId?: string | null;
+  /** Set by the quick add sheet; see quick-add-capture.ts. */
+  picks?: unknown;
+  /** Added in memory for a capture with picks; absent if parsing failed. */
+  parsed?: ParsedTitle;
 }
 
 /** The native bridge methods backed by CaptureInbox.kt. */
@@ -83,6 +95,10 @@ const parseCaptures = (json: string): AndroidCapture[] => {
   );
 };
 
+/** Written by the quick add sheet, possibly empty; older captures lack it. */
+const hasPicks = (capture: AndroidCapture): boolean =>
+  !!capture.picks && typeof capture.picks === 'object';
+
 /**
  * Ids of the title captures waiting to be imported, each the id its task will
  * get. The widget lists these (WidgetData.withPendingCaptures), so a done tap
@@ -115,6 +131,10 @@ export class AndroidCaptureImportService {
   private _store = inject(Store);
   private _globalConfig = inject(GlobalConfigService);
   private _projectState = this._store.selectSignal(selectProjectFeatureState);
+  private _projects = this._store.selectSignal(selectAllProjects);
+  private _tags = this._store.selectSignal(selectAllTags);
+  private _dateService = inject(DateService);
+  private _dateTimeFormatService = inject(DateTimeFormatService);
 
   /**
    * Must be called serially (startup and resume).
@@ -132,7 +152,7 @@ export class AndroidCaptureImportService {
         if (json === null) {
           throw new Error(CAPTURE_IMPORT_ERR.READ);
         }
-        return parseCaptures(json);
+        return Promise.all(parseCaptures(json).map((c) => this._withParsedTitle(c)));
       },
       isValid: () => true,
       // As if typed into the add bar of the widget's context (short syntax
@@ -143,6 +163,10 @@ export class AndroidCaptureImportService {
       // not pick for the capture. A project deleted or archived since the
       // capture falls back to Today, so the title is never lost.
       createTask: (capture) => {
+        if (hasPicks(capture)) {
+          this._createQuickAddTask(capture);
+          return;
+        }
         const projectId = this._usableProjectId(capture.projectId);
         const workContextType = projectId ? WorkContextType.PROJECT : WorkContextType.TAG;
         const workContextId = projectId ?? TODAY_TAG.id;
@@ -170,6 +194,62 @@ export class AndroidCaptureImportService {
     };
     const created = (await this._importer.importPending(source)).created;
     return created + (await this._importShares(inbox));
+  }
+
+  private async _withParsedTitle(capture: AndroidCapture): Promise<AndroidCapture> {
+    if (!hasPicks(capture)) {
+      return capture;
+    }
+    const parsed = await parseQuickAddTitle(
+      capture.title,
+      capture.createdAt,
+      this._globalConfig.cfg()?.shortSyntax ?? DEFAULT_GLOBAL_CONFIG.shortSyntax,
+      this._tags(),
+      this._projects(),
+      this._dateTimeFormatService.dateInputLocale(),
+    );
+    return { ...capture, parsed };
+  }
+
+  /**
+   * A capture from the quick add sheet, added as the add bar's submit would.
+   * Projects and tags are read again here: remote ops may have deleted some
+   * since the title was parsed.
+   */
+  private _createQuickAddTask(capture: AndroidCapture): void {
+    const cfg = this._globalConfig.cfg();
+    const { task, newTagTitles, isIgnoreShortSyntax } = buildQuickAddTask(capture, {
+      reminderCfg: cfg?.reminder ?? DEFAULT_GLOBAL_CONFIG.reminder,
+      defaultEstimate: cfg?.timeTracking.defaultEstimate || 0,
+      startOfNextDayDiffMs: this._dateService.getStartOfNextDayDiffMs(),
+      projects: this._projects(),
+      tags: this._tags(),
+      defaultProjectId: cfg?.tasks?.defaultProjectId,
+    });
+    const workContextType = WorkContextType.PROJECT;
+    // buildQuickAddTask always resolves one
+    const workContextId = task.projectId as string;
+    this._store.dispatch(
+      TaskSharedActions.addTask({
+        task: this._taskService.createNewTaskWithDefaults({
+          title: task.title as string,
+          id: capture.id,
+          additional: task,
+          workContextType,
+          workContextId,
+        }),
+        workContextId,
+        workContextType,
+        isAddToBacklog: false,
+        isAddToBottom: false,
+        isIgnoreShortSyntax,
+      }),
+    );
+    if (newTagTitles.length) {
+      this._store.dispatch(
+        addNewTagsFromShortSyntax({ taskId: capture.id, newTitles: newTagTitles }),
+      );
+    }
   }
 
   /**

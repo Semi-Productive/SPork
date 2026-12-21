@@ -18,7 +18,9 @@ export interface NativeCaptureSource<T extends { id: string }> {
   isValid(capture: T): boolean;
   /**
    * Dispatches exactly one addTask whose task id is `capture.id`, plus at most
-   * the addTaskRepeatCfgToTask that makes that task recurring.
+   * the addTaskRepeatCfgToTask that makes that task recurring. The Android
+   * quick add may also dispatch the non-persistent addNewTagsFromShortSyntax,
+   * which asks before creating the typed tags.
    */
   createTask(capture: T): void;
   /** Deletes one entry; rejects if it could not be deleted. */
