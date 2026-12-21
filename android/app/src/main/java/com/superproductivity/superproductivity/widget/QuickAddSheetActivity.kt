@@ -1,5 +1,6 @@
 package com.superproductivity.superproductivity.widget
 
+import android.app.TimePickerDialog
 import android.os.Build
 import android.os.Bundle
 import android.text.format.DateFormat
@@ -9,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.CalendarView
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -92,7 +94,7 @@ class QuickAddSheetActivity : AppCompatActivity() {
         findViewById<View>(R.id.quick_add_chip_tags).setOnClickListener { pickTags() }
         findViewById<View>(R.id.quick_add_chip_priority).setOnClickListener { pickPriority() }
         findViewById<View>(R.id.quick_add_clear_date).setOnClickListener {
-            picks = picks.copy(day = null, time = null, remindOption = null, repeat = null)
+            picks = QuickAddDateRules.withDay(picks, null)
             render()
         }
         findViewById<View>(R.id.quick_add_clear_tags).setOnClickListener {
@@ -239,14 +241,50 @@ class QuickAddSheetActivity : AppCompatActivity() {
 
     private fun pickDate() {
         val view = layoutInflater.inflate(R.layout.dialog_quick_add_date, null)
-        val dialog = dialog().setView(view).create()
+        val dialog = dialog()
+            .setView(view)
+            .setPositiveButton(R.string.quick_add_date_done, null)
+            .create()
+        val calendar = view.findViewById<CalendarView>(R.id.quick_add_date_calendar)
+        // Calendar.SUNDAY is 1; the app's first day of the week counts Sunday as 0.
+        calendar.firstDayOfWeek = config.firstDayOfWeek + 1
+        calendar.minDate = localMidnightMs(QuickAddDateRules.calendarMinDay(today, picks.day))
+        // A day's own pick is shown by the calendar; with No date it highlights logical today.
+        calendar.date = localMidnightMs(picks.day ?: today)
+
+        val timeValue = view.findViewById<TextView>(R.id.quick_add_date_time_value)
+        val reminderRow = view.findViewById<View>(R.id.quick_add_date_reminder)
+        val reminderValue = view.findViewById<TextView>(R.id.quick_add_date_reminder_value)
+        val repeatValue = view.findViewById<TextView>(R.id.quick_add_date_repeat_value)
+        val timeClear = view.findViewById<View>(R.id.quick_add_date_time_clear)
+        var isSyncingCalendar = false
+
+        // Shows the picks in the rows; every change below applies to the sheet at once.
+        fun refresh() {
+            render()
+            val time = picks.time
+            timeValue.text = time?.let { timeLabel(it) } ?: getString(R.string.quick_add_no_time)
+            timeClear.visibility = visibleIf(time != null)
+            reminderRow.visibility = visibleIf(time != null)
+            reminderValue.text = remindLabel(picks.remindOption ?: config.defaultRemindOption)
+            repeatValue.text = QuickAddDateRules.repeatLabel(
+                picks.repeat, picks.day ?: today, Locale.getDefault(), repeatTexts()
+            ) ?: getString(R.string.quick_add_no_repeat)
+            val day = picks.day ?: today
+            val ms = localMidnightMs(day)
+            if (calendar.date != ms) {
+                isSyncingCalendar = true
+                calendar.date = ms
+                isSyncingCalendar = false
+            }
+        }
+
         fun row(rowId: Int, valueId: Int?, day: String?) {
             valueId?.let { id ->
                 day?.let { view.findViewById<TextView>(id).text = dayLabel(it) }
             }
             view.findViewById<View>(rowId).setOnClickListener {
-                // A new day clears a time that belonged to the old one.
-                picks = picks.copy(day = day, time = null, remindOption = null, repeat = null)
+                picks = QuickAddDateRules.withDay(picks, day)
                 dialog.dismiss()
                 render()
             }
@@ -259,8 +297,119 @@ class QuickAddSheetActivity : AppCompatActivity() {
         )
         row(R.id.quick_add_date_next_month, R.id.quick_add_date_next_month_value, QuickAddDays.nextMonth(today))
         row(R.id.quick_add_date_none, null, null)
+
+        calendar.setOnDateChangeListener { _, year, month, dayOfMonth ->
+            if (isSyncingCalendar) return@setOnDateChangeListener
+            picks = QuickAddDateRules.withDay(
+                picks, String.format(Locale.ROOT, "%04d-%02d-%02d", year, month + 1, dayOfMonth)
+            )
+            refresh()
+        }
+        view.findViewById<View>(R.id.quick_add_date_time).setOnClickListener { pickTime(::refresh) }
+        timeClear.setOnClickListener {
+            picks = QuickAddDateRules.withTime(picks, null, today, config.defaultRemindOption)
+            refresh()
+        }
+        reminderRow.setOnClickListener { pickReminder(::refresh) }
+        view.findViewById<View>(R.id.quick_add_date_repeat).setOnClickListener { pickRepeat(::refresh) }
+        refresh()
         show(dialog)
     }
+
+    /** A TimePickerDialog on the device's 12/24 h setting; a time without a day sets today. */
+    private fun pickTime(onChange: () -> Unit) {
+        val start = picks.time ?: QuickAddDateRules.defaultTime(
+            picks.day ?: today, today, System.currentTimeMillis(), TimeZone.getDefault()
+        )
+        val picker = TimePickerDialog(
+            this,
+            { _, hour, minute ->
+                val time = String.format(Locale.ROOT, "%02d:%02d", hour, minute)
+                picks = QuickAddDateRules.withTime(picks, time, today, config.defaultRemindOption)
+                onChange()
+            },
+            start.substring(0, 2).toInt(),
+            start.substring(3, 5).toInt(),
+            DateFormat.is24HourFormat(this)
+        )
+        picker.show()
+    }
+
+    private fun pickReminder(onChange: () -> Unit) {
+        val ids = QuickAddDateRules.remindChoices(picks.repeat != null)
+        val current = QuickAddDateRules.startingRemind(
+            picks.remindOption ?: config.defaultRemindOption, picks.repeat != null
+        )
+        dialog()
+            .setTitle(R.string.quick_add_reminder)
+            .setSingleChoiceItems(ids.map { remindLabel(it) }.toTypedArray(), ids.indexOf(current)) { d, which ->
+                picks = picks.copy(remindOption = ids[which])
+                d.dismiss()
+                onChange()
+            }
+            .show()
+    }
+
+    private fun pickRepeat(onChange: () -> Unit) {
+        val presets = QuickAddDateRules.repeatLabels(picks.day ?: today, Locale.getDefault(), repeatTexts())
+        val names = (presets.map { it.second } + getString(R.string.quick_add_no_repeat)).toTypedArray()
+        val checked = presets.indexOfFirst { it.first == picks.repeat }.let { if (it < 0) presets.size else it }
+        dialog()
+            .setTitle(R.string.quick_add_repeat)
+            .setSingleChoiceItems(names, checked) { d, which ->
+                picks = QuickAddDateRules.withRepeat(picks, presets.getOrNull(which)?.first, today)
+                d.dismiss()
+                onChange()
+            }
+            .show()
+    }
+
+    private fun timeLabel(time: String): String {
+        val cal = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, time.substring(0, 2).toInt())
+            set(java.util.Calendar.MINUTE, time.substring(3, 5).toInt())
+        }
+        return DateFormat.getTimeFormat(this).format(cal.time)
+    }
+
+    private fun remindLabel(option: String): String = getString(
+        when (option) {
+            "DoNotRemind" -> R.string.quick_add_remind_never
+            "AtStart" -> R.string.quick_add_remind_at_start
+            "m5" -> R.string.quick_add_remind_m5
+            "m10" -> R.string.quick_add_remind_m10
+            "m15" -> R.string.quick_add_remind_m15
+            "m30" -> R.string.quick_add_remind_m30
+            "h1" -> R.string.quick_add_remind_h1
+            "d1" -> R.string.quick_add_remind_d1
+            "d3" -> R.string.quick_add_remind_d3
+            else -> R.string.quick_add_remind_w1
+        }
+    )
+
+    private fun repeatTexts() = QuickAddDateRules.RepeatTexts(
+        daily = getString(R.string.quick_add_repeat_daily),
+        mondayToFriday = getString(R.string.quick_add_repeat_mon_fri),
+        weeklyOn = getString(R.string.quick_add_repeat_weekly),
+        monthlyOnDay = getString(R.string.quick_add_repeat_monthly_day),
+        monthlyFirstDay = getString(R.string.quick_add_repeat_monthly_first),
+        monthlyLastDay = getString(R.string.quick_add_repeat_monthly_last),
+        monthlyNthWeekday = getString(R.string.quick_add_repeat_monthly_nth),
+        yearlyOn = getString(R.string.quick_add_repeat_yearly),
+        ordinals = listOf(
+            getString(R.string.quick_add_ordinal_first),
+            getString(R.string.quick_add_ordinal_second),
+            getString(R.string.quick_add_ordinal_third),
+            getString(R.string.quick_add_ordinal_fourth),
+        ),
+    )
+
+    /** The device's local midnight of a logical day: what CalendarView counts in. */
+    private fun localMidnightMs(day: String): Long =
+        java.util.GregorianCalendar(TimeZone.getDefault(), Locale.ROOT).apply {
+            clear()
+            set(day.substring(0, 4).toInt(), day.substring(5, 7).toInt() - 1, day.substring(8, 10).toInt())
+        }.timeInMillis
 
     private fun dayLabel(day: String): String {
         val ms = java.util.GregorianCalendar(TimeZone.getTimeZone("UTC")).apply {

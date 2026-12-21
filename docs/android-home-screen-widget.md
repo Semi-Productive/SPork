@@ -125,9 +125,14 @@ the relaunch after a package update, does not repeat the navigation.
   taps, it never touches the snapshot: the renderer lists not-yet-imported
   captures above the snapshot rows (`WidgetData.withPendingCaptures`, raw
   title), each only on widgets showing its target (see the routing below). The
-  Date picker offers Today, Tomorrow, Next week, Next month and No date for
-  now; `QuickAddActivity`, the old title-only dialog, stays in the manifest for
-  widgets drawn before the update.
+  Date dialog offers Today, Tomorrow, Next week, Next month, a calendar, a
+  time, a reminder and a repeat, and No date. Changes apply as they are made.
+  A time or a repeat picked without a day sets today; No date clears the day,
+  time, reminder and repeat. While a repeat is picked the reminder lists no
+  lead over 1 hour (#11816), and a longer one becomes 1 hour. The rules are
+  `QuickAddDateRules`; they write the `time`, `remindOption` and `repeat`
+  picks. `QuickAddActivity`, the old title-only dialog, stays in the manifest
+  for widgets drawn before the update.
 - The capture id becomes the task id, so a not-yet-imported quick add's
   checkbox works like any other: the tap goes to `WidgetDoneQueue`, and the row
   is overlaid, kept and dropped by the same rules as a snapshot row. Angular's
@@ -286,8 +291,9 @@ re-renders.
   done says "No tasks".
 - Archived projects and projects hidden from the menu are not selectable.
 - Native widget chrome is English-only and uses fixed styling.
-- The quick add sheet's Date picker has quick picks only: no calendar, time,
-  reminder or repeat yet.
+- The quick add sheet's repeat offers the app's eight presets, not Custom: set
+  a custom repeat in the app afterwards. Its labels are English, with weekday
+  and date names in the device language.
 - At most 20 tasks are rendered. The row for left-out tasks gives no count.
 - After more than seven days without the app running, a Today widget shows the
   last snapshot's list labelled outdated.
