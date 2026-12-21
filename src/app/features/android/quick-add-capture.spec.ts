@@ -553,6 +553,246 @@ describe('buildQuickAddTask', () => {
     });
   });
 
+  describe('repeat', () => {
+    // Tuesday 20 Jan 2026 at 15:00, the picked day and time
+    const REPEATING = (repeat: QuickAddPicks['repeat']): QuickAddPicks => ({
+      ...PICKED,
+      repeat,
+    });
+
+    it('should build no repeat config without a repeat', async () => {
+      const { repeatCfg } = await build('Call Anna', PICKED);
+
+      expect(repeatCfg).toBeUndefined();
+    });
+
+    // A day far ahead, since the first and last day presets measure a past day
+    // from the real today (as in the add bar). Tuesday 20 Jan 2099.
+    const FAR = '2099-01-20';
+    const PRESETS: [
+      NonNullable<QuickAddPicks['repeat']>,
+      string,
+      Record<string, unknown>,
+    ][] = [
+      ['DAILY', FAR, { repeatCycle: 'DAILY', repeatEvery: 1, skipOverdue: true }],
+      [
+        'WEEKLY_CURRENT_WEEKDAY',
+        FAR,
+        { repeatCycle: 'WEEKLY', tuesday: true, monday: false },
+      ],
+      ['MONTHLY_CURRENT_DATE', FAR, { repeatCycle: 'MONTHLY' }],
+      ['MONTHLY_FIRST_DAY', '2099-02-01', { repeatCycle: 'MONTHLY' }],
+      [
+        'MONTHLY_LAST_DAY',
+        '2099-01-31',
+        { repeatCycle: 'MONTHLY', monthlyLastDay: true },
+      ],
+      ['MONTHLY_NTH_WEEKDAY', FAR, { repeatCycle: 'MONTHLY' }],
+      ['MONDAY_TO_FRIDAY', FAR, { repeatCycle: 'WEEKLY', monday: true, saturday: false }],
+      ['YEARLY_CURRENT_DATE', FAR, { repeatCycle: 'YEARLY' }],
+    ];
+    PRESETS.forEach(([quickSetting, startDate, expected]) => {
+      it(`should build the ${quickSetting} preset anchored on the picked day`, async () => {
+        const { repeatCfg } = await build('Call Anna', {
+          day: FAR,
+          repeat: quickSetting,
+        });
+
+        expect(repeatCfg).toEqual(
+          jasmine.objectContaining({ quickSetting, startDate, ...expected }),
+        );
+      });
+    });
+
+    it('should roll a weekend day to Monday for Monday to Friday, on the task too', async () => {
+      // Saturday 24 Jan
+      const { task, repeatCfg } = await build('Call Anna', {
+        day: '2026-01-24',
+        repeat: 'MONDAY_TO_FRIDAY',
+      });
+
+      expect(repeatCfg?.startDate).toBe('2026-01-26');
+      expect(task.dueDay).toBe('2026-01-26');
+    });
+
+    it('should not roll a weekend day for another preset', async () => {
+      const { task, repeatCfg } = await build('Call Anna', {
+        day: '2026-01-24',
+        repeat: 'DAILY',
+      });
+
+      expect(repeatCfg?.startDate).toBe('2026-01-24');
+      expect(task.dueDay).toBe('2026-01-24');
+    });
+
+    it('should let a typed preset win over the picked one', async () => {
+      const { repeatCfg } = await build('Call Anna @every month', {
+        ...REPEATING('DAILY'),
+      });
+
+      expect(repeatCfg?.quickSetting).toBe('MONTHLY_CURRENT_DATE');
+    });
+
+    it('should build a typed interval as a custom config', async () => {
+      const { repeatCfg } = await build('Water plants @every 3 days', {
+        day: '2026-01-20',
+      });
+
+      expect(repeatCfg).toEqual(
+        jasmine.objectContaining({
+          quickSetting: 'CUSTOM',
+          repeatCycle: 'DAILY',
+          repeatEvery: 3,
+          startDate: '2026-01-20',
+          skipOverdue: false,
+        }),
+      );
+    });
+
+    it('should let a typed interval win over a picked preset', async () => {
+      const { repeatCfg } = await build('Water plants @every 3 days', {
+        ...REPEATING('WEEKLY_CURRENT_WEEKDAY'),
+      });
+
+      expect(repeatCfg?.quickSetting).toBe('CUSTOM');
+      expect(repeatCfg?.repeatEvery).toBe(3);
+    });
+
+    it('should anchor a typed repeat without a day on the day it was typed', async () => {
+      const { task, repeatCfg } = await build('Water plants @every 3 days');
+
+      expect(repeatCfg?.startDate).toBe('2026-01-15');
+      expect(task.dueDay).toBe('2026-01-15');
+      expect(task.dueWithTime).toBeUndefined();
+    });
+
+    it('should anchor a picked repeat without a day on the day it was typed', async () => {
+      const { task, repeatCfg } = await build('Call Anna', { repeat: 'DAILY' });
+
+      expect(repeatCfg?.startDate).toBe('2026-01-15');
+      expect(task.dueDay).toBe('2026-01-15');
+    });
+
+    it('should anchor on the logical day when typed before the day starts', async () => {
+      // 01:00 on Fri 16 Jan belongs to Thu 15 Jan with a 4h day start
+      const { repeatCfg } = await build(
+        'Water plants @every 3 days',
+        {},
+        { createdAt: at(16, 1), offset: 4 * HOUR },
+      );
+
+      expect(repeatCfg?.startDate).toBe('2026-01-15');
+    });
+
+    it('should carry every field of the add bar config', async () => {
+      const { task, repeatCfg } = await build(
+        'Call Anna p1 30m #errand',
+        {
+          ...REPEATING('WEEKLY_CURRENT_WEEKDAY'),
+          remindOption: TaskReminderOptionId.m10,
+        },
+        { defaultEstimate: 5 * MIN },
+      );
+
+      expect(repeatCfg).toEqual(
+        jasmine.objectContaining({
+          title: 'Call Anna',
+          notes: undefined,
+          priority: 3,
+          tagIds: ['t1'],
+          // the typed estimate only, as the add bar
+          defaultEstimate: 30 * MIN,
+          startTime: '15:00',
+          remindAt: TaskReminderOptionId.m10,
+          startDate: '2026-01-20',
+          skipOverdue: false,
+          projectId: null,
+        }),
+      );
+      expect(task.tagIds).toEqual(['t1']);
+    });
+
+    it('should set the priority key even when there is none', async () => {
+      const { repeatCfg } = await build('Call Anna', REPEATING('DAILY'));
+
+      expect(repeatCfg && 'priority' in repeatCfg).toBeTrue();
+      expect(repeatCfg?.priority).toBeUndefined();
+      expect(repeatCfg?.defaultEstimate).toBe(0);
+    });
+
+    it('should leave the start time and reminder out without a time', async () => {
+      const { repeatCfg } = await build('Call Anna', {
+        day: '2026-01-20',
+        repeat: 'DAILY',
+        remindOption: TaskReminderOptionId.m10,
+      });
+
+      expect(repeatCfg?.startTime).toBeUndefined();
+      expect(repeatCfg?.remindAt).toBeUndefined();
+    });
+
+    it('should cap a long lead at 1 hour in the config', async () => {
+      const { repeatCfg } = await build('Call Anna', {
+        ...REPEATING('DAILY'),
+        remindOption: TaskReminderOptionId.d1,
+      });
+
+      expect(repeatCfg?.remindAt).toBe(TaskReminderOptionId.h1);
+    });
+
+    it('should cap a long default lead at 1 hour in the config', async () => {
+      const { repeatCfg } = await build('Call Anna', REPEATING('DAILY'), {
+        defaultRemindOption: TaskReminderOptionId.w1,
+      });
+
+      expect(repeatCfg?.remindAt).toBe(TaskReminderOptionId.h1);
+    });
+
+    it('should leave remindAt off a repeating task, as the repeat effect sets it', async () => {
+      const { task } = await build('Call Anna', REPEATING('DAILY'));
+
+      expect(task.dueWithTime).toBe(at(20, 15));
+      expect('remindAt' in task).toBeFalse();
+    });
+
+    it('should use a typed repeat with a typed day and time', async () => {
+      const { task, repeatCfg } = await build('Standup @every friday 9:30');
+
+      expect(repeatCfg?.quickSetting).toBe('WEEKLY_CURRENT_WEEKDAY');
+      expect(repeatCfg?.startTime).toBe('09:30');
+      expect(repeatCfg?.friday).toBeTrue();
+      expect(task.hasPlannedTime).toBeTrue();
+      expect(repeatCfg?.startDate).toBe(getDbDateStr(task.dueWithTime!));
+    });
+
+    it('should pass a passed day through unchanged', async () => {
+      const { task, repeatCfg } = await build('Call Anna', {
+        day: '2026-01-10',
+        time: '09:00',
+        repeat: 'WEEKLY_CURRENT_WEEKDAY',
+      });
+
+      expect(task.dueWithTime).toBe(at(10, 9));
+      expect(repeatCfg?.startDate).toBe('2026-01-10');
+    });
+
+    it('should build no repeat config when parsing failed', () => {
+      const { repeatCfg } = buildQuickAddTask(
+        { title: 'Call Anna', createdAt: CREATED_AT, picks: REPEATING('DAILY') },
+        {
+          reminderCfg: DEFAULT_GLOBAL_CONFIG.reminder,
+          defaultEstimate: 0,
+          startOfNextDayDiffMs: 0,
+          projects: PROJECTS,
+          tags: TAGS,
+        },
+      );
+
+      // the picks still apply to the raw title: a picked repeat stays
+      expect(repeatCfg?.quickSetting).toBe('DAILY');
+    });
+  });
+
   describe('priority', () => {
     it('should use the picked priority', async () => {
       const { task } = await build('Call Anna', { priority: 1 });

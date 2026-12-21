@@ -13,8 +13,17 @@ import {
   getLogicalDayOfTimestamp,
   getRepeatDueWithTime,
 } from '../task-repeat-cfg/store/get-repeat-due-with-time.util';
-import { RepeatQuickSetting } from '../task-repeat-cfg/task-repeat-cfg.model';
-import { shortSyntax } from '../tasks/short-syntax';
+import { toPersistableRemindOption } from '../planner/dialog-schedule-task/task-reminder-options.const';
+import { getDefaultSkipOverdue } from '../task-repeat-cfg/dialog-edit-task-repeat-cfg/get-default-skip-overdue';
+import { getIntervalRepeatUpdates } from '../task-repeat-cfg/dialog-edit-task-repeat-cfg/get-interval-repeat-updates';
+import { getQuickSettingUpdates } from '../task-repeat-cfg/dialog-edit-task-repeat-cfg/get-quick-setting-updates';
+import {
+  DEFAULT_TASK_REPEAT_CFG,
+  RepeatQuickSetting,
+  TaskRepeatCfgCopy,
+} from '../task-repeat-cfg/task-repeat-cfg.model';
+import { rollWeekendDateForRepeat } from '../tasks/add-task-bar/roll-weekend-date-for-repeat';
+import { shortSyntax, ShortSyntaxRepeat } from '../tasks/short-syntax';
 import { Task, TaskPriority, TaskReminderOptionId } from '../tasks/task.model';
 import { remindOptionToMilliseconds } from '../tasks/util/remind-option-to-milliseconds';
 
@@ -198,19 +207,60 @@ const scheduleFields = (
   { day, time }: Schedule,
   remindOption: TaskReminderOptionId,
   offsetMs: number,
+  isRepeating: boolean,
 ): Partial<Task> => {
   if (!day || !time) {
     // an own key even for No date, so that no Today context fills it in
     return { dueDay: day };
   }
   const dueWithTime = getRepeatDueWithTime(time, dateStrToUtcDate(day), offsetMs);
-  const remindAt = remindOptionToMilliseconds(dueWithTime, remindOption);
+  // a repeating task is scheduled, with its reminder, by the repeat effect
+  const remindAt = isRepeating
+    ? undefined
+    : remindOptionToMilliseconds(dueWithTime, remindOption);
   return {
     dueDay: undefined,
     dueWithTime,
     hasPlannedTime: true,
     ...(remindAt === undefined ? {} : { remindAt }),
   };
+};
+
+/**
+ * The repeat config as the add bar's submit builds it (add-task-bar.component,
+ * addTask). Its first occurrence is the task's day.
+ */
+const buildRepeatCfg = (
+  repeat: ShortSyntaxRepeat,
+  startDay: string,
+  time: string | undefined,
+  remindOption: TaskReminderOptionId,
+  task: Partial<Task>,
+  timeEstimate: number | undefined,
+): Omit<TaskRepeatCfgCopy, 'id'> => {
+  const referenceDate = dateStrToUtcDate(startDay);
+  const repeatUpdates =
+    repeat.type === 'INTERVAL'
+      ? getIntervalRepeatUpdates(repeat.repeatCycle, repeat.repeatEvery, referenceDate)
+      : {
+          quickSetting: repeat.quickSetting,
+          ...getQuickSettingUpdates(repeat.quickSetting, referenceDate),
+        };
+  const cfg = {
+    ...DEFAULT_TASK_REPEAT_CFG,
+    startDate: startDay,
+    ...repeatUpdates,
+    title: task.title ?? null,
+    notes: task.notes,
+    // later instances take their priority from the config
+    priority: task.priority,
+    tagIds: task.tagIds ?? [],
+    defaultEstimate: timeEstimate || 0,
+    startTime: time,
+    // a repeat config holds at most a 1h lead (#11816)
+    remindAt: time ? toPersistableRemindOption(remindOption) : undefined,
+  };
+  return { ...cfg, skipOverdue: getDefaultSkipOverdue(cfg) };
 };
 
 /**
@@ -278,7 +328,12 @@ const resolveTags = (
 export const buildQuickAddTask = (
   capture: QuickAddCapture,
   ctx: QuickAddContext,
-): { task: Partial<Task>; newTagTitles: string[]; isIgnoreShortSyntax: boolean } => {
+): {
+  task: Partial<Task>;
+  repeatCfg?: Omit<TaskRepeatCfgCopy, 'id'>;
+  newTagTitles: string[];
+  isIgnoreShortSyntax: boolean;
+} => {
   const { parsed } = capture;
   const picks = parseQuickAddPicks(capture.picks);
   const offsetMs = ctx.startOfNextDayDiffMs;
@@ -289,22 +344,46 @@ export const buildQuickAddTask = (
   const { tagIds, newTagTitles } = resolveTags(parsed, picks.tagIds ?? [], ctx.tags);
   const priority = parsed?.taskChanges.priority ?? picks.priority;
 
+  // a typed repeat wins over the picked preset
+  const repeat: ShortSyntaxRepeat | null =
+    parsed?.repeat ??
+    (picks.repeat ? { type: 'PRESET', quickSetting: picks.repeat } : null);
+  const schedule = typedSchedule(capture, picks.day, offsetMs) ?? picks;
+  // a repeat always has a day: with none, the day the title was typed, as the
+  // add bar puts such a task on Today
+  const day =
+    schedule.day ??
+    (repeat ? getLogicalDayOfTimestamp(capture.createdAt, offsetMs) : undefined);
+  // the day the recurrence really starts on, for the task and its config
+  const startDay = day && rollWeekendDateForRepeat(day, repeat);
+  const time = schedule.day ? schedule.time : undefined;
+
+  const task: Partial<Task> = {
+    title: parsed?.taskChanges.title || capture.title,
+    created: capture.createdAt,
+    timeEstimate: parsed?.taskChanges.timeEstimate || ctx.defaultEstimate,
+    attachments: parsed?.attachments ?? [],
+    ...scheduleFields({ day: startDay, time }, remindOption, offsetMs, !!repeat),
+    ...typedExtras(capture),
+    projectId: resolveProjectId(capture, ctx),
+    tagIds,
+    ...(priority ? { priority } : {}),
+  };
+
   return {
-    task: {
-      title: parsed?.taskChanges.title || capture.title,
-      created: capture.createdAt,
-      timeEstimate: parsed?.taskChanges.timeEstimate || ctx.defaultEstimate,
-      attachments: parsed?.attachments ?? [],
-      ...scheduleFields(
-        typedSchedule(capture, picks.day, offsetMs) ?? picks,
-        remindOption,
-        offsetMs,
-      ),
-      ...typedExtras(capture),
-      projectId: resolveProjectId(capture, ctx),
-      tagIds,
-      ...(priority ? { priority } : {}),
-    },
+    task,
+    ...(repeat && startDay
+      ? {
+          repeatCfg: buildRepeatCfg(
+            repeat,
+            startDay,
+            time,
+            remindOption,
+            task,
+            parsed?.taskChanges.timeEstimate,
+          ),
+        }
+      : {}),
     newTagTitles,
     isIgnoreShortSyntax: !!parsed,
   };
