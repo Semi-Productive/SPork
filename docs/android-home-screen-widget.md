@@ -168,6 +168,20 @@ the relaunch after a package update, does not repeat the navigation.
   The field is missing when habits are off for the widget (Habits or "Habits on
   the widget" switched off) and in snapshots from older apps; older APKs ignore
   it. iOS pushes the plain widget data without it.
+- Android only: the snapshot may carry `quickAdd`
+  (`WidgetQuickAddConfig`): `firstDayOfWeek` (0 is Sunday), `defaultRemindOption`
+  (a `TaskReminderOptionId`) and `defaultProject` (`{ id, title }`, sent with its
+  title because a hidden default project is not among the listed projects).
+  `QuickAddConfig` reads it with defaults: Monday, `AtStart`, also for an
+  unknown option id, and no default project. It is missing in a snapshot from
+  an older app, and older APKs ignore it. The start-of-day offset is not part of
+  it; see [Day and freshness semantics](#day-and-freshness-semantics).
+- A not-yet-imported quick add with `picks` is listed by those picks
+  (`PendingQuickAddRouting`), following where the import files the task: a Today
+  widget lists it when a day is picked and that day is on or before the widget's
+  day, a project widget when its `projectId` is the widget's project, a tag
+  widget when the picked `tagIds` include the tag, an Overdue widget never. A
+  capture without `picks` keeps the old routing.
 - A Today widget lists its rows in this order: pending quick adds, habits, the
   overdue block, the snapshot's tasks, then the "more tasks" row. Project, tag
   and Overdue widgets list no habits and no overdue block. A snapshot past its
@@ -208,7 +222,15 @@ Angular supplies `dayStr` and `validUntil`. Native code judges staleness only as
 `now >= validUntil`; it must not reproduce logical-day offsets, recurring-task
 materialization, overdue carry-over, or virtual `TODAY_TAG` membership. `dayStr`
 is a label and, on Android, the day a habit tick names; native compares it as a
-string and never uses it for staleness.
+string and never uses it for staleness. The one other use is the pending quick
+adds a Today widget lists: a capture whose picked day is "on or before" the
+widget's day is listed, by comparing `YYYY-MM-DD` strings, which is still no
+date math.
+
+One named exception to "native does no date math": for quick add picks, native
+applies the start-of-day offset it already mirrors for the
+reminder worker to find the widget's day and to turn a picked day into a time
+(`QuickAddDays`). It never uses it to judge the snapshot's list or staleness.
 
 So that a Today widget survives a day change without the app (#11944), Angular
 also supplies `nextDays`: the Today list of each of the next seven days as far as
@@ -252,8 +274,7 @@ re-renders.
 
 ## Deliberate limitations
 
-- No undo or per-task deep link. Quick add takes a title only (short syntax
-  covers project, tags and dates).
+- No undo or per-task deep link.
 - A widget lists open tasks only; a task checked there disappears after five
   seconds. Undo it later from the app's done list. A list whose tasks are all
   done says "No tasks".

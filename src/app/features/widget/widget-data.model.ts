@@ -119,7 +119,8 @@ export interface WidgetData {
    * The logical day (YYYY-MM-DD) this snapshot was computed for, shown in the header
    * once the snapshot expires. On Android it is also the day a habit tick on this
    * snapshot's rows names (`habitId|dayStr` in the queue); native compares that key
-   * as a string only. Never compare it natively to derive staleness; that is
+   * as a string only. It also bounds the pending quick adds a Today widget lists
+   * (a picked day on or before it, again a string comparison). Never compare it natively to derive staleness; that is
    * `validUntil`'s job. Parsing it wrong yields a wrong label; the verdict stays
    * correct.
    */
