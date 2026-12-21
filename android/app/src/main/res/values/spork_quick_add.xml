@@ -12,7 +12,6 @@
 
   <dimen name="spork_quick_add_sheet_max_width">600dp</dimen>
   <dimen name="spork_quick_add_sheet_radius">16dp</dimen>
-  <dimen name="spork_quick_add_chip_height">32dp</dimen>
   <dimen name="spork_quick_add_touch_target">48dp</dimen>
 
   <!-- Pickers opened over the sheet take the sheet's accent. -->

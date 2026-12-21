@@ -51,6 +51,7 @@
 
                 <TextView
                     android:id="@+id/quick_add_chip_date"
+                    android:layout_marginEnd="4dp"
                     android:layout_width="wrap_content"
                     android:layout_height="@dimen/spork_quick_add_touch_target"
                     android:background="@drawable/spork_quick_add_chip_bg"
@@ -73,6 +74,7 @@
 
                 <TextView
                     android:id="@+id/quick_add_chip_project"
+                    android:layout_marginEnd="4dp"
                     android:layout_width="wrap_content"
                     android:layout_height="@dimen/spork_quick_add_touch_target"
                     android:background="@drawable/spork_quick_add_chip_bg"
@@ -86,6 +88,7 @@
 
                 <TextView
                     android:id="@+id/quick_add_chip_tags"
+                    android:layout_marginEnd="4dp"
                     android:layout_width="wrap_content"
                     android:layout_height="@dimen/spork_quick_add_touch_target"
                     android:background="@drawable/spork_quick_add_chip_bg"
@@ -108,6 +111,7 @@
 
                 <TextView
                     android:id="@+id/quick_add_chip_priority"
+                    android:layout_marginEnd="4dp"
                     android:layout_width="wrap_content"
                     android:layout_height="@dimen/spork_quick_add_touch_target"
                     android:background="@drawable/spork_quick_add_chip_bg"
