@@ -71,7 +71,13 @@ describe('AndroidCaptureImportService', () => {
           ],
         }),
         { provide: TaskService, useValue: taskService },
-        { provide: DateService, useValue: { getStartOfNextDayDiffMs: () => 0 } },
+        {
+          provide: DateService,
+          useValue: {
+            getStartOfNextDayDiffMs: () => 0,
+            todayStr: () => '2026-01-15',
+          },
+        },
         {
           provide: DateTimeFormatService,
           useValue: { dateInputLocale: () => DEFAULT_DATE_INPUT_LOCALE },
@@ -384,6 +390,35 @@ describe('AndroidCaptureImportService', () => {
       expect(action.workContextId).toBe(INBOX_PROJECT.id);
       expect(action.task.dueDay).toBeUndefined();
       expect(action.task.timeEstimate).toBe(900_000);
+    });
+
+    // isIgnoreShortSyntax stops the effect that would plan it, so addTask must.
+    it('plans a task whose typed deadline is today', async () => {
+      shortSyntaxCfg = () => ({
+        ...DEFAULT_GLOBAL_CONFIG.shortSyntax,
+        isEnableDeadline: true,
+      });
+      pending = picked('File taxes !today', {});
+
+      await service.importPending();
+      const action = addedTasks()[0];
+      expect(action.task.deadlineDay).toBe('2026-01-15');
+      expect(action.autoPlanToday).toBe('2026-01-15');
+      expect(action.autoPlanStartOfNextDayDiffMs).toBe(0);
+    });
+
+    it('does not plan a task whose deadline is later', async () => {
+      shortSyntaxCfg = () => ({
+        ...DEFAULT_GLOBAL_CONFIG.shortSyntax,
+        isEnableDeadline: true,
+      });
+      pending = picked('File taxes !tomorrow', {});
+
+      await service.importPending();
+      const action = addedTasks()[0];
+      expect(action.task.deadlineDay).toBe('2026-01-16');
+      expect(action.autoPlanToday).toBeUndefined();
+      expect(action.autoPlanStartOfNextDayDiffMs).toBeUndefined();
     });
 
     it('asks to create unknown typed tags after the task', async () => {

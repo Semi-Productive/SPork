@@ -27,6 +27,7 @@ import { selectAllTags } from '../tag/store/tag.reducer';
 import { addNewTagsFromShortSyntax } from '../tasks/store/task.actions';
 import { DateService } from '../../core/date/date.service';
 import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
+import { getDeadlineAutoPlanFields } from '../tasks/util/get-deadline-auto-plan-fields';
 import { buildQuickAddTask, ParsedTitle, parseQuickAddTitle } from './quick-add-capture';
 
 /** One entry of the native `CaptureInbox` (see CaptureInbox.kt). */
@@ -229,20 +230,26 @@ export class AndroidCaptureImportService {
     const workContextType = WorkContextType.PROJECT;
     // buildQuickAddTask always resolves one
     const workContextId = task.projectId as string;
+    const newTask = this._taskService.createNewTaskWithDefaults({
+      title: task.title as string,
+      id: capture.id,
+      additional: task,
+      workContextType,
+      workContextId,
+    });
     this._store.dispatch(
       TaskSharedActions.addTask({
-        task: this._taskService.createNewTaskWithDefaults({
-          title: task.title as string,
-          id: capture.id,
-          additional: task,
-          workContextType,
-          workContextId,
-        }),
+        task: newTask,
         workContextId,
         workContextType,
         isAddToBacklog: false,
         isAddToBottom: false,
         isIgnoreShortSyntax,
+        ...getDeadlineAutoPlanFields(
+          this._dateService,
+          newTask.deadlineDay,
+          newTask.deadlineWithTime,
+        ),
       }),
     );
     if (newTagTitles.length) {
