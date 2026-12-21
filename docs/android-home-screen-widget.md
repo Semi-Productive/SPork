@@ -110,18 +110,24 @@ the relaunch after a package update, does not repeat the navigation.
   `BIND_APPWIDGET` permission; external apps must not be able to complete
   tasks. Leaving the click actions out of the intent filter is not enough: a
   filter does not stop an explicit intent.
-- The header's "+" opens `QuickAddActivity`, a dialog over the home screen
-  that writes the typed title to `CaptureInbox` (like a share) and finishes.
-  Angular imports it on its next start or resume as one `addTask` with short
-  syntax applied: into the widget's project when the "+" belongs to a project
-  widget (the capture carries `projectId`), otherwise into Today, also from
-  a tag or Overdue widget (a capture carries no tag; those widgets list no
-  pending captures, so the dialog says that the task goes to Today). A project
+- The header's "+" opens `QuickAddSheetActivity`, a sheet docked above the
+  keyboard (600 dp wide at most) with the title field and four chips: Date,
+  Project, Tags and Priority. Add writes the title and the chosen `picks` to
+  `CaptureInbox` (like a share) and finishes. Angular imports it on its next
+  start or resume as one `addTask` with short syntax applied, and what the title
+  types wins over a chip. The chips start from the widget that opened the sheet
+  (`QuickAddSheetRules.startingPicks`, using the snapshot's lists): Today widget,
+  Today; project widget, that project with no date; tag widget, that tag with
+  no date; Overdue widget, Today. A widget not listed falls back to Today, and
+  so does a snapshot without lists (the Project chip then says "Default
+  project"). The Project list includes the hidden default project. A project
   deleted or archived before the import falls back to Today. Like checkbox
   taps, it never touches the snapshot: the renderer lists not-yet-imported
-  title captures above the snapshot rows (`WidgetData.withPendingCaptures`,
-  raw title), each only on widgets showing its target.
-  This is a fact of the capture contract, not membership computed natively.
+  captures above the snapshot rows (`WidgetData.withPendingCaptures`, raw
+  title), each only on widgets showing its target (see the routing below). The
+  Date picker offers Today, Tomorrow, Next week, Next month and No date for
+  now; `QuickAddActivity`, the old title-only dialog, stays in the manifest for
+  widgets drawn before the update.
 - The capture id becomes the task id, so a not-yet-imported quick add's
   checkbox works like any other: the tap goes to `WidgetDoneQueue`, and the row
   is overlaid, kept and dropped by the same rules as a snapshot row. Angular's
@@ -280,6 +286,8 @@ re-renders.
   done says "No tasks".
 - Archived projects and projects hidden from the menu are not selectable.
 - Native widget chrome is English-only and uses fixed styling.
+- The quick add sheet's Date picker has quick picks only: no calendar, time,
+  reminder or repeat yet.
 - At most 20 tasks are rendered. The row for left-out tasks gives no count.
 - After more than seven days without the app running, a Today widget shows the
   last snapshot's list labelled outdated.

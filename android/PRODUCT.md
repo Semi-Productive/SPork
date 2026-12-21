@@ -8,7 +8,7 @@ Product facts for SPork's native Android screens. Impeccable reads this file ins
 
 android
 
-This covers the screens written in Kotlin and XML: the home-screen widget, its list picker, the quick-add dialog, and the screen shown when the phone's WebView can't run the app. The app itself is the Angular UI in a web view, so use the root file for that.
+This covers the screens written in Kotlin and XML: the home-screen widget, its list picker, the quick add sheet, and the screen shown when the phone's WebView can't run the app. The app itself is the Angular UI in a web view, so use the root file for that.
 
 ## Users
 
@@ -29,7 +29,7 @@ When things compete for space, SPork's three main jobs come first: **planning th
 
 ## Capabilities and Constraints
 
-**Today:** a widget shows up to 20 tasks from Today, Overdue, Inbox, a project or a tag. It can tick tasks off, add one by title, show the task being tracked, and (Today widgets) tick off habits and show up to three overdue tasks.
+**Today:** a widget shows up to 20 tasks from Today, Overdue, Inbox, a project or a tag. It can tick tasks off, add one with a title and a date, project, tags and priority, show the task being tracked, and (Today widgets) tick off habits and show up to three overdue tasks.
 
 **Idea, not a commitment:** a better widget. Don't design around it until the maintainer confirms what it should do.
 
@@ -81,4 +81,5 @@ From the [root file](../PRODUCT.md#product-principles):
 No formal standard has been chosen beyond the quality bar above. Keep what the widget already does:
 
 - Each checkbox tells screen readers which task it changes and how.
+- Each quick add chip tells screen readers its field and value, such as "Date: none".
 - Text follows the phone's font size, and colors follow its light or dark theme.
