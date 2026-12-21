@@ -32,6 +32,7 @@ import { DateService } from '../../core/date/date.service';
 import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
 import { DEFAULT_DATE_INPUT_LOCALE } from '../../core/date-time-format/date-input-locale';
 import { DEFAULT_GLOBAL_CONFIG } from '../config/default-global-config.const';
+import { addTaskRepeatCfgToTask } from '../task-repeat-cfg/store/task-repeat-cfg.actions';
 import { addNewTagsFromShortSyntax } from '../tasks/store/task.actions';
 
 describe('AndroidCaptureImportService', () => {
@@ -380,6 +381,39 @@ describe('AndroidCaptureImportService', () => {
         }),
       );
       expect(acknowledge).toHaveBeenCalledOnceWith(id);
+    });
+
+    it('adds one repeat config to the task after addTask', async () => {
+      pending = picked(
+        'Water plants p1',
+        { day: '2026-01-20', repeat: 'WEEKLY_CURRENT_WEEKDAY' },
+        'p1',
+      );
+
+      expect(await service.importPending()).toBe(1);
+      expect(dispatched().map((a) => a.type)).toEqual([
+        TaskSharedActions.addTask.type,
+        addTaskRepeatCfgToTask.type,
+      ]);
+      const repeat = dispatched()[1] as ReturnType<typeof addTaskRepeatCfgToTask>;
+      expect(repeat.taskId).toBe(id);
+      expect(repeat.taskRepeatCfg).toEqual(
+        jasmine.objectContaining({
+          projectId: 'p1',
+          repeatCycle: 'WEEKLY',
+          startDate: '2026-01-20',
+          priority: 3,
+        }),
+      );
+      expect(addedTasks()[0].task.remindAt).toBeUndefined();
+    });
+
+    it('adds no repeat config without a repeat', async () => {
+      pending = picked('Call Anna', { day: '2026-01-20' }, 'p1');
+
+      await service.importPending();
+
+      expect(dispatched().map((a) => a.type)).toEqual([TaskSharedActions.addTask.type]);
     });
 
     it('keeps No date and the default estimate for empty picks', async () => {

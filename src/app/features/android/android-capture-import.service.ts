@@ -28,6 +28,8 @@ import { addNewTagsFromShortSyntax } from '../tasks/store/task.actions';
 import { DateService } from '../../core/date/date.service';
 import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
 import { getDeadlineAutoPlanFields } from '../tasks/util/get-deadline-auto-plan-fields';
+import { nanoid } from 'nanoid';
+import { addTaskRepeatCfgToTask } from '../task-repeat-cfg/store/task-repeat-cfg.actions';
 import { buildQuickAddTask, ParsedTitle, parseQuickAddTitle } from './quick-add-capture';
 
 /** One entry of the native `CaptureInbox` (see CaptureInbox.kt). */
@@ -219,14 +221,17 @@ export class AndroidCaptureImportService {
    */
   private _createQuickAddTask(capture: AndroidCapture): void {
     const cfg = this._globalConfig.cfg();
-    const { task, newTagTitles, isIgnoreShortSyntax } = buildQuickAddTask(capture, {
-      reminderCfg: cfg?.reminder ?? DEFAULT_GLOBAL_CONFIG.reminder,
-      defaultEstimate: cfg?.timeTracking.defaultEstimate || 0,
-      startOfNextDayDiffMs: this._dateService.getStartOfNextDayDiffMs(),
-      projects: this._projects(),
-      tags: this._tags(),
-      defaultProjectId: cfg?.tasks?.defaultProjectId,
-    });
+    const { task, repeatCfg, newTagTitles, isIgnoreShortSyntax } = buildQuickAddTask(
+      capture,
+      {
+        reminderCfg: cfg?.reminder ?? DEFAULT_GLOBAL_CONFIG.reminder,
+        defaultEstimate: cfg?.timeTracking.defaultEstimate || 0,
+        startOfNextDayDiffMs: this._dateService.getStartOfNextDayDiffMs(),
+        projects: this._projects(),
+        tags: this._tags(),
+        defaultProjectId: cfg?.tasks?.defaultProjectId,
+      },
+    );
     const workContextType = WorkContextType.PROJECT;
     // buildQuickAddTask always resolves one
     const workContextId = task.projectId as string;
@@ -252,6 +257,18 @@ export class AndroidCaptureImportService {
         ),
       }),
     );
+    if (repeatCfg) {
+      // as TaskRepeatCfgService.addTaskRepeatCfgToTask; the repeat effect then
+      // sets the first occurrence (#5594)
+      this._store.dispatch(
+        addTaskRepeatCfgToTask({
+          taskRepeatCfg: { ...repeatCfg, projectId: workContextId, id: nanoid() },
+          taskId: capture.id,
+          startTime: repeatCfg.startTime,
+          remindAt: repeatCfg.remindAt,
+        }),
+      );
+    }
     if (newTagTitles.length) {
       this._store.dispatch(
         addNewTagsFromShortSyntax({ taskId: capture.id, newTitles: newTagTitles }),
