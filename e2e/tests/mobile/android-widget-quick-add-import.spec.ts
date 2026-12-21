@@ -25,10 +25,20 @@ type E2eTask = {
   dueWithTime?: number | null;
   hasPlannedTime?: boolean;
   remindAt?: number;
+  repeatCfgId?: string;
   timeEstimate: number;
   created: number;
 };
+type E2eRepeatCfg = {
+  id: string;
+  quickSetting: string;
+  repeatCycle: string;
+  repeatEvery: number;
+  startDate?: string;
+  startTime?: string;
+};
 type AppState = {
+  taskRepeatCfg: { entities: Record<string, E2eRepeatCfg> };
   tasks: { entities: Record<string, E2eTask> };
   projects: { entities: Record<string, { id: string; title: string }> };
   tag: { entities: Record<string, { id: string; title: string }> };
@@ -218,5 +228,96 @@ test.describe('Android widget quick add import', () => {
     });
     expect(tasks[0].priority).toBeFalsy();
     await expect(page.locator('task', { hasText: 'Read book' })).toBeVisible();
+  });
+
+  test('imports a picked weekly repeat as a task plus a repeat config', async ({
+    page,
+  }) => {
+    const inTwoDays = await getDay(page, 2);
+    await queueCapturesAndReload(page, [
+      {
+        id: 'weekly-capture',
+        title: 'Water plants',
+        createdAt: Date.now(),
+        picks: { day: inTwoDays.dayStr, time: '15:00', repeat: 'WEEKLY_CURRENT_WEEKDAY' },
+      },
+    ]);
+
+    await expect
+      .poll(() => readAcked(page), { timeout: 15000 })
+      .toEqual(['weekly-capture']);
+    const state = await readState(page);
+    const cfgs = Object.values(state.taskRepeatCfg.entities);
+    expect(cfgs).toHaveLength(1);
+    expect(cfgs[0]).toMatchObject({
+      quickSetting: 'WEEKLY_CURRENT_WEEKDAY',
+      repeatCycle: 'WEEKLY',
+      repeatEvery: 1,
+      startDate: inTwoDays.dayStr,
+      startTime: '15:00',
+    });
+    const task = state.tasks.entities['weekly-capture'];
+    expect(task.repeatCfgId).toBe(cfgs[0].id);
+    // the importer sets no reminder; the repeat effect schedules the first instance
+    expect(task.dueWithTime).toBe(inTwoDays.at15);
+  });
+
+  test('imports a typed every-3-days repeat as an interval config', async ({ page }) => {
+    await queueCapturesAndReload(page, [
+      {
+        id: 'interval-capture',
+        title: 'Stretch @every 3 days',
+        createdAt: Date.now(),
+        picks: {},
+      },
+    ]);
+
+    await expect
+      .poll(() => readAcked(page), { timeout: 15000 })
+      .toEqual(['interval-capture']);
+    const state = await readState(page);
+    const cfgs = Object.values(state.taskRepeatCfg.entities);
+    expect(cfgs).toHaveLength(1);
+    expect(cfgs[0]).toMatchObject({
+      quickSetting: 'CUSTOM',
+      repeatCycle: 'DAILY',
+      repeatEvery: 3,
+    });
+    const task = state.tasks.entities['interval-capture'];
+    expect(task.title).toBe('Stretch');
+    expect(task.repeatCfgId).toBe(cfgs[0].id);
+  });
+
+  test('a timed repeat on a passed day lands on today, an untimed one stays overdue', async ({
+    page,
+  }) => {
+    const yesterday = await getDay(page, -1);
+    const today = await getDay(page, 0);
+    await queueCapturesAndReload(page, [
+      {
+        id: 'timed-passed',
+        title: 'Timed passed',
+        createdAt: Date.now(),
+        picks: { day: yesterday.dayStr, time: '15:00', repeat: 'WEEKLY_CURRENT_WEEKDAY' },
+      },
+      {
+        id: 'untimed-passed',
+        title: 'Untimed passed',
+        createdAt: Date.now() + 1,
+        picks: { day: yesterday.dayStr, repeat: 'WEEKLY_CURRENT_WEEKDAY' },
+      },
+    ]);
+
+    await expect
+      .poll(async () => (await readAcked(page)).length, { timeout: 15000 })
+      .toBe(2);
+    await expect
+      .poll(
+        async () => (await readState(page)).tasks.entities['timed-passed']?.dueWithTime,
+      )
+      .toBe(today.at15);
+    const tasks = (await readState(page)).tasks.entities;
+    expect(tasks['untimed-passed'].dueDay).toBe(yesterday.dayStr);
+    expect(tasks['untimed-passed'].dueWithTime).toBeFalsy();
   });
 });
