@@ -325,7 +325,7 @@ class QuickAddSheetActivity : AppCompatActivity() {
         show(
             dialog()
                 .setTitle(R.string.quick_add_chip_priority)
-                .setSingleChoiceItems(names, values.indexOf(picks.priority)) { d, which ->
+                .setSingleChoiceItems(names, picks.priority?.let { values.indexOf(it) } ?: -1) { d, which ->
                     picks = picks.copy(priority = values[which])
                     d.dismiss()
                     render()
