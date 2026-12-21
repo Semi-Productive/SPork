@@ -109,8 +109,8 @@ object QuickAddSheetRules {
             ahead == 0 -> labels.today
             ahead == 1 -> labels.tomorrow
             ahead in 2..6 -> {
-                // QuickAddDays.weekday: 0 = Monday; DateFormatSymbols: 1 = Sunday
-                val idx = (QuickAddDays.weekday(day) + 1) % 7 + 1
+                // QuickAddDays.weekday: 0 = Sunday; DateFormatSymbols.shortWeekdays: 1 = Sunday
+                val idx = QuickAddDays.weekday(day) + 1
                 DateFormatSymbols.getInstance(locale).shortWeekdays[idx]
             }
             else -> utcFormat("d MMM", locale).format(toDate(day))

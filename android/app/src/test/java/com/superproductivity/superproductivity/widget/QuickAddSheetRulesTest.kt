@@ -122,6 +122,18 @@ class QuickAddSheetRulesTest {
     }
 
     @Test
+    fun dateChipNamesEveryWeekday() {
+        // 2026-12-21 is a Monday; each day 2..6 ahead of "today" shows its own name
+        val names = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+        val days = listOf("2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27")
+        days.forEachIndexed { i, day ->
+            val from = QuickAddDays.plusDays(day, -3)
+            val chip = QuickAddSheetRules.dateChip(QuickAddPicks(day = day), from, true, Locale.US, labels)
+            assertEquals(names[i], chip.text)
+        }
+    }
+
+    @Test
     fun dateChipShowsAShortDateFromSevenDaysOnAndForThePast() {
         assertEquals("28 Dec", date(QuickAddPicks(day = "2026-12-28")).text)
         assertEquals("19 Dec", date(QuickAddPicks(day = "2026-12-19")).text)
