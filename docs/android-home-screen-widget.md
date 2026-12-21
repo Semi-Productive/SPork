@@ -170,10 +170,18 @@ the relaunch after a package update, does not repeat the navigation.
   imported on that day unchanged; the app's own repeat rule then moves it to
   today at its time. An untimed one stays overdue on its day. When an upstream
   merge touches the add bar's submit code, compare it with that file.
-- Leaving the dialog without Add or Cancel (another app, back, a tap outside)
-  keeps the typed title in `QuickAddDraft`, a file outside backups, and the next
-  "+" shows it again. There is one draft for all widgets, and it goes where that
-  "+" goes.
+- Leaving the sheet without Add or Cancel (another app, back, a tap outside, a
+  dark-mode switch) keeps the typed title, the project and every pick in
+  `QuickAddDraft` (`quick-add-draft.json`, a file outside backups, written
+  atomically), and the next "+" restores them in place of that widget's starting
+  picks. Picks alone are kept when they differ from the starting picks of the
+  widget it was opened from. There is one draft for all widgets, and it goes
+  where that "+" goes. On restore, tags the snapshot no longer lists are dropped
+  and an unlisted project is reset to the default project; a day that has
+  passed stays. A draft file that cannot be read counts as no draft. A text-only
+  `quick-add-draft.txt` from an older build reads as a draft without picks and is
+  deleted on the next save. The old text-only dialog keeps writing text-only
+  drafts.
 - Android only: the snapshot may carry `habits` (and `habits` on each `nextDays`
   entry): `{ id, title, isDone }` for the habits a Today widget lists that day.
   The field is missing when habits are off for the widget (Habits or "Habits on

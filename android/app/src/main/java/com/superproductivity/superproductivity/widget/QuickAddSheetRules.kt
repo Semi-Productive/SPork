@@ -45,6 +45,28 @@ object QuickAddSheetRules {
         return Start(QuickAddPicks(day = today), defaultId)
     }
 
+    /**
+     * What a restored draft starts the sheet with (design §4.11). A draft without picks
+     * takes [start], the opening widget's own. Tags the snapshot no longer lists are
+     * dropped, and a project it no longer lists (the hidden default project counts as
+     * listed) is reset to the default project. A day that has passed stays.
+     * Without a snapshot there is nothing to check against: the draft is kept as it is.
+     */
+    fun restoreDraft(
+        draft: QuickAddDraft.Content,
+        start: Start,
+        config: QuickAddConfig,
+        projects: List<WidgetProject>?,
+        tags: List<WidgetProject>?,
+    ): Start {
+        val picks = draft.picks ?: return start
+        val kept = if (tags == null) picks else picks.copy(tagIds = picks.tagIds.filter { id -> tags.any { it.id == id } })
+        val projectId = draft.projectId
+        if (projects == null || projectId == null) return Start(kept, projectId ?: start.projectId)
+        val isListed = projectChoices(projects, config).any { it.id == projectId }
+        return Start(kept, if (isListed) projectId else config.defaultProject?.id)
+    }
+
     /** The Project picker's list: the snapshot's projects plus the default project when it is hidden from them. */
     fun projectChoices(projects: List<WidgetProject>, config: QuickAddConfig): List<WidgetProject> {
         val default = config.defaultProject ?: return projects

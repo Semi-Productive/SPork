@@ -23,6 +23,66 @@ class QuickAddSheetRulesTest {
         tagList: List<WidgetProject>? = tags,
     ) = QuickAddSheetRules.startingPicks(source, today, config, projectList, tagList)
 
+    // --- restoring a draft ---
+
+    private fun restore(
+        draft: QuickAddDraft.Content,
+        projectList: List<WidgetProject>? = projects,
+        tagList: List<WidgetProject>? = tags,
+        source: WidgetSource? = null,
+    ) = QuickAddSheetRules.restoreDraft(draft, start(source, projectList = projectList, tagList = tagList), cfg, projectList, tagList)
+
+    @Test
+    fun aDraftWithPicksReplacesTheWidgetsStartingPicks() {
+        val p = QuickAddPicks(day = "2026-12-24", priority = 3, tagIds = listOf("t-err"))
+        val s = restore(QuickAddDraft.Content("x", "p-work", p), source = WidgetSource.Tag("t-home"))
+        assertEquals(p, s.picks)
+        assertEquals("p-work", s.projectId)
+    }
+
+    @Test
+    fun aDraftWithoutPicksTakesTheWidgetsStartingPicksAndProject() {
+        val s = restore(QuickAddDraft.Content("x", null, null), source = WidgetSource.Project("p-work"))
+        assertEquals(start(WidgetSource.Project("p-work")), s)
+    }
+
+    @Test
+    fun dropsTagsTheSnapshotNoLongerLists() {
+        val p = QuickAddPicks(tagIds = listOf("t-err", "t-gone"))
+        assertEquals(listOf("t-err"), restore(QuickAddDraft.Content("", "p-work", p)).picks.tagIds)
+    }
+
+    @Test
+    fun resetsAProjectTheSnapshotNoLongerListsToTheDefault() {
+        val s = restore(QuickAddDraft.Content("", "p-gone", QuickAddPicks(priority = 1)))
+        assertEquals("INBOX_PROJECT", s.projectId)
+        assertEquals(1, s.picks.priority)
+    }
+
+    @Test
+    fun keepsAHiddenDefaultProject() {
+        val cfgHidden = QuickAddConfig(defaultProject = WidgetProject("hidden", "Hidden"))
+        val s = QuickAddSheetRules.restoreDraft(
+            QuickAddDraft.Content("", "hidden", QuickAddPicks()), start(null), cfgHidden, projects, tags
+        )
+        assertEquals("hidden", s.projectId)
+    }
+
+    @Test
+    fun keepsADayThatHasPassed() {
+        val s = restore(QuickAddDraft.Content("", null, QuickAddPicks(day = "2026-12-01", time = "09:00")))
+        assertEquals("2026-12-01", s.picks.day)
+        assertEquals("09:00", s.picks.time)
+    }
+
+    @Test
+    fun withoutASnapshotTheDraftIsKeptAsItIs() {
+        val p = QuickAddPicks(tagIds = listOf("t-err"))
+        val s = restore(QuickAddDraft.Content("", "p-work", p), projectList = null, tagList = null)
+        assertEquals(p, s.picks)
+        assertEquals("p-work", s.projectId)
+    }
+
     // --- starting picks ---
 
     @Test

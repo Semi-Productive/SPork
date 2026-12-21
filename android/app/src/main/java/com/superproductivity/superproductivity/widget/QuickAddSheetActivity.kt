@@ -34,8 +34,8 @@ import org.json.JSONObject
  * picks to the [CaptureInbox] (no WebView loads); the app imports it when it next opens.
  * What the sheet starts with is decided in [QuickAddSheetRules.startingPicks].
  *
- * Leaving the sheet in any way but Add or Cancel keeps the title for the next "+"
- * ([QuickAddDraft]); the picks start over. Never log the title or the picks.
+ * Leaving the sheet in any way but Add or Cancel keeps the title, the picks and the
+ * project for the next "+" ([QuickAddDraft], design §2.6). Never log the title or the picks.
  */
 class QuickAddSheetActivity : AppCompatActivity() {
     private lateinit var sheet: View
@@ -48,6 +48,9 @@ class QuickAddSheetActivity : AppCompatActivity() {
     private var today = ""
     private var picks = QuickAddPicks()
     private var projectId: String? = null
+
+    /** What the opening widget started with: a draft is only kept when the sheet differs from it. */
+    private var start = QuickAddSheetRules.Start(QuickAddPicks(), null)
 
     /** Added or cancelled: there is nothing left to keep. */
     private var isDone = false
@@ -69,13 +72,22 @@ class QuickAddSheetActivity : AppCompatActivity() {
         loadSnapshot()
 
         if (savedInstanceState == null) {
-            input.append(draft.read())
             val source = WidgetSource.decode(intent.getStringExtra(EXTRA_SOURCE))
-            val start = QuickAddSheetRules.startingPicks(source, today, config, projects, tags)
-            picks = start.picks
-            projectId = start.projectId
+            start = QuickAddSheetRules.startingPicks(source, today, config, projects, tags)
+            val saved = draft.load()
+            val first = if (saved == null) start
+            else QuickAddSheetRules.restoreDraft(saved, start, config, projects, tags)
+            saved?.let { input.append(it.text) }
+            picks = first.picks
+            projectId = first.projectId
         } else {
-            // A recreated sheet (rotation) keeps its picks; the title restores itself.
+            // A recreated sheet (rotation, dark mode) keeps its picks; the title restores itself.
+            start = QuickAddSheetRules.Start(
+                QuickAddPicks.fromJson(
+                    savedInstanceState.getString(STATE_START_PICKS)?.let { JSONObject(it) }
+                ),
+                savedInstanceState.getString(STATE_START_PROJECT)
+            )
             picks = QuickAddPicks.fromJson(
                 savedInstanceState.getString(STATE_PICKS)?.let { JSONObject(it) }
             )
@@ -112,12 +124,19 @@ class QuickAddSheetActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_PICKS, picks.toJson().toString())
         outState.putString(STATE_PROJECT, projectId)
+        outState.putString(STATE_START_PICKS, start.picks.toJson().toString())
+        outState.putString(STATE_START_PROJECT, start.projectId)
     }
 
     // Not onStop: the next sheet may already have read the draft by then.
     override fun onPause() {
         super.onPause()
-        draft.save(if (isDone) "" else input.text.toString())
+        val text = input.text.toString()
+        if (!isDone && QuickAddDraft.isDraft(text, picks, projectId, start)) {
+            draft.save(QuickAddDraft.Content(text, projectId, picks))
+        } else {
+            draft.clear()
+        }
     }
 
     /** Reads the snapshot once; a missing or unreadable one leaves the lists null. */
@@ -547,6 +566,8 @@ class QuickAddSheetActivity : AppCompatActivity() {
         const val EXTRA_SOURCE = "QUICK_ADD_SOURCE"
         private const val STATE_PICKS = "picks"
         private const val STATE_PROJECT = "project"
+        private const val STATE_START_PICKS = "start_picks"
+        private const val STATE_START_PROJECT = "start_project"
         private const val TAG = "SP_QUICK_ADD"
     }
 }
