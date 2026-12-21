@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+  <solid android:color="@color/spork_quick_add_sheet_bg" />
+  <corners
+      android:topLeftRadius="@dimen/spork_quick_add_sheet_radius"
+      android:topRightRadius="@dimen/spork_quick_add_sheet_radius" />
+</shape>

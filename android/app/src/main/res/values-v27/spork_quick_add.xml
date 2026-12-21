@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- API 27 can draw light navigation bar icons, so the bar becomes transparent. -->
+  <style name="AppTheme.QuickAddSheet" parent="Theme.AppCompat.DayNight.NoActionBar">
+    <item name="windowActionBar">false</item>
+    <item name="windowNoTitle">true</item>
+    <item name="colorAccent">@color/spork_quick_add_accent</item>
+    <item name="android:windowIsTranslucent">true</item>
+    <item name="android:windowBackground">@android:color/transparent</item>
+    <item name="android:backgroundDimEnabled">false</item>
+    <item name="android:statusBarColor">@android:color/transparent</item>
+    <item name="android:navigationBarColor">@android:color/transparent</item>
+    <item name="android:windowLightNavigationBar">@bool/spork_quick_add_light_navigation_bar</item>
+    <item name="alertDialogTheme">@style/AppTheme.QuickAddSheet.Dialog</item>
+    <item name="android:timePickerDialogTheme">@style/AppTheme.QuickAddSheet.Dialog</item>
+    <item name="android:datePickerDialogTheme">@style/AppTheme.QuickAddSheet.Dialog</item>
+  </style>
+</resources>

@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Quick-pick rows only; Step 5 adds the calendar and the time, reminder and repeat rows.
+     Each row's second TextView is its date, set in code. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:id="@+id/quick_add_date_today"
+            style="@style/SporkQuickAddDateRow">
+
+            <TextView
+                style="@style/SporkQuickAddDateRowLabel"
+                android:text="@string/quick_add_today" />
+
+            <TextView
+                android:id="@+id/quick_add_date_today_value"
+                style="@style/SporkQuickAddDateRowValue" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/quick_add_date_tomorrow"
+            style="@style/SporkQuickAddDateRow">
+
+            <TextView
+                style="@style/SporkQuickAddDateRowLabel"
+                android:text="@string/quick_add_tomorrow" />
+
+            <TextView
+                android:id="@+id/quick_add_date_tomorrow_value"
+                style="@style/SporkQuickAddDateRowValue" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/quick_add_date_next_week"
+            style="@style/SporkQuickAddDateRow">
+
+            <TextView
+                style="@style/SporkQuickAddDateRowLabel"
+                android:text="@string/quick_add_next_week" />
+
+            <TextView
+                android:id="@+id/quick_add_date_next_week_value"
+                style="@style/SporkQuickAddDateRowValue" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/quick_add_date_next_month"
+            style="@style/SporkQuickAddDateRow">
+
+            <TextView
+                style="@style/SporkQuickAddDateRowLabel"
+                android:text="@string/quick_add_next_month" />
+
+            <TextView
+                android:id="@+id/quick_add_date_next_month_value"
+                style="@style/SporkQuickAddDateRowValue" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/quick_add_date_none"
+            style="@style/SporkQuickAddDateRow">
+
+            <TextView
+                style="@style/SporkQuickAddDateRowLabel"
+                android:text="@string/quick_add_no_date" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>
