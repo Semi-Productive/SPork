@@ -135,8 +135,9 @@ the relaunch after a package update, does not repeat the navigation.
   Once neither the capture nor its task exists (the task was deleted first), the
   target is acknowledged and dropped like a tap on any deleted task.
 - A capture may carry a `picks` object next to `projectId`: `day`
-  (`YYYY-MM-DD`), `time` (`HH:MM`), `remindOption`, `tagIds` and `priority`
-  (1 Low, 2 Medium, 3 High). The new sheet writes it on every capture, possibly
+  (`YYYY-MM-DD`), `time` (`HH:MM`), `remindOption`, `repeat` (one of the
+  app's eight presets, never custom), `tagIds` and `priority` (1 Low, 2
+  Medium, 3 High). The new sheet writes it on every capture, possibly
   as `{}` (No date, nothing picked); a capture without it is an old title-only
   capture and is imported as before. Unset fields are left out, never written
   as null. `day` is a logical day and `time` its clock time; the import converts
@@ -150,8 +151,14 @@ the relaunch after a package update, does not repeat the navigation.
   picked or typed; a task without a time gets none. A picked project that is
   gone or archived falls back to the default project and keeps the picked day;
   a picked tag that is gone is dropped. Picks that fail to parse are dropped
-  one by one. When an upstream merge touches the add bar's submit code, compare it with
-  that file.
+  one by one. A repeat comes from what the title types (a preset or an
+  interval such as `@every 3 days`), else from the pick. The import builds the
+  repeat config as the add bar does, anchored on the final day, and dispatches
+  it with the task in the same import. A repeating task gets no reminder of its
+  own: the config carries it. A timed repeat whose day has already passed is
+  imported on that day unchanged; the app's own repeat rule then moves it to
+  today at its time. An untimed one stays overdue on its day. When an upstream
+  merge touches the add bar's submit code, compare it with that file.
 - Leaving the dialog without Add or Cancel (another app, back, a tap outside)
   keeps the typed title in `QuickAddDraft`, a file outside backups, and the next
   "+" shows it again. There is one draft for all widgets, and it goes where that
