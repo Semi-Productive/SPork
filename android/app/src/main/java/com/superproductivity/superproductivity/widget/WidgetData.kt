@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.TimeZone
 
 data class WidgetTask(
     val id: String,
@@ -222,6 +223,9 @@ object WidgetData {
      * `doneOn` comes from whichever device completed the task, with its clock.
      * @param nowMs picks the day a Today widget lists ([activeDay]) and ends the
      * done grace of checked rows.
+     * @param shownDay [QuickAddDays.today] for this snapshot and [nowMs]: Today lists
+     * the quick adds picked for a day on or before it. Null derives it without the
+     * start-of-day offset.
      */
     fun parse(
         json: String,
@@ -229,7 +233,8 @@ object WidgetData {
         selectedSource: WidgetSource? = null,
         doneTapTimes: Map<String, Long> = emptyMap(),
         nowMs: Long = System.currentTimeMillis(),
-        capturesJson: String = "[]"
+        capturesJson: String = "[]",
+        shownDay: String? = null
     ): List<WidgetTask> {
         // A blob this version cannot read has no rows of its own (fail closed).
         val root = JSONObject(json).takeIf { it.optInt("v", -1) == SUPPORTED_VERSION }
@@ -238,7 +243,9 @@ object WidgetData {
         val tasksArray = withPendingCaptures(
             listTasks ?: activeDay(root, nowMs).optJSONArray("tasks") ?: JSONArray(),
             capturesJson,
-            selectedSource?.takeIf { listTasks != null }
+            selectedSource?.takeIf { listTasks != null },
+            shownDay ?: QuickAddDays.today(root, 0L, nowMs, TimeZone.getDefault()),
+            if (listTasks == null) overdueIds(root, nowMs) else emptySet()
         )
         return parseTasks(root, tasksArray, pendingDoneTargets, doneTapTimes, nowMs)
     }
@@ -458,52 +465,54 @@ object WidgetData {
             !list.isNull("title") && list.optString("title").isNotEmpty() &&
             list.optJSONArray("tasks") != null
 
+    /** The ids of the overdue rows a Today widget lists ([WidgetTodayRows.overdue]). */
+    private fun overdueIds(root: JSONObject, nowMs: Long): Set<String> {
+        val active = activeDay(root, nowMs)
+        val array = (if (active.has("overdue")) active else root).optJSONArray("overdue")
+            ?: return emptySet()
+        return (0 until array.length()).mapTo(HashSet()) { array.optJSONObject(it)?.optString("id") ?: "" }
+    }
+
     /**
-     * Puts the title captures from [CaptureInbox.pendingJson] (widget quick adds)
-     * above the snapshot rows [tasks], newest first like the add bar's add-to-top.
-     * Each becomes a row like an open snapshot task: the capture id becomes the
-     * task id, so its checkbox queues a tap ([WidgetDoneQueue]) that the app
-     * applies once it has imported the capture, and [parse] shows it done or
-     * leaves it out by the same rules as every other row. A capture
-     * with a `projectId` (quick add on a project widget) is listed only on widgets
-     * showing that project; one without, only on Today widgets — a tag or Overdue
-     * widget's quick add goes to Today, so it lists none. This follows the
-     * import contract (AndroidCaptureImportService), which files a capture in its
-     * project when that project is still usable and in Today otherwise. One
-     * already in the snapshot (imported, not yet acknowledged) shows once, and not
-     * at all once its task is done and hidden: [tasks] holds the list's done tasks
-     * too. An unreadable inbox leaves the snapshot rows as they are.
+     * Puts the captures from [CaptureInbox.pendingJson] (widget quick adds) above
+     * the snapshot rows [tasks], newest first like the add bar's add-to-top. Each
+     * becomes a row like an open snapshot task: the capture id becomes the task id,
+     * so its checkbox queues a tap ([WidgetDoneQueue]) that the app applies once it
+     * has imported the capture, and [parse] shows it done or leaves it out by the
+     * same rules as every other row. Which widgets list a capture is
+     * [PendingQuickAddRouting]'s, which follows the import contract
+     * (AndroidCaptureImportService). One already among [tasks] (imported, not yet
+     * acknowledged; [tasks] holds the list's done tasks too, so it also stays out
+     * once done and hidden) or among the [overdueIds] a Today widget lists shows
+     * once. The row carries the capture's `projectId` for the project dot. An
+     * unreadable inbox leaves the snapshot rows as they are.
      */
     private fun withPendingCaptures(
         tasks: JSONArray,
         capturesJson: String,
-        selectedSource: WidgetSource?
+        selectedSource: WidgetSource?,
+        shownDay: String,
+        overdueIds: Set<String>
     ): JSONArray {
-        if (selectedSource != null && selectedSource !is WidgetSource.Project) {
-            return tasks
-        }
-        val selectedProjectId = (selectedSource as? WidgetSource.Project)?.id
         val pending = try {
             val known = (0 until tasks.length())
-                .mapTo(HashSet()) { tasks.getJSONObject(it).optString("id") }
+                .mapTo(HashSet<String>()) { tasks.getJSONObject(it).optString("id") }
+            known.addAll(overdueIds)
             val captures = JSONArray(capturesJson)
             (0 until captures.length())
                 .map { captures.getJSONObject(it) }
                 .filter { it.getString("id") !in known }
-                // Each widget lists the quick adds headed for what it shows: its
-                // project, or Today for captures without one. isNull: optString
-                // maps JSON null to the string "null".
-                .filter {
-                    val target =
-                        if (it.isNull("projectId")) null else it.optString("projectId", null)
-                    target == selectedProjectId
-                }
+                .filter { PendingQuickAddRouting.isListedOn(it, selectedSource, shownDay) }
                 // Raw title: short syntax is applied when the app imports it.
                 .map {
                     JSONObject()
                         .put("id", it.getString("id"))
                         .put("title", it.getString("title"))
                         .put("isQuickAdd", true)
+                        .apply {
+                            // isNull: optString maps JSON null to the string "null"
+                            if (!it.isNull("projectId")) put("projectId", it.optString("projectId"))
+                        }
                 }
         } catch (e: Exception) {
             return tasks
