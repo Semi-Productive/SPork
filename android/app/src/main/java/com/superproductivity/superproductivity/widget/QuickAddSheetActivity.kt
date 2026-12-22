@@ -46,6 +46,8 @@ class QuickAddSheetActivity : AppCompatActivity() {
     private var projects: List<WidgetProject>? = null
     private var tags: List<WidgetProject>? = null
     private var today = ""
+    /** The start-of-day offset the reminder worker mirrors; [today] is its logical day. */
+    private var offsetMs = 0L
     private var picks = QuickAddPicks()
     private var projectId: String? = null
 
@@ -142,7 +144,7 @@ class QuickAddSheetActivity : AppCompatActivity() {
     /** Reads the snapshot once; a missing or unreadable one leaves the lists null. */
     private fun loadSnapshot() {
         val nowMs = System.currentTimeMillis()
-        val offsetMs = BackgroundReminderSettingsStore.get(this).startOfNextDayDiffMs
+        offsetMs = BackgroundReminderSettingsStore.get(this).startOfNextDayDiffMs
         val json = try {
             (applicationContext as App).keyValStore.get(WidgetData.KEYVAL_KEY, "{}")
         } catch (e: Exception) {
@@ -338,7 +340,7 @@ class QuickAddSheetActivity : AppCompatActivity() {
     /** A TimePickerDialog on the device's 12/24 h setting; a time without a day sets today. */
     private fun pickTime(onChange: () -> Unit) {
         val start = picks.time ?: QuickAddDateRules.defaultTime(
-            picks.day ?: today, today, System.currentTimeMillis(), TimeZone.getDefault()
+            picks.day ?: today, today, System.currentTimeMillis(), offsetMs, TimeZone.getDefault()
         )
         val picker = TimePickerDialog(
             this,

@@ -171,23 +171,38 @@ class QuickAddDateRulesTest {
     @Test
     fun theDefaultTimeIsTheNextFullHourOnToday() {
         val tz = TimeZone.getTimeZone("Europe/Berlin")
-        assertEquals("15:00", QuickAddDateRules.defaultTime(today, today, at(14, 20, tz), tz))
-        assertEquals("15:00", QuickAddDateRules.defaultTime(today, today, at(14, 0, tz), tz))
-        assertEquals("08:00", QuickAddDateRules.defaultTime(today, today, at(7, 59, tz), tz))
+        assertEquals("15:00", QuickAddDateRules.defaultTime(today, today, at(14, 20, tz), 0L, tz))
+        assertEquals("15:00", QuickAddDateRules.defaultTime(today, today, at(14, 0, tz), 0L, tz))
+        assertEquals("08:00", QuickAddDateRules.defaultTime(today, today, at(7, 59, tz), 0L, tz))
     }
 
     @Test
     fun theDefaultTimeIsNineOnAnyOtherDay() {
         val tz = TimeZone.getTimeZone("Europe/Berlin")
-        assertEquals("09:00", QuickAddDateRules.defaultTime("2026-12-22", today, at(14, 20, tz), tz))
-        assertEquals("09:00", QuickAddDateRules.defaultTime("2026-12-20", today, at(14, 20, tz), tz))
+        assertEquals("09:00", QuickAddDateRules.defaultTime("2026-12-22", today, at(14, 20, tz), 0L, tz))
+        assertEquals("09:00", QuickAddDateRules.defaultTime("2026-12-20", today, at(14, 20, tz), 0L, tz))
     }
 
     @Test
     fun theDefaultTimeBeforeMidnightWrapsToNineNotZero() {
         val tz = TimeZone.getTimeZone("UTC")
         // 23:30 + next full hour is 00:00 of tomorrow: not a time on today
-        assertEquals("09:00", QuickAddDateRules.defaultTime(today, today, at(23, 30, tz), tz))
+        assertEquals("09:00", QuickAddDateRules.defaultTime(today, today, at(23, 30, tz), 0L, tz))
+    }
+
+    private fun atOn(d: Int, h: Int, m: Int, tz: TimeZone) =
+        GregorianCalendar(tz).apply { clear(); set(2026, 11, d, h, m, 30) }.timeInMillis
+
+    @Test
+    fun theDefaultTimeStaysOnTheLogicalDayWithAStartOfDayOffset() {
+        val tz = TimeZone.getTimeZone("Europe/Berlin")
+        val offset = 4 * 3_600_000L
+        // 03:30 on the 22nd is still the 21st, but 04:00 starts the 22nd
+        assertEquals("09:00", QuickAddDateRules.defaultTime(today, today, atOn(22, 3, 30, tz), offset, tz))
+        // 02:10 on the 22nd: 03:00 is still on the 21st
+        assertEquals("03:00", QuickAddDateRules.defaultTime(today, today, atOn(22, 2, 10, tz), offset, tz))
+        // 23:30 on the 21st: midnight is still on the 21st
+        assertEquals("00:00", QuickAddDateRules.defaultTime(today, today, at(23, 30, tz), offset, tz))
     }
 
     // --- calendar ---

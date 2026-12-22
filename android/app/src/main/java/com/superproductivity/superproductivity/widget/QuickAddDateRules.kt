@@ -58,17 +58,20 @@ object QuickAddDateRules {
 
     /**
      * The time a time pick starts on: the next full hour when [day] is [today] and that
-     * hour is still today, else 09:00.
+     * hour is still on today, the logical day of [offsetMs] (so with a 04:00 day start,
+     * 00:00 is still on it and 04:00 is not), else 09:00.
      */
-    fun defaultTime(day: String, today: String, nowMs: Long, tz: TimeZone): String {
+    fun defaultTime(day: String, today: String, nowMs: Long, offsetMs: Long, tz: TimeZone): String {
         if (day != today) return DEFAULT_TIME
-        val cal = GregorianCalendar(tz, Locale.ROOT).apply {
+        val next = GregorianCalendar(tz, Locale.ROOT).apply {
             timeInMillis = nowMs
             add(Calendar.HOUR_OF_DAY, 1)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
         }
-        val startDay = GregorianCalendar(tz, Locale.ROOT).apply { timeInMillis = nowMs }
-        if (cal.get(Calendar.DAY_OF_MONTH) != startDay.get(Calendar.DAY_OF_MONTH)) return DEFAULT_TIME
-        return String.format(Locale.ROOT, "%02d:00", cal.get(Calendar.HOUR_OF_DAY))
+        if (QuickAddDays.today(null, offsetMs, next.timeInMillis, tz) != today) return DEFAULT_TIME
+        return String.format(Locale.ROOT, "%02d:00", next.get(Calendar.HOUR_OF_DAY))
     }
 
     /**
