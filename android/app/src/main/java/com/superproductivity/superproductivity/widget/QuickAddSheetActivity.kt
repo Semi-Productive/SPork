@@ -541,7 +541,9 @@ class QuickAddSheetActivity : AppCompatActivity() {
         if (isFinishing) return
         val title = input.text.toString()
         if (title.isBlank()) {
-            close()
+            // Nothing to add: leave as Home does, so the picks stay a draft; only Cancel
+            // discards one.
+            finish()
             return
         }
         val id = try {
