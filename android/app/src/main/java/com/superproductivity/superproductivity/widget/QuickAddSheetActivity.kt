@@ -158,7 +158,7 @@ class QuickAddSheetActivity : AppCompatActivity() {
         }
         today = QuickAddDays.today(root, offsetMs, nowMs, TimeZone.getDefault())
         if (json == null || root == null || root.optInt("v", -1) != WidgetData.SUPPORTED_VERSION) return
-        config = WidgetData.parseQuickAddConfig(json)
+        config = QuickAddConfig.parse(json)
         try {
             projects = QuickAddSheetRules.projectChoices(WidgetData.parseProjects(json), config)
             tags = WidgetData.parseTags(json)

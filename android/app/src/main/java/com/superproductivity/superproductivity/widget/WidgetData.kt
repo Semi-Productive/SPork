@@ -338,38 +338,6 @@ object WidgetData {
             ?: root
     }
 
-    /**
-     * Reads the snapshot's `quickAdd` object (design §4.9). Every field degrades on
-     * its own: Monday for a missing or unknown first day of the week, `AtStart` for a
-     * missing or unknown reminder option, no default project unless both id and title
-     * are non-empty strings. A blob without the object (older app, unknown version,
-     * unreadable JSON) yields the defaults.
-     */
-    fun parseQuickAddConfig(json: String?): QuickAddConfig {
-        return try {
-            val root = JSONObject(json ?: return QuickAddConfig())
-            if (root.optInt("v", -1) != SUPPORTED_VERSION) return QuickAddConfig()
-            val quickAdd = root.optJSONObject("quickAdd") ?: return QuickAddConfig()
-            val firstDay = quickAdd.opt("firstDayOfWeek")
-            val option = quickAdd.opt("defaultRemindOption")
-            val project = quickAdd.optJSONObject("defaultProject")
-            val projectId = project?.opt("id") as? String
-            val projectTitle = project?.opt("title") as? String
-            QuickAddConfig(
-                firstDayOfWeek = (firstDay as? Int)?.takeIf { it in 0..6 }
-                    ?: QuickAddConfig.DEFAULT_FIRST_DAY_OF_WEEK,
-                defaultRemindOption = (option as? String)
-                    ?.takeIf { it in QuickAddConfig.REMIND_OPTIONS }
-                    ?: QuickAddConfig.DEFAULT_REMIND_OPTION,
-                defaultProject = if (!projectId.isNullOrEmpty() && !projectTitle.isNullOrEmpty()) {
-                    WidgetProject(projectId, projectTitle)
-                } else null
-            )
-        } catch (e: Exception) {
-            QuickAddConfig()
-        }
-    }
-
     /** The projects the snapshot offers for the widget's list picker. */
     fun parseProjects(json: String): List<WidgetProject> = parseLists(json, "projects")
 

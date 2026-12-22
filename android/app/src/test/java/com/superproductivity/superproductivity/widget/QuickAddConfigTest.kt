@@ -19,24 +19,24 @@ class QuickAddConfigTest {
         )
         assertEquals(
             QuickAddConfig(0, "m15", WidgetProject("p1", "Work")),
-            WidgetData.parseQuickAddConfig(json)
+            QuickAddConfig.parse(json)
         )
     }
 
     @Test
     fun missingObjectGivesDefaults() {
-        assertEquals(defaults, WidgetData.parseQuickAddConfig(snapshot(null)))
+        assertEquals(defaults, QuickAddConfig.parse(snapshot(null)))
     }
 
     @Test
     fun missingFieldsGiveDefaultsOneByOne() {
         assertEquals(
             QuickAddConfig(6, "AtStart", null),
-            WidgetData.parseQuickAddConfig(snapshot("""{"firstDayOfWeek":6}"""))
+            QuickAddConfig.parse(snapshot("""{"firstDayOfWeek":6}"""))
         )
         assertEquals(
             QuickAddConfig(1, "h1", null),
-            WidgetData.parseQuickAddConfig(snapshot("""{"defaultRemindOption":"h1"}"""))
+            QuickAddConfig.parse(snapshot("""{"defaultRemindOption":"h1"}"""))
         )
     }
 
@@ -44,7 +44,7 @@ class QuickAddConfigTest {
     fun unknownRemindOptionFallsBackToAtStart() {
         assertEquals(
             "AtStart",
-            WidgetData.parseQuickAddConfig(snapshot("""{"defaultRemindOption":"m99"}""")).defaultRemindOption
+            QuickAddConfig.parse(snapshot("""{"defaultRemindOption":"m99"}""")).defaultRemindOption
         )
     }
 
@@ -52,7 +52,7 @@ class QuickAddConfigTest {
     fun doNotRemindIsKept() {
         assertEquals(
             "DoNotRemind",
-            WidgetData.parseQuickAddConfig(snapshot("""{"defaultRemindOption":"DoNotRemind"}""")).defaultRemindOption
+            QuickAddConfig.parse(snapshot("""{"defaultRemindOption":"DoNotRemind"}""")).defaultRemindOption
         )
     }
 
@@ -62,7 +62,7 @@ class QuickAddConfigTest {
             assertEquals(
                 it,
                 1,
-                WidgetData.parseQuickAddConfig(snapshot("""{"firstDayOfWeek":$it}""")).firstDayOfWeek
+                QuickAddConfig.parse(snapshot("""{"firstDayOfWeek":$it}""")).firstDayOfWeek
             )
         }
     }
@@ -80,7 +80,7 @@ class QuickAddConfigTest {
         ).forEach {
             assertNull(
                 it,
-                WidgetData.parseQuickAddConfig(snapshot("""{"defaultProject":$it}""")).defaultProject
+                QuickAddConfig.parse(snapshot("""{"defaultProject":$it}""")).defaultProject
             )
         }
     }
@@ -88,9 +88,9 @@ class QuickAddConfigTest {
     @Test
     fun unknownVersionUnreadableAndMissingBlobGiveDefaults() {
         val json = snapshot("""{"firstDayOfWeek":0,"defaultRemindOption":"m5"}""", v = 2)
-        assertEquals(defaults, WidgetData.parseQuickAddConfig(json))
-        assertEquals(defaults, WidgetData.parseQuickAddConfig("not json"))
-        assertEquals(defaults, WidgetData.parseQuickAddConfig(""))
-        assertEquals(defaults, WidgetData.parseQuickAddConfig(null))
+        assertEquals(defaults, QuickAddConfig.parse(json))
+        assertEquals(defaults, QuickAddConfig.parse("not json"))
+        assertEquals(defaults, QuickAddConfig.parse(""))
+        assertEquals(defaults, QuickAddConfig.parse(null))
     }
 }
