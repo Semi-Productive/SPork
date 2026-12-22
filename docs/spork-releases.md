@@ -8,7 +8,7 @@ Pushing a `spork-v*` tag runs [`spork-release.yml`](../.github/workflows/spork-r
 | Windows x64 | `SPork-Setup.exe`                           | No, so Windows shows a warning |
 | Android     | `spork.apk`                                 | Yes, with SPork's own key      |
 
-There are no macOS or iOS releases. Both need a paid Apple developer account, and iOS still uses upstream's app IDs. Pull requests do check that the iOS app builds.
+There are no macOS or iOS releases. Both need a paid Apple developer account, and iOS still uses upstream's app IDs. Pull requests don't check that the iOS app builds either: that check is off, see [Turn off upstream's workflows](#turn-off-upstreams-workflows).
 
 ## Set up once
 
@@ -55,6 +55,8 @@ done
 
 After an upstream merge, check for new workflows that publish something.
 
+`ios-pr` is off too, though it publishes nothing. GitHub's macOS arm64 runners rarely picked up its job: between 2026-12-15 and 2026-12-22, 16 of 22 runs waited 15 minutes for a runner and failed. SPork has no iOS release for it to protect. YouTrack task SPORK-3 tracks turning it back on, with `gh workflow enable ios-pr.yml -R Semi-Productive/SPork`. While it's off, it can't be started by hand either.
+
 ## Make a release
 
 1. Merge upstream at the commit of its latest release, or at its latest commit to get changes it hasn't released yet. Those have had less testing: upstream's testers get them first.
@@ -90,7 +92,7 @@ The APK of a manual run, or of a pull request that changes the packaging, is a t
 - SPork Test answers the same links as SPork, so a plugin sign-in or a `com.super-productivity.app://` link can ask which app to open.
 - Obtainium can't install it, because it isn't a GitHub Release.
 
-The other checks you can start this way are `android-tests`, `docs-links`, `e2e-sync-pr`, `electron-smoke`, `ios-pr`, `plugin-tests` and `supersync-server-tests`.
+The other checks you can start this way are `android-tests`, `docs-links`, `e2e-sync-pr`, `electron-smoke`, `plugin-tests` and `supersync-server-tests`.
 
 ## Move your data from the official app
 
