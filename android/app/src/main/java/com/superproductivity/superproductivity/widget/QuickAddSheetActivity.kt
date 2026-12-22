@@ -422,11 +422,15 @@ class QuickAddSheetActivity : AppCompatActivity() {
     }
 
     private fun timeLabel(time: String): String {
-        val cal = java.util.Calendar.getInstance().apply {
+        // In UTC, which has no clock change: on the day the clocks go forward, today's
+        // calendar would turn a skipped 02:30 into 03:30.
+        val utc = TimeZone.getTimeZone("UTC")
+        val cal = java.util.Calendar.getInstance(utc).apply {
+            clear()
             set(java.util.Calendar.HOUR_OF_DAY, time.substring(0, 2).toInt())
             set(java.util.Calendar.MINUTE, time.substring(3, 5).toInt())
         }
-        return DateFormat.getTimeFormat(this).format(cal.time)
+        return DateFormat.getTimeFormat(this).apply { timeZone = utc }.format(cal.time)
     }
 
     private fun remindLabel(option: String): String = getString(
