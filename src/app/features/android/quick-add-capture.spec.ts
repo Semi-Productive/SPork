@@ -776,7 +776,7 @@ describe('buildQuickAddTask', () => {
       expect(repeatCfg?.startDate).toBe('2026-01-10');
     });
 
-    it('should build no repeat config when parsing failed', () => {
+    it('should keep a picked repeat when parsing failed', () => {
       const { repeatCfg } = buildQuickAddTask(
         { title: 'Call Anna', createdAt: CREATED_AT, picks: REPEATING('DAILY') },
         {

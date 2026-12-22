@@ -14,6 +14,7 @@ const INBOX_KEY = 'test-native-capture-inbox';
 const ACKED_KEY = 'test-native-capture-acked';
 const PROJECT_TITLE = 'Work';
 const TAG_TITLE = 'phone';
+const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
 
 type E2eTask = {
   id: string;
@@ -173,6 +174,8 @@ test.describe('Android widget quick add import', () => {
         id: 'capture-with-picks',
         title: 'Call Anna +Work',
         createdAt,
+        // the picked project: the typed +Work wins over it
+        projectId: 'INBOX_PROJECT',
         picks: {
           day: tomorrow.dayStr,
           time: '15:00',
@@ -239,7 +242,12 @@ test.describe('Android widget quick add import', () => {
         id: 'weekly-capture',
         title: 'Water plants',
         createdAt: Date.now(),
-        picks: { day: inTwoDays.dayStr, time: '15:00', repeat: 'WEEKLY_CURRENT_WEEKDAY' },
+        picks: {
+          day: inTwoDays.dayStr,
+          time: '15:00',
+          remindOption: 'm15',
+          repeat: 'WEEKLY_CURRENT_WEEKDAY',
+        },
       },
     ]);
 
@@ -259,7 +267,13 @@ test.describe('Android widget quick add import', () => {
     const task = state.tasks.entities['weekly-capture'];
     expect(task.repeatCfgId).toBe(cfgs[0].id);
     // the importer sets no reminder; the repeat effect schedules the first instance
+    // with the picked lead from the config
     expect(task.dueWithTime).toBe(inTwoDays.at15);
+    await expect
+      .poll(
+        async () => (await readState(page)).tasks.entities['weekly-capture']?.remindAt,
+      )
+      .toBe(inTwoDays.at15 - FIFTEEN_MINUTES_MS);
   });
 
   test('imports a typed every-3-days repeat as an interval config', async ({ page }) => {
