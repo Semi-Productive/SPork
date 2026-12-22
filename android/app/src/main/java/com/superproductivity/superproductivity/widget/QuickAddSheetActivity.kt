@@ -494,17 +494,19 @@ class QuickAddSheetActivity : AppCompatActivity() {
     }
 
     private fun pickPriority() {
-        val values = intArrayOf(3, 2, 1)
+        // 0 is No priority
+        val values = intArrayOf(3, 2, 1, 0)
         val names = arrayOf(
             getString(R.string.quick_add_priority_high),
             getString(R.string.quick_add_priority_medium),
             getString(R.string.quick_add_priority_low),
+            getString(R.string.quick_add_no_priority),
         )
         show(
             dialog()
                 .setTitle(R.string.quick_add_chip_priority)
-                .setSingleChoiceItems(names, picks.priority?.let { values.indexOf(it) } ?: -1) { d, which ->
-                    picks = picks.copy(priority = values[which])
+                .setSingleChoiceItems(names, values.indexOf(picks.priority ?: 0)) { d, which ->
+                    picks = picks.copy(priority = values[which].takeIf { it != 0 })
                     d.dismiss()
                     render()
                 }
