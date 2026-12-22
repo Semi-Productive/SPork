@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A test build installs next to SPork (see build.gradle), so it has its own name.
+     Replaces the strings of the same name in src/spork. -->
+<resources>
+  <string name="app_name">SPork Test</string>
+  <string name="title_activity_fullscreen">SPork Test</string>
+  <string name="share_saved">Saved to SPork Test</string>
+</resources>

@@ -266,8 +266,14 @@ jobs:
           BADGING="$("$TOOLS/aapt2" dump badging spork.apk)"
           PACKAGE="$(head -n 1 <<< "$BADGING")"
           echo "$PACKAGE"
-          [[ "$PACKAGE" == *"name='io.github.semiproductive.spork'"* ]]
+          # A test build has its own ID and name, so it installs next to the
+          # release (android/app/build.gradle, src/sporkR8Test).
+          APP_ID=io.github.semiproductive.spork
+          LABEL=SPork
+          if [[ "$VARIANT" != release ]]; then APP_ID+=.test; LABEL+=' Test'; fi
+          [[ "$PACKAGE" == *"name='$APP_ID'"* ]]
           [[ "$PACKAGE" == *"versionName='${TAG#spork-v}'"* ]]
+          grep -qxF "application-label:'$LABEL'" <<< "$BADGING"
           "$TOOLS/apksigner" verify spork.apk
           "$TOOLS/zipalign" -c -P 16 4 spork.apk
 
