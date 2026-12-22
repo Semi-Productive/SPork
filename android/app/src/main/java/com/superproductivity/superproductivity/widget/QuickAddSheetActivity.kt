@@ -240,24 +240,38 @@ class QuickAddSheetActivity : AppCompatActivity() {
         val labels = labels()
         val is24h = DateFormat.is24HourFormat(this)
         val locale = Locale.getDefault()
-        bind(R.id.quick_add_chip_date, QuickAddSheetRules.dateChip(picks, today, is24h, locale, labels))
-        bind(R.id.quick_add_chip_project, QuickAddSheetRules.projectChip(projectId, projects, labels))
-        bind(R.id.quick_add_chip_tags, QuickAddSheetRules.tagsChip(picks.tagIds, tags.orEmpty(), labels))
-        bind(R.id.quick_add_chip_priority, QuickAddSheetRules.priorityChip(picks.priority, labels))
-        findViewById<View>(R.id.quick_add_clear_date).visibility = visibleIf(picks.day != null)
-        // A tag whose title is gone from the list is not shown, so it is not "set" either.
-        findViewById<View>(R.id.quick_add_clear_tags).visibility = visibleIf(
-            QuickAddSheetRules.tagsChip(picks.tagIds, tags.orEmpty(), labels).isSet
+        val tagsChip = QuickAddSheetRules.tagsChip(picks.tagIds, tags.orEmpty(), labels)
+        bind(
+            R.id.quick_add_chip_date, QuickAddSheetRules.dateChip(picks, today, is24h, locale, labels),
+            R.id.quick_add_chip_date_pill
         )
-        findViewById<View>(R.id.quick_add_clear_priority).visibility = visibleIf(picks.priority != null)
+        bind(R.id.quick_add_chip_project, QuickAddSheetRules.projectChip(projectId, projects, labels))
+        bind(R.id.quick_add_chip_tags, tagsChip, R.id.quick_add_chip_tags_pill)
+        bind(
+            R.id.quick_add_chip_priority, QuickAddSheetRules.priorityChip(picks.priority, labels),
+            R.id.quick_add_chip_priority_pill
+        )
+        showClear(R.id.quick_add_chip_date, R.id.quick_add_clear_date, picks.day != null)
+        // A tag whose title is gone from the list is not shown, so it is not "set" either.
+        showClear(R.id.quick_add_chip_tags, R.id.quick_add_clear_tags, tagsChip.isSet)
+        showClear(R.id.quick_add_chip_priority, R.id.quick_add_clear_priority, picks.priority != null)
     }
 
-    private fun bind(id: Int, chip: QuickAddSheetRules.Chip) {
+    /** [pillId] is the view drawing the chip's pill, whose outline shows a set value. */
+    private fun bind(id: Int, chip: QuickAddSheetRules.Chip, pillId: Int = id) {
         findViewById<TextView>(id).apply {
             text = chip.text
             contentDescription = chip.description
-            isSelected = chip.isSet
         }
+        findViewById<View>(pillId).isSelected = chip.isSet
+    }
+
+    /** Shows the × inside a chip's pill; the label's end padding gives way to the ×'s own. */
+    private fun showClear(chipId: Int, clearId: Int, isShown: Boolean) {
+        findViewById<View>(clearId).visibility = visibleIf(isShown)
+        val label = findViewById<View>(chipId)
+        val end = if (isShown) 0 else label.paddingStart
+        label.setPaddingRelative(label.paddingStart, label.paddingTop, end, label.paddingBottom)
     }
 
     private fun visibleIf(show: Boolean) = if (show) View.VISIBLE else View.GONE
