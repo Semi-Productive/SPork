@@ -167,35 +167,43 @@ class QuickAddSheetActivity : AppCompatActivity() {
         }
     }
 
-    /** The sheet is at most spork_quick_add_sheet_max_width wide, centred on a tablet. */
+    /**
+     * The sheet is at most spork_quick_add_sheet_max_width wide, centred on a tablet.
+     * Checked on every resize: a rotation or split-screen change does not recreate it.
+     */
     private fun capSheetWidth() {
         val max = resources.getDimensionPixelSize(R.dimen.spork_quick_add_sheet_max_width)
-        val lp = sheet.layoutParams as FrameLayout.LayoutParams
-        lp.width = ViewGroup.LayoutParams.MATCH_PARENT
-        sheet.layoutParams = lp
-        sheet.post {
-            val root = sheet.parent as View
-            if (root.width > max) {
-                lp.width = max
-                sheet.layoutParams = lp
+        (sheet.parent as View).addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
+            val capped = if (right - left > max) max else ViewGroup.LayoutParams.MATCH_PARENT
+            if (sheet.layoutParams.width != capped) {
+                // not during this layout pass
+                sheet.post {
+                    sheet.layoutParams = (sheet.layoutParams as FrameLayout.LayoutParams)
+                        .apply { width = capped }
+                }
             }
         }
     }
 
     /**
-     * Pads the sheet by the system bars and the keyboard, and follows the keyboard while
-     * it slides, so the sheet stays docked above it.
+     * Pads the sheet by the system bars, a display cutout and the keyboard, and follows
+     * the keyboard while it slides, so the sheet stays docked above it. The side insets
+     * matter in landscape, where a 3-button navigation bar sits at one side.
      */
     private fun dockAboveKeyboard() {
         val root = findViewById<View>(android.R.id.content)
+        val basePaddingLeft = sheet.paddingLeft
+        val basePaddingRight = sheet.paddingRight
         val basePaddingBottom = sheet.paddingBottom
         fun apply(insets: WindowInsetsCompat) {
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             sheet.setPadding(
-                sheet.paddingLeft,
+                basePaddingLeft + bars.left,
                 sheet.paddingTop,
-                sheet.paddingRight,
+                basePaddingRight + bars.right,
                 basePaddingBottom + maxOf(bars.bottom, ime.bottom)
             )
         }
