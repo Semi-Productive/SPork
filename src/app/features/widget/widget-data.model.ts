@@ -102,7 +102,7 @@ export interface WidgetProject {
 /**
  * Android only. What the widget's quick add sheet needs from the app's settings, and
  * missing in a blob from an older app (native then falls back to Monday, AtStart and
- * the Inbox). The start-of-day offset is not here: native has its own copy.
+ * no default project). The start-of-day offset is not here: native has its own copy.
  */
 export interface WidgetQuickAddConfig {
   /** `Date.getDay()` numbering: 0 is Sunday. */

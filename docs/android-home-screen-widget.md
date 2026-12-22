@@ -156,8 +156,8 @@ the relaunch after a package update, does not repeat the navigation.
   them with the offset in force at import, not the one at capture.
 - The import applies picks like the add bar's submit, through
   `src/app/features/android/quick-add-capture.ts`. What the title types wins for
-  date and time (a time alone keeps a picked day after today, otherwise it
-  takes the next such time), project and priority. Typed and picked tags are
+  date and time (a time alone keeps a picked day after the day it was
+  typed, otherwise it takes the next such time), project and priority. Typed and picked tags are
   combined, never `TODAY`. No date is honoured, also in the Today context. The
   picked reminder option, else the default, goes on the final time, whether
   picked or typed; a task without a time gets none. A picked project that is
@@ -171,9 +171,10 @@ the relaunch after a package update, does not repeat the navigation.
   imported on that day unchanged; the app's own repeat rule then moves it to
   today at its time. An untimed one stays overdue on its day. When an upstream
   merge touches the add bar's submit code, compare it with that file.
-- A rotation or a dark-mode switch keeps the sheet open as it was. Leaving it
-  without Add or Cancel (another app, back, a tap outside) keeps the typed
-  title, the project and every pick in
+- A rotation keeps the sheet open as it was, an open picker included. A
+  dark-mode switch keeps the title and the picks, but closes an open picker.
+  Leaving it without Add or Cancel (another app, back, a tap outside) keeps the
+  typed title, the project and every pick in
   `QuickAddDraft` (`quick-add-draft.json`, a file outside backups, written
   atomically), and the next "+" restores them in place of that widget's starting
   picks. Picks alone are kept when they differ from the starting picks of the
