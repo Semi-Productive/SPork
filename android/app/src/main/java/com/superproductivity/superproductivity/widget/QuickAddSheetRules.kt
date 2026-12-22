@@ -61,8 +61,9 @@ object QuickAddSheetRules {
     ): Start {
         val picks = draft.picks ?: return start
         val kept = if (tags == null) picks else picks.copy(tagIds = picks.tagIds.filter { id -> tags.any { it.id == id } })
-        val projectId = draft.projectId
-        if (projects == null || projectId == null) return Start(kept, projectId ?: start.projectId)
+        // No project is the default project: the opening widget's project is not put over it.
+        val projectId = draft.projectId ?: return Start(kept, null)
+        if (projects == null) return Start(kept, projectId)
         val isListed = projectChoices(projects, config).any { it.id == projectId }
         return Start(kept, if (isListed) projectId else config.defaultProject?.id)
     }

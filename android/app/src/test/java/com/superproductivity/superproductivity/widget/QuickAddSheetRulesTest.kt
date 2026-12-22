@@ -47,6 +47,13 @@ class QuickAddSheetRulesTest {
     }
 
     @Test
+    fun aDraftWithoutAProjectKeepsTheDefaultOverTheWidgetsProject() {
+        val s = restore(QuickAddDraft.Content("x", null, QuickAddPicks(priority = 2)), source = WidgetSource.Project("p-work"))
+        assertNull(s.projectId)
+        assertEquals(2, s.picks.priority)
+    }
+
+    @Test
     fun dropsTagsTheSnapshotNoLongerLists() {
         val p = QuickAddPicks(tagIds = listOf("t-err", "t-gone"))
         assertEquals(listOf("t-err"), restore(QuickAddDraft.Content("", "p-work", p)).picks.tagIds)
