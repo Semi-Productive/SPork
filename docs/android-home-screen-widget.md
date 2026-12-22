@@ -120,8 +120,9 @@ the relaunch after a package update, does not repeat the navigation.
   Today; project widget, that project with no date; tag widget, that tag with
   no date; Overdue widget, Today. A widget not listed falls back to Today, and
   so does a snapshot without lists (the Project chip then says "Default
-  project"). The Project list includes the hidden default project. A project
-  deleted or archived before the import falls back to Today. Like checkbox
+  project"). The Project list includes the hidden default project. A picked
+  project deleted or archived before the import falls back to the default
+  project (see the import below). Like checkbox
   taps, it never touches the snapshot: the renderer lists not-yet-imported
   captures above the snapshot rows (`WidgetData.withPendingCaptures`, raw
   title), each only on widgets showing its target (see the routing below). The
