@@ -15,6 +15,7 @@ const ROOT = join(__dirname, '..');
 const read = (path) => readFileSync(join(ROOT, path), 'utf8').replace(/\r\n/g, '\n');
 
 const APP_ID = 'io.github.semiproductive.spork';
+const TEST_APP_ID = `${APP_ID}.test`;
 const UPSTREAM_ANDROID_ID = 'com.superproductivity.superproductivity';
 const BUILDER = load(read('electron-builder.yaml'));
 const GRADLE = read('android/app/build.gradle');
@@ -44,6 +45,19 @@ test('the spork Android flavor has its own app ID', () => {
   assert.ok(flavor[1].includes(`applicationId "${APP_ID}"`));
 });
 
+// The APK check in spork-release.yml is the real guard; this keeps the block findable.
+test('build.gradle gives the sporkR8Test variant the test app ID', () => {
+  const block = GRADLE.match(/\nandroidComponents \{([\s\S]*?)\n\}/);
+  assert.ok(block, 'no androidComponents block in build.gradle');
+  assert.ok(block[1].includes('variant.name == "sporkR8Test"'));
+  assert.ok(block[1].includes(`variant.applicationId.set("${TEST_APP_ID}")`));
+  assert.equal(
+    GRADLE.split(TEST_APP_ID).length,
+    2,
+    'set the test app ID once, in androidComponents',
+  );
+});
+
 test('the spork launcher shortcuts differ from upstream only in targetPackage', () => {
   const withoutComments = (text) => text.replace(/<!--[\s\S]*?-->\n/g, '');
   const upstream = read('android/app/src/main/res/xml/shortcuts.xml');
@@ -58,6 +72,21 @@ test('the spork launcher shortcuts differ from upstream only in targetPackage', 
   );
 });
 
+test('the test build shortcuts differ from spork only in targetPackage', () => {
+  // Both files have their only comment above <shortcuts>.
+  const fromRoot = (text) => text.slice(text.indexOf('<shortcuts'));
+  const spork = read('android/app/src/spork/res/xml/shortcuts.xml');
+  const testBuild = read('android/app/src/sporkR8Test/res/xml/shortcuts.xml');
+  assert.equal(
+    fromRoot(testBuild),
+    fromRoot(spork).replaceAll(
+      `targetPackage="${APP_ID}"`,
+      `targetPackage="${TEST_APP_ID}"`,
+    ),
+    'copy the change in src/spork to src/sporkR8Test',
+  );
+});
+
 test('every string the spork flavor replaces still exists upstream', () => {
   const names = (text) =>
     [...text.matchAll(/<string name="([^"]+)"/g)].map((match) => match[1]);
@@ -66,6 +95,26 @@ test('every string the spork flavor replaces still exists upstream', () => {
   assert.ok(spork.length > 0);
   for (const name of spork) {
     assert.ok(upstream.includes(name), `${name} is gone from src/main`);
+  }
+});
+
+test('the test build renames every SPork string', () => {
+  const strings = (path) =>
+    [...read(path).matchAll(/<string name="([^"]+)">([^<]*)</g)].map(
+      ([, name, value]) => ({
+        name,
+        value,
+      }),
+    );
+  const spork = strings('android/app/src/spork/res/values/strings.xml');
+  const testBuild = strings('android/app/src/sporkR8Test/res/values/strings.xml');
+  assert.deepEqual(
+    testBuild.map((s) => s.name).sort(),
+    spork.map((s) => s.name).sort(),
+    'src/sporkR8Test replaces every src/spork string',
+  );
+  for (const { name, value } of testBuild) {
+    assert.ok(value.includes('SPork Test'), `${name} does not say SPork Test`);
   }
 });
 

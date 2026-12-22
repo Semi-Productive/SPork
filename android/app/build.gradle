@@ -143,6 +143,18 @@ android {
     namespace "com.superproductivity.superproductivity"
 }
 
+// SPork: a test build, the debug-signed r8Test of the spork flavor that manual and
+// PR runs of spork-release.yml make, gets its own app ID. It then installs next to
+// the release, with its own data, instead of in its place. Its name and launcher
+// shortcuts are in src/sporkR8Test.
+androidComponents {
+    onVariants(selector().withBuildType("r8Test")) { variant ->
+        if (variant.name == "sporkR8Test") {
+            variant.applicationId.set("io.github.semiproductive.spork.test")
+        }
+    }
+}
+
 dependencies {
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'

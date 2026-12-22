@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same as src/spork, except for targetPackage: the test build's own app ID (see
+     build.gradle). tools/verify-spork-identity.test.js keeps the files in step. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <shortcut
+    android:shortcutId="add-task"
+    android:enabled="true"
+    android:icon="@drawable/ic_shortcut_add_task"
+    android:shortcutShortLabel="@string/shortcut_add_task">
+    <intent
+      android:action="android.intent.action.VIEW"
+      android:data="com.super-productivity.app://add-task"
+      android:targetClass="com.superproductivity.superproductivity.AppShortcutActivity"
+      android:targetPackage="io.github.semiproductive.spork.test" />
+  </shortcut>
+  <shortcut
+    android:shortcutId="today"
+    android:enabled="true"
+    android:icon="@drawable/ic_shortcut_today"
+    android:shortcutShortLabel="@string/shortcut_today">
+    <intent
+      android:action="android.intent.action.VIEW"
+      android:data="com.super-productivity.app://today"
+      android:targetClass="com.superproductivity.superproductivity.AppShortcutActivity"
+      android:targetPackage="io.github.semiproductive.spork.test" />
+  </shortcut>
+  <shortcut
+    android:shortcutId="inbox"
+    android:enabled="true"
+    android:icon="@drawable/ic_shortcut_inbox"
+    android:shortcutShortLabel="@string/shortcut_inbox">
+    <intent
+      android:action="android.intent.action.VIEW"
+      android:data="com.super-productivity.app://inbox"
+      android:targetClass="com.superproductivity.superproductivity.AppShortcutActivity"
+      android:targetPackage="io.github.semiproductive.spork.test" />
+  </shortcut>
+</shortcuts>
