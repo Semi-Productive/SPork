@@ -24,6 +24,7 @@ on:
       - 'tools/verify-spork-identity.test.js'
       - 'android/app/build.gradle'
       - 'android/app/src/spork/**'
+      - 'android/app/src/sporkR8Test/**'
       - 'android/app/src/main/res/values/strings.xml'
       - 'android/app/src/main/res/xml/shortcuts.xml'
   workflow_dispatch:
@@ -273,7 +274,9 @@ jobs:
           if [[ "$VARIANT" != release ]]; then APP_ID+=.test; LABEL+=' Test'; fi
           [[ "$PACKAGE" == *"name='$APP_ID'"* ]]
           [[ "$PACKAGE" == *"versionName='${TAG#spork-v}'"* ]]
+          # The app's name in Settings, then the one under its launcher icon.
           grep -qxF "application-label:'$LABEL'" <<< "$BADGING"
+          grep -qE "^launchable-activity:.* label='$LABEL'" <<< "$BADGING"
           "$TOOLS/apksigner" verify spork.apk
           "$TOOLS/zipalign" -c -P 16 4 spork.apk
 

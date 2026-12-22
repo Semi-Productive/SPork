@@ -95,8 +95,15 @@ test('every string the spork flavor replaces still exists upstream', () => {
     assert.ok(upstream.includes(name), `${name} is gone from src/main`);
   }
   // The test build renames each of SPork's own names, so none still says plain SPork.
-  const testBuild = names(read('android/app/src/sporkR8Test/res/values/strings.xml'));
-  assert.deepEqual(testBuild, spork, 'src/sporkR8Test replaces every src/spork string');
+  const testBuild = read('android/app/src/sporkR8Test/res/values/strings.xml');
+  assert.deepEqual(
+    names(testBuild).sort(),
+    [...spork].sort(),
+    'src/sporkR8Test replaces every src/spork string',
+  );
+  for (const [, name, value] of testBuild.matchAll(/<string name="([^"]+)">([^<]*)</g)) {
+    assert.ok(value.includes('SPork Test'), `${name} does not say SPork Test`);
+  }
 });
 
 test('a tag must be a SPork tag for the upstream version in this code', () => {
