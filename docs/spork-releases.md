@@ -81,7 +81,14 @@ gh workflow run ci.yml -R Semi-Productive/SPork --ref spork              # lint,
 gh workflow run spork-release.yml -R Semi-Productive/SPork --ref spork   # Linux, Windows and Android builds
 ```
 
-A manual run of `spork-release.yml` never publishes and doesn't use the signing key. You can download its packages from the run's page to try them, but don't keep real data in that APK: it has a temporary signature, so you'd have to uninstall it, and lose its data, before installing a release. If a real release fails halfway, use **Re-run failed jobs** on that run instead.
+A manual run of `spork-release.yml` never publishes and doesn't use the signing key. You can download its packages from the run's page to try them. Only the APK is a separate test build: the Linux and Windows packages install over SPork and open its data, like a release. If a real release fails halfway, use **Re-run failed jobs** on that run instead.
+
+The APK of a manual run, or of a pull request that changes the packaging, is a test build. It installs as **SPork Test**, next to SPork and with its own data, so you can try a branch without uninstalling SPork:
+
+- Each run signs it with a new temporary key, so uninstall the previous SPork Test before installing a newer one. That deletes only the test build's data.
+- Don't sign SPork Test into the sync you use for real data: the branch's code would read and write it. Use a separate sync account or folder.
+- SPork Test answers the same links as SPork, so a plugin sign-in or a `com.super-productivity.app://` link can ask which app to open.
+- Obtainium can't install it, because it isn't a GitHub Release.
 
 The other checks you can start this way are `android-tests`, `docs-links`, `e2e-sync-pr`, `electron-smoke`, `ios-pr`, `plugin-tests` and `supersync-server-tests`.
 
