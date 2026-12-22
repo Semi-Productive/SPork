@@ -160,7 +160,10 @@ the relaunch after a package update, does not repeat the navigation.
   typed, otherwise it takes the next such time), project and priority. Typed and picked tags are
   combined, never `TODAY`. No date is honoured, also in the Today context. The
   picked reminder option, else the default, goes on the final time, whether
-  picked or typed; a task without a time gets none. A picked project that is
+  picked or typed; a task without a time gets none. A timed task that does not
+  repeat is then scheduled with `scheduleTaskWithTime`, as the add bar does. That
+  changes nothing in the task, but a calendar's auto time block and the
+  "Scheduled" snack follow that action, not `addTask`. A picked project that is
   gone or archived falls back to the default project, or the Inbox when that is
   gone too, and keeps the picked day; a picked tag that is gone is dropped. Picks that fail to parse are dropped
   one by one. A repeat comes from what the title types (a preset or an

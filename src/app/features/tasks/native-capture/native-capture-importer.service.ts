@@ -19,8 +19,9 @@ export interface NativeCaptureSource<T extends { id: string }> {
   /**
    * Dispatches exactly one addTask whose task id is `capture.id`, plus at most
    * the addTaskRepeatCfgToTask that makes that task recurring. The Android
-   * quick add may also dispatch the non-persistent addNewTagsFromShortSyntax,
-   * which asks before creating the typed tags.
+   * quick add also dispatches scheduleTaskWithTime for a timed task that does not
+   * repeat, as the add bar does, and may dispatch the non-persistent
+   * addNewTagsFromShortSyntax, which asks before creating the typed tags.
    */
   createTask(capture: T): void;
   /** Deletes one entry; rejects if it could not be deleted. */

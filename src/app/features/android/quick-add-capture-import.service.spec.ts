@@ -14,7 +14,7 @@ import { selectAllTags } from '../tag/store/tag.reducer';
 import { Tag } from '../tag/tag.model';
 import { addTaskRepeatCfgToTask } from '../task-repeat-cfg/store/task-repeat-cfg.actions';
 import { addNewTagsFromShortSyntax } from '../tasks/store/task.actions';
-import { DEFAULT_TASK } from '../tasks/task.model';
+import { DEFAULT_TASK, Task } from '../tasks/task.model';
 import { TaskService } from '../tasks/task.service';
 import { WorkContextType } from '../work-context/work-context.model';
 import {
@@ -173,6 +173,54 @@ describe('QuickAddCaptureImportService', () => {
       }),
     );
     expect(addedTasks()[0].task.remindAt).toBeUndefined();
+  });
+
+  it('should schedule a timed task after addTask, as the add bar does', async () => {
+    await importCapture(
+      'Call Anna',
+      { day: '2026-01-20', time: '15:00', remindOption: 'm10' },
+      'p1',
+    );
+
+    expect(dispatched().map((a) => a.type)).toEqual([
+      TaskSharedActions.addTask.type,
+      TaskSharedActions.scheduleTaskWithTime.type,
+    ]);
+    const { task } = addedTasks()[0];
+    const at15 = new Date(2026, 0, 20, 15, 0).getTime();
+    const tenMinutesBefore = at15 - 600_000;
+    expect(task.dueWithTime).toBe(at15);
+    expect(task.remindAt).toBe(tenMinutesBefore);
+    expect(dispatched()[1]).toEqual(
+      TaskSharedActions.scheduleTaskWithTime({
+        task: task as Task,
+        dueWithTime: at15,
+        remindAt: tenMinutesBefore,
+        isMoveToBacklog: false,
+      }),
+    );
+  });
+
+  it('should schedule a typed time too', async () => {
+    await importCapture('Call Anna @15:00', { day: '2026-01-20' }, 'p1');
+
+    expect(dispatched().map((a) => a.type)).toEqual([
+      TaskSharedActions.addTask.type,
+      TaskSharedActions.scheduleTaskWithTime.type,
+    ]);
+  });
+
+  it('should leave a timed repeat to the repeat effect', async () => {
+    await importCapture(
+      'Water plants',
+      { day: '2026-01-20', time: '15:00', repeat: 'WEEKLY_CURRENT_WEEKDAY' },
+      'p1',
+    );
+
+    expect(dispatched().map((a) => a.type)).toEqual([
+      TaskSharedActions.addTask.type,
+      addTaskRepeatCfgToTask.type,
+    ]);
   });
 
   it('should add no repeat config without a repeat', async () => {

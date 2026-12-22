@@ -96,6 +96,20 @@ export class QuickAddCaptureImportService {
         ),
       }),
     );
+    if (newTask.dueWithTime && !repeatCfg) {
+      // As the add bar's submit: the task is already scheduled, so the reducer
+      // changes nothing, but a calendar's auto time block and the scheduling snack
+      // follow this action, not addTask. A timed repeat is scheduled by the repeat
+      // effect instead.
+      this._store.dispatch(
+        TaskSharedActions.scheduleTaskWithTime({
+          task: newTask,
+          dueWithTime: newTask.dueWithTime,
+          remindAt: newTask.remindAt,
+          isMoveToBacklog: false,
+        }),
+      );
+    }
     if (repeatCfg) {
       // as TaskRepeatCfgService.addTaskRepeatCfgToTask; the repeat effect then
       // sets the first occurrence (#5594)
