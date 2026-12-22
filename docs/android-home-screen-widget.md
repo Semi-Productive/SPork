@@ -171,8 +171,9 @@ the relaunch after a package update, does not repeat the navigation.
   imported on that day unchanged; the app's own repeat rule then moves it to
   today at its time. An untimed one stays overdue on its day. When an upstream
   merge touches the add bar's submit code, compare it with that file.
-- Leaving the sheet without Add or Cancel (another app, back, a tap outside, a
-  dark-mode switch) keeps the typed title, the project and every pick in
+- A rotation or a dark-mode switch keeps the sheet open as it was. Leaving it
+  without Add or Cancel (another app, back, a tap outside) keeps the typed
+  title, the project and every pick in
   `QuickAddDraft` (`quick-add-draft.json`, a file outside backups, written
   atomically), and the next "+" restores them in place of that widget's starting
   picks. Picks alone are kept when they differ from the starting picks of the

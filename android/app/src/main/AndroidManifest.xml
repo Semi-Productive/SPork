@@ -135,7 +135,7 @@
          the update, until the app redraws them. -->
     <activity
       android:name=".widget.QuickAddSheetActivity"
-      android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode"
+      android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
       android:excludeFromRecents="true"
       android:exported="false"
       android:label="@string/quick_add_title"
