@@ -30,7 +30,9 @@ class QuickAddSheetRulesTest {
         projectList: List<WidgetProject>? = projects,
         tagList: List<WidgetProject>? = tags,
         source: WidgetSource? = null,
-    ) = QuickAddSheetRules.restoreDraft(draft, start(source, projectList = projectList, tagList = tagList), cfg, projectList, tagList)
+    ) = QuickAddSheetRules.restoreDraft(
+        draft, start(source, projectList = projectList, tagList = tagList), today, cfg, projectList, tagList
+    )
 
     @Test
     fun aDraftWithPicksReplacesTheWidgetsStartingPicks() {
@@ -70,16 +72,37 @@ class QuickAddSheetRulesTest {
     fun keepsAHiddenDefaultProject() {
         val cfgHidden = QuickAddConfig(defaultProject = WidgetProject("hidden", "Hidden"))
         val s = QuickAddSheetRules.restoreDraft(
-            QuickAddDraft.Content("", "hidden", QuickAddPicks()), start(null), cfgHidden, projects, tags
+            QuickAddDraft.Content("", "hidden", QuickAddPicks()), start(null), today, cfgHidden, projects, tags
         )
         assertEquals("hidden", s.projectId)
     }
 
     @Test
-    fun keepsADayThatHasPassed() {
+    fun movesADayThatHasPassedToToday() {
+        // e.g. a Today widget's preselect, saved on an earlier day
         val s = restore(QuickAddDraft.Content("", null, QuickAddPicks(day = "2026-12-01", time = "09:00")))
-        assertEquals("2026-12-01", s.picks.day)
+        assertEquals(today, s.picks.day)
         assertEquals("09:00", s.picks.time)
+    }
+
+    @Test
+    fun keepsAPassedDayThatARepeatIsAnchoredOn() {
+        val p = QuickAddPicks(day = "2026-12-18", repeat = "WEEKLY_CURRENT_WEEKDAY")
+        assertEquals("2026-12-18", restore(QuickAddDraft.Content("", null, p)).picks.day)
+    }
+
+    @Test
+    fun keepsTodayAndLaterDays() {
+        assertEquals(today, restore(QuickAddDraft.Content("", null, QuickAddPicks(day = today))).picks.day)
+        val later = QuickAddPicks(day = "2026-12-24")
+        assertEquals("2026-12-24", restore(QuickAddDraft.Content("", null, later)).picks.day)
+    }
+
+    @Test
+    fun movesAPassedDayAlsoWithoutASnapshot() {
+        val p = QuickAddPicks(day = "2026-12-20")
+        val s = restore(QuickAddDraft.Content("", null, p), projectList = null, tagList = null)
+        assertEquals(today, s.picks.day)
     }
 
     @Test

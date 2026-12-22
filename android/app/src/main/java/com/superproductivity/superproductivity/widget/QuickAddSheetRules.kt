@@ -49,17 +49,23 @@ object QuickAddSheetRules {
      * What a restored draft starts the sheet with (design §4.11). A draft without picks
      * takes [start], the opening widget's own. Tags the snapshot no longer lists are
      * dropped, and a project it no longer lists (the hidden default project counts as
-     * listed) is reset to the default project. A day that has passed stays.
+     * listed) is reset to the default project. A day before [today] becomes [today], as
+     * no earlier day can be picked; with a repeat it stays, as the repeat's weekday or
+     * date is anchored on it.
      * Without a snapshot there is nothing to check against: the draft is kept as it is.
      */
     fun restoreDraft(
         draft: QuickAddDraft.Content,
         start: Start,
+        today: String,
         config: QuickAddConfig,
         projects: List<WidgetProject>?,
         tags: List<WidgetProject>?,
     ): Start {
-        val picks = draft.picks ?: return start
+        val saved = draft.picks ?: return start
+        // 'YYYY-MM-DD' strings compare as days
+        val isPassed = saved.day != null && saved.day < today && saved.repeat == null
+        val picks = if (isPassed) saved.copy(day = today) else saved
         val kept = if (tags == null) picks else picks.copy(tagIds = picks.tagIds.filter { id -> tags.any { it.id == id } })
         // No project is the default project: the opening widget's project is not put over it.
         val projectId = draft.projectId ?: return Start(kept, null)

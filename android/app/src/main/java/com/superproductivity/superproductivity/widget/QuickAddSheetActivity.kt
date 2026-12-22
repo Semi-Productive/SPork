@@ -78,7 +78,7 @@ class QuickAddSheetActivity : AppCompatActivity() {
             start = QuickAddSheetRules.startingPicks(source, today, config, projects, tags)
             val saved = draft.load()
             val first = if (saved == null) start
-            else QuickAddSheetRules.restoreDraft(saved, start, config, projects, tags)
+            else QuickAddSheetRules.restoreDraft(saved, start, today, config, projects, tags)
             saved?.let { input.append(it.text) }
             picks = first.picks
             projectId = first.projectId
