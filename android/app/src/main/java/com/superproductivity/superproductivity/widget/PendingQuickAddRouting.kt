@@ -17,8 +17,9 @@ object PendingQuickAddRouting {
      */
     fun isListedOn(capture: JSONObject, source: WidgetSource?, shownDay: String): Boolean {
         val picksJson = capture.optJSONObject("picks")
-        // isNull: optString maps JSON null to the string "null".
-        val projectId = if (capture.isNull("projectId")) null else capture.optString("projectId", null)
+        // Not optString: on a device it turns JSON null into "null", but not in the
+        // JVM tests.
+        val projectId = capture.opt("projectId") as? String
         if (picksJson == null) {
             // Old capture: Today lists it without a project, a project widget with
             // its project; tag and Overdue widgets list none.

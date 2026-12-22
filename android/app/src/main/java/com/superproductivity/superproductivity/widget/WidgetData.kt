@@ -478,8 +478,8 @@ object WidgetData {
                         .put("title", it.getString("title"))
                         .put("isQuickAdd", true)
                         .apply {
-                            // isNull: optString maps JSON null to the string "null"
-                            if (!it.isNull("projectId")) put("projectId", it.optString("projectId"))
+                            // Not optString: on a device it turns JSON null into "null".
+                            (it.opt("projectId") as? String)?.let { id -> put("projectId", id) }
                         }
                 }
         } catch (e: Exception) {
