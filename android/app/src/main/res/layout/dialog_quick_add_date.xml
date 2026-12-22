@@ -90,14 +90,13 @@
                 android:id="@+id/quick_add_date_time_value"
                 style="@style/SporkQuickAddDateRowValue" />
 
-            <TextView
+            <ImageButton
                 android:id="@+id/quick_add_date_time_clear"
-                style="@style/SporkQuickAddDateRowValue"
-                android:minWidth="@dimen/spork_quick_add_touch_target"
-                android:minHeight="@dimen/spork_quick_add_touch_target"
-                android:gravity="center"
-                android:text="✕"
-                android:contentDescription="@string/quick_add_clear_time" />
+                android:layout_width="@dimen/spork_quick_add_touch_target"
+                android:layout_height="@dimen/spork_quick_add_touch_target"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/quick_add_clear_time"
+                android:src="@drawable/spork_quick_add_clear" />
         </LinearLayout>
 
         <LinearLayout
