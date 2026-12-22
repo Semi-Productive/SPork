@@ -81,7 +81,7 @@ gh workflow run ci.yml -R Semi-Productive/SPork --ref spork              # lint,
 gh workflow run spork-release.yml -R Semi-Productive/SPork --ref spork   # Linux, Windows and Android builds
 ```
 
-A manual run of `spork-release.yml` never publishes and doesn't use the signing key. You can download its packages from the run's page to try them. If a real release fails halfway, use **Re-run failed jobs** on that run instead.
+A manual run of `spork-release.yml` never publishes and doesn't use the signing key. You can download its packages from the run's page to try them. Only the APK is a separate test build: the Linux and Windows packages install over SPork and open its data, like a release. If a real release fails halfway, use **Re-run failed jobs** on that run instead.
 
 The APK of a manual run, or of a pull request that changes the packaging, is a test build. It installs as **SPork Test**, next to SPork and with its own data, so you can try a branch without uninstalling SPork:
 

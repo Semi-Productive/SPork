@@ -45,7 +45,8 @@ test('the spork Android flavor has its own app ID', () => {
   assert.ok(flavor[1].includes(`applicationId "${APP_ID}"`));
 });
 
-test('only the spork test build has the test app ID', () => {
+// The APK check in spork-release.yml is the real guard; this keeps the block findable.
+test('build.gradle gives the sporkR8Test variant the test app ID', () => {
   const block = GRADLE.match(/\nandroidComponents \{([\s\S]*?)\n\}/);
   assert.ok(block, 'no androidComponents block in build.gradle');
   assert.ok(block[1].includes('variant.name == "sporkR8Test"'));
@@ -57,9 +58,8 @@ test('only the spork test build has the test app ID', () => {
   );
 });
 
-const withoutComments = (text) => text.replace(/<!--[\s\S]*?-->\n/g, '');
-
 test('the spork launcher shortcuts differ from upstream only in targetPackage', () => {
+  const withoutComments = (text) => text.replace(/<!--[\s\S]*?-->\n/g, '');
   const upstream = read('android/app/src/main/res/xml/shortcuts.xml');
   const spork = read('android/app/src/spork/res/xml/shortcuts.xml');
   assert.equal(
@@ -73,11 +73,13 @@ test('the spork launcher shortcuts differ from upstream only in targetPackage', 
 });
 
 test('the test build shortcuts differ from spork only in targetPackage', () => {
+  // Both files have their only comment above <shortcuts>.
+  const fromRoot = (text) => text.slice(text.indexOf('<shortcuts'));
   const spork = read('android/app/src/spork/res/xml/shortcuts.xml');
   const testBuild = read('android/app/src/sporkR8Test/res/xml/shortcuts.xml');
   assert.equal(
-    withoutComments(testBuild),
-    withoutComments(spork).replaceAll(
+    fromRoot(testBuild),
+    fromRoot(spork).replaceAll(
       `targetPackage="${APP_ID}"`,
       `targetPackage="${TEST_APP_ID}"`,
     ),
@@ -94,14 +96,24 @@ test('every string the spork flavor replaces still exists upstream', () => {
   for (const name of spork) {
     assert.ok(upstream.includes(name), `${name} is gone from src/main`);
   }
-  // The test build renames each of SPork's own names, so none still says plain SPork.
-  const testBuild = read('android/app/src/sporkR8Test/res/values/strings.xml');
+});
+
+test('the test build renames every SPork string', () => {
+  const strings = (path) =>
+    [...read(path).matchAll(/<string name="([^"]+)">([^<]*)</g)].map(
+      ([, name, value]) => ({
+        name,
+        value,
+      }),
+    );
+  const spork = strings('android/app/src/spork/res/values/strings.xml');
+  const testBuild = strings('android/app/src/sporkR8Test/res/values/strings.xml');
   assert.deepEqual(
-    names(testBuild).sort(),
-    [...spork].sort(),
+    testBuild.map((s) => s.name).sort(),
+    spork.map((s) => s.name).sort(),
     'src/sporkR8Test replaces every src/spork string',
   );
-  for (const [, name, value] of testBuild.matchAll(/<string name="([^"]+)">([^<]*)</g)) {
+  for (const { name, value } of testBuild) {
     assert.ok(value.includes('SPork Test'), `${name} does not say SPork Test`);
   }
 });
