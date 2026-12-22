@@ -13,10 +13,6 @@ import java.util.TimeZone
  */
 object QuickAddDateRules {
 
-    /** The reminder options in the app's order. */
-    private val REMIND_OPTIONS =
-        listOf("DoNotRemind", "AtStart", "m5", "m10", "m15", "m30", "h1", "d1", "d3", "w1")
-
     /** Leads a repeat config cannot hold (#11816). */
     private val LONG_LEADS = setOf("d1", "d3", "w1")
 
@@ -50,7 +46,8 @@ object QuickAddDateRules {
 
     /** The reminder options on offer; no long leads while repeating. */
     fun remindChoices(isRepeating: Boolean): List<String> =
-        if (isRepeating) REMIND_OPTIONS.filter { it !in LONG_LEADS } else REMIND_OPTIONS
+        if (isRepeating) QuickAddConfig.REMIND_OPTIONS.filter { it !in LONG_LEADS }
+        else QuickAddConfig.REMIND_OPTIONS
 
     /** [option], or 1 hour when it is a long lead and the task repeats. */
     fun startingRemind(option: String, isRepeating: Boolean): String =

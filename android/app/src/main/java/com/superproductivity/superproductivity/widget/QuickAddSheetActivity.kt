@@ -1,5 +1,6 @@
 package com.superproductivity.superproductivity.widget
 
+import android.app.Dialog
 import android.app.TimePickerDialog
 import android.os.Build
 import android.os.Bundle
@@ -56,6 +57,9 @@ class QuickAddSheetActivity : AppCompatActivity() {
 
     /** Added or cancelled: there is nothing left to keep. */
     private var isDone = false
+    /** Open pickers, closed in onDestroy: a recreate (dark-mode switch) must not leak them. */
+    private val openDialogs = mutableListOf<Dialog>()
+    private var isDestroying = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -139,6 +143,13 @@ class QuickAddSheetActivity : AppCompatActivity() {
         } else {
             draft.clear()
         }
+    }
+
+    override fun onDestroy() {
+        isDestroying = true
+        openDialogs.forEach { if (it.isShowing) it.dismiss() }
+        openDialogs.clear()
+        super.onDestroy()
     }
 
     /** Reads the snapshot once; a missing or unreadable one leaves the lists null. */
@@ -361,6 +372,7 @@ class QuickAddSheetActivity : AppCompatActivity() {
             start.substring(3, 5).toInt(),
             DateFormat.is24HourFormat(this)
         )
+        openDialogs.add(picker)
         picker.show()
     }
 
@@ -377,6 +389,7 @@ class QuickAddSheetActivity : AppCompatActivity() {
                 onChange()
             }
             .show()
+            .also { openDialogs.add(it) }
     }
 
     private fun pickRepeat(onChange: () -> Unit) {
@@ -391,6 +404,7 @@ class QuickAddSheetActivity : AppCompatActivity() {
                 onChange()
             }
             .show()
+            .also { openDialogs.add(it) }
     }
 
     private fun timeLabel(time: String): String {
@@ -521,11 +535,12 @@ class QuickAddSheetActivity : AppCompatActivity() {
         val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
         imm.hideSoftInputFromWindow(input.windowToken, 0)
         dialog.setOnDismissListener {
-            if (!isFinishing) {
+            if (!isFinishing && !isDestroying) {
                 input.requestFocus()
                 imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
             }
         }
+        openDialogs.add(dialog)
         dialog.show()
     }
 

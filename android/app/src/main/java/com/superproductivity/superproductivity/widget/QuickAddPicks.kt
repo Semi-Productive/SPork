@@ -36,9 +36,7 @@ data class QuickAddPicks(
     }
 
     companion object {
-        // the values of TaskReminderOptionId and of the repeat presets the sheet offers
-        private val REMIND_OPTIONS =
-            setOf("DoNotRemind", "AtStart", "m5", "m10", "m15", "m30", "h1", "d1", "d3", "w1")
+        // the repeat presets the sheet offers
         private val REPEAT_PRESETS = setOf(
             "DAILY", "WEEKLY_CURRENT_WEEKDAY", "MONTHLY_CURRENT_DATE", "MONTHLY_FIRST_DAY",
             "MONTHLY_LAST_DAY", "MONTHLY_NTH_WEEKDAY", "MONDAY_TO_FRIDAY", "YEARLY_CURRENT_DATE",
@@ -53,7 +51,7 @@ data class QuickAddPicks(
             val day = (o.opt("day") as? String)?.takeIf { isValidDay(it) }
             val time = if (day == null) null
             else (o.opt("time") as? String)?.takeIf { TIME.matches(it) }
-            val remind = (o.opt("remindOption") as? String)?.takeIf { it in REMIND_OPTIONS }
+            val remind = (o.opt("remindOption") as? String)?.takeIf { it in QuickAddConfig.REMIND_OPTIONS }
             val repeat = (o.opt("repeat") as? String)?.takeIf { it in REPEAT_PRESETS }
             val priority = (o.opt("priority") as? Number)?.let { n ->
                 n.toInt().takeIf { it in 1..3 && it.toDouble() == n.toDouble() }

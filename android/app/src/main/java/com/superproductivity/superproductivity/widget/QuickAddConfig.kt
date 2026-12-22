@@ -21,8 +21,8 @@ data class QuickAddConfig(
         const val DEFAULT_FIRST_DAY_OF_WEEK = 1
         const val DEFAULT_REMIND_OPTION = "AtStart"
 
-        /** Every id the app's `TaskReminderOptionId` has. */
-        val REMIND_OPTIONS = setOf(
+        /** Every id the app's `TaskReminderOptionId` has, in the app's order. */
+        val REMIND_OPTIONS = listOf(
             "DoNotRemind", "AtStart", "m5", "m10", "m15", "m30", "h1", "d1", "d3", "w1"
         )
 

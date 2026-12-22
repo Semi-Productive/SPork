@@ -13,6 +13,5 @@
     <item name="android:windowLightNavigationBar">@bool/spork_quick_add_light_navigation_bar</item>
     <item name="alertDialogTheme">@style/AppTheme.QuickAddSheet.Dialog</item>
     <item name="android:timePickerDialogTheme">@style/AppTheme.QuickAddSheet.Dialog</item>
-    <item name="android:datePickerDialogTheme">@style/AppTheme.QuickAddSheet.Dialog</item>
   </style>
 </resources>
