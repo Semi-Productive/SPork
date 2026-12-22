@@ -161,8 +161,8 @@ the relaunch after a package update, does not repeat the navigation.
   combined, never `TODAY`. No date is honoured, also in the Today context. The
   picked reminder option, else the default, goes on the final time, whether
   picked or typed; a task without a time gets none. A picked project that is
-  gone or archived falls back to the default project and keeps the picked day;
-  a picked tag that is gone is dropped. Picks that fail to parse are dropped
+  gone or archived falls back to the default project, or the Inbox when that is
+  gone too, and keeps the picked day; a picked tag that is gone is dropped. Picks that fail to parse are dropped
   one by one. A repeat comes from what the title types (a preset or an
   interval such as `@every 3 days`), else from the pick. The import builds the
   repeat config as the add bar does, anchored on the final day, and dispatches
@@ -180,7 +180,10 @@ the relaunch after a package update, does not repeat the navigation.
   widget it was opened from. There is one draft for all widgets, and it goes
   where that "+" goes. On restore, tags the snapshot no longer lists are dropped
   and an unlisted project is reset to the default project; a day that has
-  passed stays. A draft file that cannot be read counts as no draft. A text-only
+  passed becomes today (no earlier day can be picked), except with a repeat,
+  whose weekday or date is anchored on it. Add with an empty title leaves the
+  sheet like Home, so only Cancel discards a draft. A draft file that cannot be
+  read counts as no draft. A text-only
   `quick-add-draft.txt` from an older build reads as a draft without picks and is
   deleted on the next save. The old text-only dialog keeps writing text-only
   drafts.
