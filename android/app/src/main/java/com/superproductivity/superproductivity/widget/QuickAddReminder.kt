@@ -1,6 +1,9 @@
 package com.superproductivity.superproductivity.widget
 
+import android.content.Context
 import com.superproductivity.superproductivity.service.BackgroundReminderSettingsStore
+import com.superproductivity.superproductivity.service.ReminderNotificationHelper
+import com.superproductivity.superproductivity.service.SuperSyncBackgroundProvider
 import java.util.TimeZone
 
 /**
@@ -43,6 +46,26 @@ object QuickAddReminder {
     /** False when reminders are disabled, or when the system blocks notifications. */
     fun shouldArm(settings: BackgroundReminderSettingsStore.Settings, notificationsEnabled: Boolean): Boolean =
         !settings.isDisabled && notificationsEnabled
+
+    /**
+     * Schedules the ring for [captureId] at [triggerAtMs]. The notification id is the
+     * capture's, so the import can take the alarm over or cancel it by that id. The
+     * caller has checked [shouldArm]; the ring has no Done or Snooze (see
+     * ReminderNotificationHelper.opensTaskOnTap).
+     */
+    fun arm(context: Context, captureId: String, title: String, triggerAtMs: Long) {
+        ReminderNotificationHelper.scheduleReminder(
+            context = context,
+            notificationId = SuperSyncBackgroundProvider.generateNotificationId(captureId),
+            reminderId = captureId,
+            relatedId = captureId,
+            title = title,
+            reminderType = TYPE,
+            triggerAtMs = triggerAtMs,
+            useAlarmStyle = BackgroundReminderSettingsStore.get(context).useAlarmStyle,
+            isOngoing = false,
+        )
+    }
 
     /**
      * Whether the repeat's first instance is the picked [day]. Unknown presets return
