@@ -16,8 +16,8 @@ class QuickAddReminderTest {
     /** 2026-12-24 15:00 in Europe/Berlin (14:00 UTC). */
     private val due = 1_798_120_800_000L
 
-    /** Two days before [due]: every trigger below is in the future. */
-    private val now = due - 2 * day
+    /** Eight days before [due]: even the w1 lead (seven days) is still in the future. */
+    private val now = due - 8 * day
 
     private fun picks(
         day: String? = "2026-12-24",
@@ -108,7 +108,9 @@ class QuickAddReminderTest {
     fun aDayLeadOnADstDayIsTwentyFourHoursOfInstantTime() {
         // Berlin switches to summer time on 2026-03-29
         val dstDue = QuickAddDays.dueAtMs("2026-03-29", "15:00", 0L, berlin)
-        assertEquals(dstDue - day, trigger(picks(day = "2026-03-29", remindOption = "d1")))
+        // "now" must be before the trigger: the shared one is months after this day
+        val beforeDst = dstDue - 2 * day
+        assertEquals(dstDue - day, trigger(picks(day = "2026-03-29", remindOption = "d1"), beforeDst))
     }
 
     @Test
