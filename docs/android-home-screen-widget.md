@@ -257,8 +257,11 @@ date math.
 
 One named exception to "native does no date math": for quick add picks, native
 applies the start-of-day offset it already mirrors for the
-reminder worker to find the widget's day and to turn a picked day into a time
-(`QuickAddDays`). It never uses it to judge the snapshot's list or staleness.
+reminder worker to find the widget's day (`QuickAddDays.today`), to tell
+whether the next full hour is still on it, the date dialog's default time
+(`QuickAddDateRules.defaultTime`), and to turn a picked day into a time
+(`QuickAddDays.dueAtMs`). It never uses it to judge the snapshot's list or
+staleness.
 
 So that a Today widget survives a day change without the app (#11944), Angular
 also supplies `nextDays`: the Today list of each of the next seven days as far as
