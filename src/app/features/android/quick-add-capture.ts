@@ -155,7 +155,21 @@ export interface QuickAddCapture {
   picks?: unknown;
   /** From parseQuickAddTitle; absent if parsing failed. */
   parsed?: ParsedTitle;
+  /** When the widget rang the reminder before the import (epoch ms); absent if it did not arm one. */
+  earlyReminderAt?: number;
 }
+
+/**
+ * Whether the reminder the widget rang early stays armed at import: the task's own
+ * reminder is the same, still future time and nothing repeats. Any other case
+ * cancels the early ring, and the task's reminder comes from the app as usual.
+ */
+export const keepsEarlyReminder = (
+  earlyReminderAt: number,
+  task: { remindAt?: number },
+  hasRepeat: boolean,
+  nowMs: number,
+): boolean => !hasRepeat && task.remindAt === earlyReminderAt && earlyReminderAt > nowMs;
 
 export interface QuickAddContext {
   reminderCfg: ReminderConfig;

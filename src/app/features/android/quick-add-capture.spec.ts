@@ -10,6 +10,7 @@ import { ShortSyntaxConfig } from '../config/global-config.model';
 import { TaskReminderOptionId } from '../tasks/task.model';
 import {
   buildQuickAddTask,
+  keepsEarlyReminder,
   parseQuickAddPicks,
   parseQuickAddTitle,
   QuickAddPicks,
@@ -823,6 +824,33 @@ describe('buildQuickAddTask', () => {
       const { task } = await build('Call Anna');
 
       expect('priority' in task).toBeFalse();
+    });
+  });
+  describe('keepsEarlyReminder', () => {
+    const now = Date.UTC(2026, 11, 23, 12, 0);
+    const hourMs = 60 * 60 * 1000;
+    const later = now + hourMs;
+    const taskAt = (remindAt?: number): { remindAt?: number } => ({ remindAt });
+
+    it('keeps the early ring when the task reminder is the same future time', () => {
+      expect(keepsEarlyReminder(later, taskAt(later), false, now)).toBeTrue();
+    });
+
+    it('cancels the early ring when the time moved', () => {
+      expect(keepsEarlyReminder(later, taskAt(later + 60_000), false, now)).toBeFalse();
+    });
+
+    it('cancels the early ring when the task has no reminder', () => {
+      expect(keepsEarlyReminder(later, taskAt(undefined), false, now)).toBeFalse();
+    });
+
+    it('cancels the early ring when the task repeats', () => {
+      expect(keepsEarlyReminder(later, taskAt(later), true, now)).toBeFalse();
+    });
+
+    it('cancels the early ring when the time has already passed', () => {
+      expect(keepsEarlyReminder(now, taskAt(now), false, now)).toBeFalse();
+      expect(keepsEarlyReminder(now - 1, taskAt(now - 1), false, now)).toBeFalse();
     });
   });
 });

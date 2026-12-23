@@ -19,6 +19,7 @@ import com.superproductivity.superproductivity.CapacitorMainActivity
 import com.superproductivity.superproductivity.R
 import com.superproductivity.superproductivity.receiver.ReminderActionReceiver
 import com.superproductivity.superproductivity.receiver.ReminderAlarmReceiver
+import com.superproductivity.superproductivity.widget.QuickAddReminder
 
 /**
  * Simple helper for native reminder notifications.
@@ -69,6 +70,14 @@ object ReminderNotificationHelper {
     @VisibleForTesting
     internal fun silencedFlags(flags: Int): Int =
         (flags and Notification.FLAG_INSISTENT.inv()) or Notification.FLAG_ONLY_ALERT_ONCE
+
+    /**
+     * False for a quick add's reminder: it has no task in the app to open, and its
+     * notification shows no Done or Snooze, so a tap only opens the app.
+     */
+    @VisibleForTesting
+    internal fun opensTaskOnTap(reminderType: String): Boolean =
+        reminderType != QuickAddReminder.TYPE
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -313,7 +322,8 @@ object ReminderNotificationHelper {
         // Tapping notification opens app with task ID
         val contentIntent = Intent(context, CapacitorMainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("REMINDER_TASK_ID", relatedId)
+            // Without a task id the activity only opens the app (a quick add's reminder).
+            if (opensTaskOnTap(reminderType)) putExtra("REMINDER_TASK_ID", relatedId)
             putExtra("REMINDER_TYPE", reminderType)
         }
         val contentPendingIntent = PendingIntent.getActivity(
@@ -414,17 +424,23 @@ object ReminderNotificationHelper {
             })
             .setContentIntent(contentPendingIntent)
             .setAutoCancel(true)
-            .addAction(0, "Done", donePendingIntent)
-            .addAction(0, "Snooze 10m", snoozePendingIntent)
-            .addAction(0, "Snooze 1h", snooze1hPendingIntent)
             .setGroup(GROUP_KEY)
             .setOngoing(isOngoing)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(category)
 
+        // A quick add's reminder ring has no actions: it rings until a tap, the shade or the cap.
+        if (opensTaskOnTap(reminderType)) {
+            builder
+                .addAction(0, "Done", donePendingIntent)
+                .addAction(0, "Snooze 10m", snoozePendingIntent)
+                .addAction(0, "Snooze 1h", snooze1hPendingIntent)
+        }
+
         if (fullScreenPendingIntent != null) {
             // VISIBILITY_PUBLIC keeps the Done/Snooze actions usable directly on
-            // the lock screen, where this notification now appears.
+            // the lock screen, where this notification now appears (a quick add's
+            // reminder has none, so it only shows its title there).
             builder
                 .setFullScreenIntent(fullScreenPendingIntent, true)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

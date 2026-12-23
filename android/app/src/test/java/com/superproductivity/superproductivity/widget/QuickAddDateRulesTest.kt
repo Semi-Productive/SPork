@@ -4,7 +4,9 @@ import java.util.GregorianCalendar
 import java.util.Locale
 import java.util.TimeZone
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class QuickAddDateRulesTest {
@@ -278,6 +280,8 @@ class QuickAddDateRulesTest {
 
     @Test
     fun theLastDayOfAMonthStillGetsItsDayNumberLabel() {
+        assertTrue(QuickAddDays.isLastDayOfMonth("2026-02-28"))
         assertEquals("Every month on day 28", labels("2026-02-28")["MONTHLY_CURRENT_DATE"])
+        assertFalse(labels("2026-02-28").containsKey("NOPE"))
     }
 }
