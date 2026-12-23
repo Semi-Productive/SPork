@@ -450,6 +450,7 @@ describe('widget-today-extras selectors', () => {
       deadlineDay: null,
       deadlineWithTime: null,
       parentId: null,
+      nestedUnderId: null,
       subTaskIds: [],
       tagIds: [],
       ...partial,
