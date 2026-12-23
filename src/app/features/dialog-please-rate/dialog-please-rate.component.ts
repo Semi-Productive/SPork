@@ -45,8 +45,9 @@ export class DialogPleaseRateComponent {
   protected readonly discussionsUrl = DISCUSSIONS_URL;
   protected readonly contributingUrl = CONTRIBUTING_URL;
   // CONTRIBUTING.md links to GitHub Sponsors. This dialog isn't shown on iOS
-  // (native StoreReview card), but it is shown on macOS, where the link remains
-  // hidden alongside the identical Help-menu link.
+  // (native StoreReview card) or in the Mac App Store build, but it is shown in the
+  // direct-download macOS build and as the fallback on Google Play, where the link
+  // is hidden alongside the identical Help-menu link.
   protected readonly IS_DONATION_UI_RESTRICTED = IS_DONATION_UI_RESTRICTED;
 
   protected showFeedback(): void {

@@ -102,7 +102,8 @@ export const parseQuickAddPicks = (raw: unknown): QuickAddPicks => {
 
 /**
  * Parses a quick add's title as the add bar does, with relative dates resolved
- * against the time the task was typed. Undefined only if parsing failed.
+ * against the time the task was typed and typed time spent booked on the app's
+ * day then. Undefined only if parsing failed.
  */
 export const parseQuickAddTitle = async (
   title: string,
@@ -111,6 +112,7 @@ export const parseQuickAddTitle = async (
   tags: Tag[],
   projects: Project[],
   dateLocale: DateInputLocale,
+  startOfNextDayDiffMs: number,
 ): Promise<ParsedTitle | undefined> => {
   try {
     const result = await shortSyntax(
@@ -122,6 +124,7 @@ export const parseQuickAddTitle = async (
       'replace',
       true,
       dateLocale,
+      getLogicalDayOfTimestamp(createdAt, startOfNextDayDiffMs),
     );
     // shortSyntax returns nothing for a title without syntax
     return (
@@ -264,16 +267,22 @@ const buildRepeatCfg = (
 };
 
 /**
- * Time spent and deadline, as the add bar's submit sets them. The parser keys
- * time spent by the current day; it belongs to the day the title was typed.
+ * Time spent and deadline, as the add bar's submit sets them. Time spent belongs
+ * to the app's day when the title was typed, not the day of the import.
  */
-const typedExtras = ({ parsed, createdAt }: QuickAddCapture): Partial<Task> => {
+const typedExtras = (
+  { parsed, createdAt }: QuickAddCapture,
+  offsetMs: number,
+): Partial<Task> => {
   const { timeSpentOnDay, deadlineDay, deadlineWithTime, hasDeadlineTime } =
     parsed?.taskChanges ?? {};
   const spent = Object.values(timeSpentOnDay ?? {}).reduce((sum, ms) => sum + ms, 0);
   return {
     ...(spent
-      ? { timeSpentOnDay: { [getDbDateStr(createdAt)]: spent }, timeSpent: spent }
+      ? {
+          timeSpentOnDay: { [getLogicalDayOfTimestamp(createdAt, offsetMs)]: spent },
+          timeSpent: spent,
+        }
       : {}),
     ...(deadlineWithTime
       ? hasDeadlineTime === false
@@ -364,7 +373,7 @@ export const buildQuickAddTask = (
     timeEstimate: parsed?.taskChanges.timeEstimate || ctx.defaultEstimate,
     attachments: parsed?.attachments ?? [],
     ...scheduleFields({ day: startDay, time }, remindOption, offsetMs, !!repeat),
-    ...typedExtras(capture),
+    ...typedExtras(capture, offsetMs),
     projectId: resolveProjectId(capture, ctx),
     tagIds,
     ...(priority ? { priority } : {}),

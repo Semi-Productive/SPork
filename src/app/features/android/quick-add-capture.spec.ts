@@ -92,7 +92,7 @@ describe('parseQuickAddTitle', () => {
     title: string,
     cfg: ShortSyntaxConfig = CFG,
   ): ReturnType<typeof parseQuickAddTitle> =>
-    parseQuickAddTitle(title, CREATED_AT, cfg, [], [], DEFAULT_DATE_INPUT_LOCALE);
+    parseQuickAddTitle(title, CREATED_AT, cfg, [], [], DEFAULT_DATE_INPUT_LOCALE, 0);
 
   it('should resolve relative dates against createdAt', async () => {
     const result = await parse('Call Anna @tomorrow');
@@ -193,6 +193,7 @@ describe('buildQuickAddTask', () => {
       TAGS,
       PROJECTS,
       DEFAULT_DATE_INPUT_LOCALE,
+      offset,
     );
     return buildQuickAddTask(
       { title, createdAt, projectId, picks, parsed },
@@ -379,6 +380,17 @@ describe('buildQuickAddTask', () => {
     // on the day it was typed, not the day of the import
     expect(task.timeSpentOnDay).toEqual({ ['2026-01-15']: 10 * MIN });
     expect(task.timeSpent).toBe(10 * MIN);
+  });
+
+  it("should book typed time spent on the app's day when typed after midnight", async () => {
+    // 01:00 on Fri 16 Jan belongs to Thu 15 Jan with a 4h day start
+    const { task } = await build(
+      'Call Anna 10m/1h',
+      {},
+      { createdAt: at(16, 1), offset: 4 * HOUR },
+    );
+
+    expect(task.timeSpentOnDay).toEqual({ ['2026-01-15']: 10 * MIN });
   });
 
   it('should use the default estimate when none is typed', async () => {

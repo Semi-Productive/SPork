@@ -24,7 +24,13 @@
     },
     "B_UPDATE_AVAILABLE": {
       "DOWNLOAD": "Download",
-      "MSG": "A new version of SPork is available ({{version}})."
+      "DOWNLOADING": "Downloading version {{version}}…",
+      "FAILED": "The update did not work. You can install it from the download page instead.",
+      "LATER": "Later",
+      "MSG": "A new version of SPork is available ({{version}}).",
+      "READY": "Version {{version}} is ready. Super Productivity closes, installs it and opens again within a minute or two.",
+      "RESTART": "Restart now",
+      "UPDATE": "Update"
     },
     "CONTEXT_MENU": {
       "CHANGE_PROJECT_SETTINGS": "Change Project Settings",
@@ -100,7 +106,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Optional: getting started tips",
-      "NOTES": "Nothing here is required. Delete this task whenever you like.\n\n- **Today and Inbox**: Today shows what is planned for today. Tasks without a project of your own stay in Inbox. A task can appear in both lists.\n- **Projects**: group tasks by topic with the **+** next to **Projects** in the sidebar.\n- **Sync**: keep your data on several devices under **Settings → Sync & Backup**.\n- **Coming from Todoist or TickTick?** Import your tasks under **Settings → Sync & Backup → Import/Export**.\n- **Tours**: **Help → Quick tour** in the sidebar menu walks you through the basics on your own task, and **Help → How to** shows short syntax and keyboard navigation step by step. Close a tour whenever you like.\n- **Make it yours**: pick a theme or dark mode, and switch features like views, schedule, habits, focus mode or integrations on or off under **Settings → General**. Plugins add even more."
+      "NOTES": "Nothing here is required. Delete this task whenever you like.\n\n- **Today and Inbox**: Today shows what is planned for today. Tasks without a project of your own stay in Inbox. A task can appear in both lists.\n- **Projects**: group tasks by topic with the **+** next to **Projects** in the sidebar.\n- **Sync**: keep your data on several devices under **Settings → Sync & Backup**.\n- **Coming from Todoist, TickTick or Microsoft To Do?** Import your tasks under **Settings → Sync & Backup → Import/Export**.\n- **Tours**: **Help → Quick tour** in the sidebar menu walks you through the basics on your own task, and **Help → How to** shows short syntax and keyboard navigation step by step. Close a tour whenever you like.\n- **Make it yours**: pick a theme or dark mode, and switch features like views, schedule, habits, focus mode or integrations on or off under **Settings → General**. Plugins add even more."
     }
   },
   "F": {
@@ -318,6 +324,7 @@
       "BTN_FEEDBACK": "Give feedback",
       "BTN_LATER": "Maybe later",
       "BTN_RATE_APP_STORE": "Rate on App Store",
+      "BTN_RATE_MICROSOFT_STORE": "Rate on Microsoft Store",
       "BTN_RATE_PLAY_STORE": "Rate on Play Store",
       "BTN_STAR_GITHUB": "Star us on GitHub",
       "FEEDBACK_BACK": "Back",
@@ -1050,6 +1057,7 @@
       "VIEW_DAY": "View Day",
       "VIEW_MONTH": "View Month",
       "VIEW_WEEK": "View Week",
+      "CALENDAR_WEEK": "Calendar week",
       "NO_TASKS": "Currently there are no tasks. Please add some tasks via the plus (+) button in the top bar.",
       "NOW": "Now",
       "PLAN_END_DAY": "End of {{date}}",
@@ -1804,14 +1812,18 @@
       "ADD_TASK_BAR": {
         "ADD_BACK_VIEW_VALUES": "Add back",
         "ADD_EXISTING_TASK": "Add existing task \"{{taskTitle}}\"",
-        "CREATE_NEW_TAGS": "Create new tags",
+        "ADDS_TO_BOTTOM": "Adds to the end of the list",
+        "ADDS_TO_TOP": "Adds to the top of the list",
         "DEADLINE_BUTTON": "Deadline",
-        "DUE_BUTTON": "Schedule",
         "ESTIMATE_BUTTON": "Estimate",
         "HIDDEN_BY_VIEW": "Hidden by this view",
+        "NEW_TAG": "New tag “{{title}}”",
         "NO_SEARCH_MATCHES": "No matching tasks or issues",
         "NOTE_PLACEHOLDER": "Add a note… (Ctrl+Enter to add task)",
-        "PLACEHOLDER_CREATE": "A task title #tag @16:00 t25m",
+        "OR_TYPE": "or just type",
+        "OTHER_DAY": "Other day",
+        "OTHER_TIME": "Other time",
+        "PLACEHOLDER_CREATE": "Call Anna #family @3pm t15m",
         "PLACEHOLDER_SEARCH": "Add existing task or issues...",
         "REPEAT_BUTTON": "Repeat",
         "SEARCH_INFO": "Search issues and existing tasks to add here",
@@ -1822,9 +1834,7 @@
         "TOMORROW": "Tomorrow",
         "TOOLTIP_ADD_TASK": "Add task",
         "TOOLTIP_ADD_TO_BACKLOG": "Add to backlog",
-        "TOOLTIP_ADD_TO_BOTTOM": "Add to bottom (Ctrl+3)",
         "TOOLTIP_ADD_TO_TODAY": "Add to today",
-        "TOOLTIP_ADD_TO_TOP": "Add to top (Ctrl+3)",
         "TOOLTIP_CLEAR_DATE": "Clear date",
         "TOOLTIP_CLEAR_DEADLINE": "Clear deadline",
         "TOOLTIP_CLEAR_ESTIMATE": "Clear estimate",
@@ -1832,8 +1842,7 @@
         "TOOLTIP_CLEAR_REPEAT": "Clear repeat setting",
         "TOOLTIP_CLEAR_TAGS": "Clear tags",
         "TOOLTIP_DISABLE_SEARCH": "Disable issue search (Ctrl+1)",
-        "TOOLTIP_ENABLE_SEARCH": "Enable issue search (Ctrl+1)",
-        "TOOLTIP_NOTE": "Note (Ctrl+2)"
+        "TOOLTIP_ENABLE_SEARCH": "Enable issue search (Ctrl+1)"
       },
       "ADDITIONAL_INFO": {
         "ADD_ATTACHMENT": "Links & Files",
@@ -1893,6 +1902,7 @@
         "EDIT_SCHEDULED": "Reschedule",
         "ESTIMATE": "Estimate",
         "FOCUS_SESSION": "Start focus session",
+        "INDENT": "Nest under the task above",
         "MARK_DONE": "Mark as completed",
         "MARK_UNDONE": "Mark as not completed",
         "MARK_WONT_DO": "Won't do",
@@ -1910,6 +1920,7 @@
         "OPEN_ATTACH": "Attach file or link",
         "OPEN_ISSUE": "Open in browser",
         "OPEN_TIME": "Time tracking",
+        "OUTDENT": "Move out of the nested group",
         "REMOVE_DEADLINE": "Remove deadline",
         "REMOVE_FROM_MY_DAY": "Remove from Today",
         "REORDER": "Reorder",
@@ -2058,12 +2069,12 @@
         "CLEAR": "Clear selection",
         "D_CONFIRM_DELETE": {
           "MSG": {
-            "ONE": "Delete <strong>{{count}}</strong> task? Its subtasks are deleted too.",
-            "OTHER": "Delete <strong>{{count}}</strong> tasks? Subtasks are deleted too."
+            "ONE": "Delete <strong>{{count}}</strong> task? A main task's subtasks are deleted too.",
+            "OTHER": "Delete <strong>{{count}}</strong> tasks? Subtasks of main tasks are deleted too."
           },
           "MSG_PLAINSPACE": {
-            "ONE": "Delete <strong>{{count}}</strong> task? Its subtasks are deleted too. It is also deleted in Plainspace for everyone in the Space.",
-            "OTHER": "Delete <strong>{{count}}</strong> tasks? Subtasks are deleted too. Plainspace tasks among them are also deleted for everyone in their Space."
+            "ONE": "Delete <strong>{{count}}</strong> task? A main task's subtasks are deleted too. It is also deleted in Plainspace for everyone in the Space.",
+            "OTHER": "Delete <strong>{{count}}</strong> tasks? Subtasks of main tasks are deleted too. Plainspace tasks among them are also deleted for everyone in their Space."
           },
           "OK": "Delete"
         },
@@ -2153,9 +2164,12 @@
         "FOUND_RESTORE_FROM_ARCHIVE": "Restored task <strong>\"{{title}}\"</strong> related to issue from archive",
         "GO_TO_TASK": "Go to Task",
         "INPUT_TOO_LONG_VIA_APP_URI": "Task title or notes too long",
+        "INDENT_DEPTH": "Tasks nest up to three levels",
+        "INDENT_FIRST": "There is no subtask above to nest under",
         "MOVED_TO_ARCHIVE": "Moved {{nr}} tasks to archive",
         "MOVED_TO_PROJECT": "Moved task \"{{taskTitle}}\" to project \"{{projectTitle}}\"",
         "NOT_FOUND_VIA_APP_URI": "No matching task found for \"{{title}}\"",
+        "OUTDENT_NOT_NESTED": "This task isn't nested under another subtask",
         "PROJECT_NOT_FOUND_VIA_APP_URI": "Project not found — task \"{{title}}\" was not added",
         "REMINDER_ADDED": "Scheduled <strong>\"{{title}}\"</strong> at <strong>{{date}}</strong>",
         "REMINDER_DELETED": "Deleted reminder for task",
@@ -2348,8 +2362,10 @@
         "WEEKDAY": "Weekday",
         "WEEKDAY_REQUIRED": "Select at least one weekday"
       },
+      "PAUSE": "Pause",
       "PAUSE_ALL": "Pause all",
       "PREVIEW_HINT": "Preview of a recurring task: it can't be moved. To move only this day, click it and select \"Separate task\".",
+      "RESUME": "Resume",
       "RESUMES_ON": "Resumes on {{date}}",
       "SNACK_REPEAT_DIALOG_FAIL": "Could not open the recurring task dialog. To set it up, open the task's schedule and select Repeat.",
       "SNACK_REMINDER_THIS_OCCURRENCE": "Only this occurrence has a reminder {{reminder}}",
@@ -2658,7 +2674,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Views",
-      "BOARDS_HINT": "Saved views in the side menu. Each shows tasks from all projects by tag, project, due date or done state, in one or more columns, like a Kanban board.",
+      "BOARDS_HINT": "Saved views in the side menu. Each shows tasks from all projects by tag, project, due date or done state, in one or more columns, like a Kanban board or an Eisenhower matrix.",
       "DONATE_PAGE": "Donate page",
       "DONATE_PAGE_HINT": "Shows a menu entry with ways to support the development of the app.",
       "EXTEND_WITH_PLUGINS": "Find more features in Plugins",
@@ -2670,7 +2686,7 @@
       "HABITS_HINT": "Track recurring habits like exercise or reading with simple daily check-ins.",
       "HABITS_ON_WIDGET": "Habits on the widget",
       "HABITS_ON_WIDGET_HINT": "Show habits you check off once a day on Today widgets.",
-      "HELP": "Turn off what you don't use to keep the app simple. Turning a feature off hides it and stops what it does; your data stays.",
+      "HELP": "Switch on what you need and leave the rest off to keep the app simple. Switching a feature off hides it and stops what it does; your data stays.",
       "ISSUES_PANEL": "Issues panel",
       "ISSUES_PANEL_HINT": "A side panel to search and import issues from connected integrations like GitHub, Jira or GitLab.",
       "PLANNER": "Planner",
@@ -2848,11 +2864,14 @@
       "SYSTEM_SHORTCUTS": "Global Shortcuts (system-wide)",
       "TASK_ADD_ATTACHMENT": "Attach file or link",
       "TASK_ADD_SUB_TASK": "Add subtask",
+      "TASK_ADD_SUB_TASK_UNDER": "Add subtask under the focused task",
       "TASK_DELETE": "Delete task",
       "TASK_DUPLICATE": "Duplicate task",
       "TASK_EDIT_TAGS": "Edit tags",
       "TASK_EDIT_TITLE": "Edit title",
+      "TASK_INDENT": "Nest subtask under the one above",
       "TASK_MOVE_TO_PROJECT": "Open move task to project menu",
+      "TASK_OUTDENT": "Move nested subtask out of its group",
       "TASK_OPEN_CONTEXT_MENU": "Open task context menu",
       "TASK_OPEN_ESTIMATION_DIALOG": "Edit estimate/time spent",
       "TASK_SCHEDULE": "Schedule task",
@@ -3024,7 +3043,7 @@
       "NOTIFY_ON_DUE_DATE": "Show notifications for tasks planned for today",
       "TITLE": "Reminders",
       "USE_ALARM_STYLE_REMINDERS": "Use alarm-style reminders",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "When enabled, reminders use louder alarm sounds and more intrusive notifications. On desktop, a bell rings until you act on the reminder (at most 10 minutes) and the window comes to the front. On Android, the alarm sound plays once; change it in the app's notification settings under \"Reminders (Alarm)\". Recommended for critical reminders."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "When enabled, reminders use louder alarm sounds and more intrusive notifications. On desktop, a bell rings until you act on the reminder (at most 10 minutes) and the window comes to the front. On Android, the alarm sound repeats until you act on the reminder (for about 10 minutes at most); change the sound in the app's notification settings under \"Reminders (Alarm)\". Recommended for critical reminders."
     },
     "SCHEDULE": {
       "HELP": "Shows how your planned tasks play out over time. Open it from <a href='#/schedule'>Schedule</a> in the menu.",
@@ -3195,6 +3214,7 @@
     "EML_TOO_LARGE": "That email file is too large to import.",
     "ENTER_FOCUS_MODE": "Enter focus mode",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" disabled. Re-enable in App Features settings.",
+    "FEATURE_OFF_SNACK": "{{featureName}} is switched off.",
     "GO_TO_TASK_LIST": "Go to task list",
     "HABITS": "Habits",
     "HELP": "Help",
@@ -3230,6 +3250,7 @@
     "SETTINGS": "Settings",
     "SHARE_TASK_LIST_MARKDOWN": "Share Task List",
     "SHOW_TRACKED_TASK": "Show tracked task",
+    "SWITCH_FEATURE_ON": "Switch on",
     "SYNC_STATE": {
       "ERROR": "Sync problem — click to retry",
       "IN_SYNC": "In sync — click to sync now",
@@ -3272,8 +3293,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "Click + to add your first task",
-      "CREATE_TASK_TOUCH": "Tap + to add your first task",
       "DECLINED": "No problem. It's under Help → Quick tour whenever you like.",
       "INBOX_CHIP": "Tasks without a project of your own go to {{inboxIcon}} <b>Inbox</b>. This one is planned for today, so it shows here too.",
       "INBOX_CHIP_PHONE": "Tasks without a project of your own go to {{inboxIcon}} <b>Inbox</b>, under ☰. This one is planned for today, so it shows here too.",
@@ -3303,11 +3322,12 @@
       "DONE": "Done",
       "INTRO": "Switched off for now, to keep things calm:",
       "OPEN_SETTINGS": "Open settings ›",
-      "SYNC": "Your data stays on this device. Sync, backups and import from Todoist or TickTick are in Settings.",
+      "SYNC": "Your data stays on this device. Sync, backups and import from Todoist, TickTick or Microsoft To Do are in Settings.",
       "TITLE": "Want more?"
     }
   },
   "PDS": {
+    "ADD_NOTE": "Add a note about your end-of-day routine",
     "ADD_OPEN_TASKS_FROM_WEEK": "Add open tasks from this week",
     "ADD_TASKS_FROM_TODAY": "Add tasks from today",
     "ARCHIVED_TASKS": {
@@ -3330,6 +3350,7 @@
     "FOCUS_SUMMARY": "Focus Sessions",
     "NO_TASKS": "There are no tasks for this day",
     "PLAN_TOMORROW": "Plan",
+    "REMOVE_NOTE": "Remove the note",
     "REVIEW_TASKS": "Review",
     "ROUND_5M": "Round all tasks to 5 minutes",
     "ROUND_15M": "Round all tasks to 15 minutes",
@@ -3736,7 +3757,6 @@
   "WW": {
     "ADD_FIRST_TASK": "Add your first task",
     "ADD_MORE": "Add more",
-    "ADD_SCHEDULED_FOR_TOMORROW": "Add tasks planned for tomorrow ({{nr}})",
     "ADD_SECTION_TITLE": "Add Section",
     "SECTION_OPTIONS": "Section options",
     "DONE_TASKS": "Completed Tasks",

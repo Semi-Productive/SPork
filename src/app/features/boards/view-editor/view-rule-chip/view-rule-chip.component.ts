@@ -14,7 +14,6 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { MatDivider } from '@angular/material/divider';
 import { MatFormField } from '@angular/material/form-field';
-import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import {
@@ -49,6 +48,7 @@ import {
   withProjectToggled,
   withRuleValue,
 } from '../view-editor.util';
+import { isImeKeyEvent } from '../../../../util/is-ime-key-event';
 
 type ChipKind = 'select' | 'tags' | 'project' | 'flag';
 
@@ -74,7 +74,6 @@ const byTitle = <R>(rows: R[], text: string, title: (row: R) => string): R[] => 
   imports: [
     NgTemplateOutlet,
     MatIcon,
-    MatIconButton,
     MatMenu,
     MatMenuContent,
     MatMenuItem,
@@ -229,7 +228,7 @@ export class ViewRuleChipComponent {
    * the tag the filter names. Escape and Tab still close the menu.
    */
   onFilterKeydown(ev: KeyboardEvent): void {
-    if (ev.isComposing || ev.keyCode === 229) {
+    if (isImeKeyEvent(ev)) {
       ev.stopPropagation();
       return;
     }

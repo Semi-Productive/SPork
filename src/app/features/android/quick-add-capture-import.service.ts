@@ -50,6 +50,7 @@ export class QuickAddCaptureImportService {
       this._tags(),
       this._projects(),
       this._dateTimeFormatService.dateInputLocale(),
+      this._dateService.getStartOfNextDayDiffMs(),
     );
     return { ...capture, parsed };
   }
