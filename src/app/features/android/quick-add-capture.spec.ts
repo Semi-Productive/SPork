@@ -828,7 +828,8 @@ describe('buildQuickAddTask', () => {
   });
   describe('keepsEarlyReminder', () => {
     const now = Date.UTC(2026, 11, 23, 12, 0);
-    const later = now + 60 * 60 * 1000;
+    const hourMs = 60 * 60 * 1000;
+    const later = now + hourMs;
     const taskAt = (remindAt?: number): { remindAt?: number } => ({ remindAt });
 
     it('keeps the early ring when the task reminder is the same future time', () => {

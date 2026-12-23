@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { DateService } from '../../core/date/date.service';
 import { DEFAULT_DATE_INPUT_LOCALE } from '../../core/date-time-format/date-input-locale';
+import { CapacitorReminderService } from '../../core/platform/capacitor-reminder.service';
 import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { DEFAULT_GLOBAL_CONFIG } from '../config/default-global-config.const';
@@ -17,6 +18,7 @@ import { addNewTagsFromShortSyntax } from '../tasks/store/task.actions';
 import { DEFAULT_TASK, Task } from '../tasks/task.model';
 import { TaskService } from '../tasks/task.service';
 import { WorkContextType } from '../work-context/work-context.model';
+import { generateNotificationId } from './android-notification-id.util';
 import {
   hasQuickAddPicks,
   QuickAddCaptureImportService,
@@ -29,6 +31,7 @@ describe('QuickAddCaptureImportService', () => {
   let store: MockStore;
   let taskService: jasmine.SpyObj<TaskService>;
   let shortSyntaxCfg: () => unknown;
+  let reminderService: jasmine.SpyObj<CapacitorReminderService>;
 
   const setProjects = (...projects: Partial<Project>[]): void => {
     store.overrideSelector(selectAllProjects, projects as Project[]);
@@ -50,6 +53,7 @@ describe('QuickAddCaptureImportService', () => {
     title: string,
     picks: object,
     projectId?: string,
+    earlyReminderAt?: number,
   ): Promise<void> => {
     const capture = await service.withParsedTitle({
       id,
@@ -57,9 +61,23 @@ describe('QuickAddCaptureImportService', () => {
       createdAt,
       picks,
       projectId,
+      earlyReminderAt,
     });
     service.createTask(capture);
   };
+  /** The reminder time the import gives a capture with these picks and title. */
+  const remindAtOf = async (
+    title: string,
+    picks: object,
+  ): Promise<number | undefined> => {
+    await importCapture(title, picks);
+    const remindAt = addedTasks()[0].task.remindAt;
+    (store.dispatch as jasmine.Spy).calls.reset();
+    return remindAt;
+  };
+  const FUTURE_DAY = '2030-01-20';
+  const PAST_DAY = '2026-01-20';
+  const PICKS_15 = { day: FUTURE_DAY, time: '15:00', remindOption: 'AtStart' };
 
   beforeEach(() => {
     taskService = jasmine.createSpyObj('TaskService', ['createNewTaskWithDefaults']);
@@ -73,10 +91,16 @@ describe('QuickAddCaptureImportService', () => {
       }),
     );
     shortSyntaxCfg = () => DEFAULT_GLOBAL_CONFIG.shortSyntax;
+    // created before the module is configured: its provider takes the value then
+    reminderService = jasmine.createSpyObj('CapacitorReminderService', [
+      'cancelReminder',
+    ]);
+    reminderService.cancelReminder.and.resolveTo(true);
     TestBed.configureTestingModule({
       providers: [
         provideMockStore(),
         { provide: TaskService, useValue: taskService },
+        { provide: CapacitorReminderService, useValue: reminderService },
         {
           provide: GlobalConfigService,
           useValue: {
@@ -336,5 +360,71 @@ describe('QuickAddCaptureImportService', () => {
     expect(action.isIgnoreShortSyntax).toBeFalse();
     expect(action.task.title).toBe('Read +Work');
     expect(action.task.priority).toBe(3);
+  });
+
+  describe('the reminder the widget rang early', () => {
+    it('should keep it when the task keeps the same future reminder', async () => {
+      const remindAt = await remindAtOf('Call Anna', PICKS_15);
+
+      await importCapture('Call Anna', PICKS_15, undefined, remindAt);
+
+      expect(reminderService.cancelReminder).not.toHaveBeenCalled();
+    });
+
+    it('should cancel it when a typed time moved the reminder', async () => {
+      const remindAt = await remindAtOf('Call Anna', PICKS_15);
+
+      await importCapture('Call Anna @5pm', PICKS_15, undefined, remindAt);
+
+      expect(reminderService.cancelReminder).toHaveBeenCalledOnceWith(
+        generateNotificationId(id),
+      );
+    });
+
+    it('should cancel it when a repeat is picked', async () => {
+      // a repeat has no reminder time of its own; the widget rang at the one-off time
+      const picks = { ...PICKS_15, repeat: 'DAILY' };
+      const remindAt = await remindAtOf('Call Anna', PICKS_15);
+
+      await importCapture('Call Anna', picks, undefined, remindAt);
+
+      expect(reminderService.cancelReminder).toHaveBeenCalledOnceWith(
+        generateNotificationId(id),
+      );
+    });
+
+    it('should cancel it when its time has already passed', async () => {
+      const picks = { day: PAST_DAY, time: '15:00', remindOption: 'AtStart' };
+      const remindAt = await remindAtOf('Call Anna', picks);
+
+      await importCapture('Call Anna', picks, undefined, remindAt);
+
+      expect(reminderService.cancelReminder).toHaveBeenCalledOnceWith(
+        generateNotificationId(id),
+      );
+    });
+
+    it('should not cancel anything for a capture without an early reminder', async () => {
+      await importCapture('Call Anna', PICKS_15);
+
+      expect(reminderService.cancelReminder).not.toHaveBeenCalled();
+    });
+
+    it('should cancel before the task is added, so the new reminder is not removed', async () => {
+      const remindAt = await remindAtOf('Call Anna', PICKS_15);
+      const order: string[] = [];
+      reminderService.cancelReminder.and.callFake(() => {
+        order.push('cancel');
+        return Promise.resolve(true);
+      });
+      (store.dispatch as jasmine.Spy).and.callFake((action: { type: string }) => {
+        order.push(action.type);
+      });
+
+      await importCapture('Call Anna @5pm', PICKS_15, undefined, remindAt);
+
+      expect(order[0]).toBe('cancel');
+      expect(order.indexOf(TaskSharedActions.addTask.type)).toBeGreaterThan(0);
+    });
   });
 });

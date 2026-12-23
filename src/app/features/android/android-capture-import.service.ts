@@ -37,6 +37,8 @@ export interface AndroidCapture {
   picks?: unknown;
   /** Added in memory for a capture with picks; absent if parsing failed. */
   parsed?: ParsedTitle;
+  /** The reminder the widget rang early (epoch ms); see quick-add-capture.ts. */
+  earlyReminderAt?: number;
 }
 
 /** The native bridge methods backed by CaptureInbox.kt. */
