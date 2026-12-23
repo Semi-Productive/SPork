@@ -20,7 +20,7 @@ import { DataInitStateService } from '../../../core/data-init/data-init-state.se
 import { SimpleCounter } from '../../simple-counter/simple-counter.model';
 import { isSimpleCompletionHabit } from '../../simple-counter/habit-rules.util';
 import { isDBDateStr } from '../../../util/get-db-date-str';
-import { waitUntilOutsideSyncWindow } from './widget.effects';
+import { waitUntilOutsideSyncWindow } from '../../../util/wait-until-outside-sync-window';
 
 /**
  * Applies habit ticks queued by the Android home-screen widget.
