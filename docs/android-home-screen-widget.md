@@ -303,6 +303,32 @@ deferred by Doze, so the move to a new day can lag its boundary by that much. A
 pre-`validUntil` snapshot cannot be classified as stale until the widget
 re-renders.
 
+## Reminder before the import
+
+A quick add with a time and a reminder can ring before the app imports it. The
+sheet decides when it saves the capture (`QuickAddSheetActivity.save`, with the
+pure rules in `QuickAddReminder`):
+
+- It arms only when reminders are on, notifications are allowed and the trigger
+  is still in the future. The capture then stores the time as `earlyReminderAt`.
+- The alarm is a `QUICK_ADD` reminder under the capture's notification id
+  (`generateNotificationId(captureId)`), so the app can find it again.
+- A `QUICK_ADD` notification has no Done or Snooze action, and a tap only opens
+  the app. Alarm style keeps its insistent sound and the 10-minute cap.
+- With a repeat it arms only when the first instance is the picked day, and a
+  lead longer than an hour is capped at an hour.
+- At import, the ring stays when the task has the same future reminder and no
+  repeat: the app's own reminder for the task then replaces it under the same
+  id. Otherwise `createTask` cancels it before the task is added, so a new task
+  reminder is never removed.
+- The receiver and the alarm store are unchanged, so the ring is re-armed after a
+  reboot like any other reminder.
+
+Check these on a phone, since the JVM and E2E tests cover the decisions and not
+the alarm: it rings at the picked time with the screen off, in both normal and
+alarm style; a tap opens the app; with reminders off or notifications blocked
+it does not ring.
+
 ## Deliberate limitations
 
 - No undo or per-task deep link.
@@ -319,6 +345,14 @@ re-renders.
   last snapshot's list labelled outdated.
 - A reminder notification's "Done" (`ReminderDoneQueue`) is not shown on the
   widget until the app has applied it.
+- A quick add's early reminder only opens the app and shows the raw title. It
+  rings at the picked time even when typed syntax moves the time, and the import
+  then cancels it. With a repeat it is cancelled at import, and the app arms the
+  instance's reminder.
+- With SuperSync on, the early reminder waits for one server check before it
+  rings.
+- Restoring a phone backup can bring back an early reminder whose capture is
+  gone. It rings once and opens the app.
 - Cross-client freshness while the app is dead requires a separate background
   sync design. The reminder worker's cursor is not an authoritative app-state
   cursor; see
