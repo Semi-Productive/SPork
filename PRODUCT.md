@@ -44,7 +44,7 @@ SPork is all of Super Productivity, private and offline, plus changes made for o
 
 **Today:** SPork works the same as upstream, except:
 
-- It has its own identity, and its feedback links and update check point to SPork.
+- It has its own identity, and its feedback links and update check point to SPork. Its Windows app doesn't update itself.
 - A new install starts on the Korea theme, in dark mode, with the donate page off.
 - The Android widget hides completed tasks, and a task added with its "+" (title, date, time, reminder, repeat, project, tags and priority) can be ticked off before the app runs.
 - Ticking a task on the Android widget stops its reminders, even before the app runs.
