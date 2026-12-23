@@ -439,7 +439,8 @@ object ReminderNotificationHelper {
 
         if (fullScreenPendingIntent != null) {
             // VISIBILITY_PUBLIC keeps the Done/Snooze actions usable directly on
-            // the lock screen, where this notification now appears.
+            // the lock screen, where this notification now appears (a quick add's
+            // reminder has none, so it only shows its title there).
             builder
                 .setFullScreenIntent(fullScreenPendingIntent, true)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
