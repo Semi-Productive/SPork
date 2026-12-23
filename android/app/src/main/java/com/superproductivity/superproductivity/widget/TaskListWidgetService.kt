@@ -9,6 +9,9 @@ import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import com.superproductivity.superproductivity.App
 import com.superproductivity.superproductivity.R
+import com.superproductivity.superproductivity.service.BackgroundReminderSettingsStore
+import org.json.JSONObject
+import java.util.TimeZone
 
 class TaskListWidgetService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
@@ -60,7 +63,8 @@ private class TaskListRemoteViewsFactory(
                 source,
                 WidgetDoneQueue.peekDoneTapTimes(context),
                 nowMs,
-                captures
+                captures,
+                shownDay(json, nowMs)
             )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to parse widget data", e)
@@ -74,7 +78,8 @@ private class TaskListRemoteViewsFactory(
                     null,
                     WidgetDoneQueue.peekDoneTapTimes(context),
                     nowMs,
-                    captures
+                    captures,
+                    shownDay("{}", nowMs)
                 )
             } catch (fallback: Exception) {
                 Log.e(TAG, "Failed to list pending quick adds", fallback)
@@ -98,6 +103,18 @@ private class TaskListRemoteViewsFactory(
                 listOfNotNull(WidgetRow.MoreTasks.takeIf { hasMore })
         }
     }
+
+    /** The day Today lists pending quick adds up to ([PendingQuickAddRouting]). */
+    private fun shownDay(json: String, nowMs: Long): String = QuickAddDays.today(
+        try {
+            JSONObject(json)
+        } catch (e: Exception) {
+            null
+        },
+        BackgroundReminderSettingsStore.get(context).startOfNextDayDiffMs,
+        nowMs,
+        TimeZone.getDefault()
+    )
 
     /**
      * A Today widget's rows: quick adds, habits, overdue block, tasks. Habits and

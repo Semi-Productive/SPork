@@ -911,6 +911,72 @@ class WidgetDataTest {
         assertEquals("#ff0000", tasks[1].projectColor)
     }
 
+    private val pickedSnapshot =
+        """
+        {"v":1,"dayStr":"2026-07-18","tasks":[{"id":"t1","title":"Task one","isDone":false}],
+         "overdue":[{"id":"o1","title":"Late","isDone":false}],
+         "projectColors":{"p1":"#00ff00"},
+         "projects":[{"id":"p1","title":"Work","tasks":[{"id":"t2","title":"Two","isDone":false}]}],
+         "tags":[{"id":"g1","title":"Errands","tasks":[{"id":"t3","title":"Three","isDone":false}]}]}
+        """.trimIndent()
+
+    @Test
+    fun aQuickAddWithPicksIsListedByItsPicks() {
+        val caps =
+            """
+            [{"id":"today","title":"A","picks":{"day":"2026-07-18"}},
+             {"id":"later","title":"B","picks":{"day":"2026-07-19"}},
+             {"id":"nodate","title":"C","projectId":"p1","picks":{"tagIds":["g1"]}}]
+            """.trimIndent()
+        fun ids(source: WidgetSource?) = WidgetData.parse(
+            pickedSnapshot, selectedSource = source, capturesJson = caps, shownDay = "2026-07-18"
+        ).filter { it.isQuickAdd }.map { it.id }
+        assertEquals(listOf("today"), ids(null))
+        assertEquals(listOf("nodate"), ids(WidgetSource.Project("p1")))
+        assertEquals(listOf("nodate"), ids(WidgetSource.Tag("g1")))
+        assertTrue(ids(WidgetSource.Overdue).isEmpty())
+    }
+
+    @Test
+    fun aQuickAddRowCarriesItsProjectForTheDot() {
+        val tasks = WidgetData.parse(
+            pickedSnapshot,
+            capturesJson = """[{"id":"c","title":"A","projectId":"p1","picks":{"day":"2026-07-18"}}]""",
+            shownDay = "2026-07-18"
+        )
+        assertEquals("#00ff00", tasks.first { it.id == "c" }.projectColor)
+    }
+
+    @Test
+    fun aQuickAddAmongTheOverdueRowsIsNotListedAgain() {
+        // Imported with a passed day and not yet acknowledged: Today's overdue block shows it.
+        val tasks = WidgetData.parse(
+            pickedSnapshot,
+            capturesJson = """[{"id":"o1","title":"Late","picks":{"day":"2026-07-17"}}]""",
+            shownDay = "2026-07-18"
+        )
+        assertTrue(tasks.none { it.isQuickAdd })
+    }
+
+    @Test
+    fun aQuickAddAmongTheDayTasksIsNotListedAgainWithPicks() {
+        val tasks = WidgetData.parse(
+            pickedSnapshot,
+            capturesJson = """[{"id":"t1","title":"Task one","picks":{"day":"2026-07-18"}}]""",
+            shownDay = "2026-07-18"
+        )
+        assertEquals(listOf("t1"), tasks.map { it.id })
+    }
+
+    @Test
+    fun theShownDayComesFromTheSnapshotWhenNotGiven() {
+        val caps = """[{"id":"c","title":"A","picks":{"day":"2026-07-18"}}]"""
+        assertEquals(
+            listOf("c", "t1"),
+            WidgetData.parse(pickedSnapshot, nowMs = 1L, capturesJson = caps).map { it.id }
+        )
+    }
+
     @Test
     fun aQuickAddWhoseTaskIsDoneAndHiddenIsNotListedAgain() {
         // Imported done, not yet acknowledged, and outside any grace: the task is

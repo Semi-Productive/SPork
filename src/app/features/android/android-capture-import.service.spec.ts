@@ -26,6 +26,7 @@ import { WorkContextType } from '../work-context/work-context.model';
 import { TODAY_TAG } from '../tag/tag.const';
 import { selectProjectFeatureState } from '../project/store/project.selectors';
 import { Project } from '../project/project.model';
+import { QuickAddCaptureImportService } from './quick-add-capture-import.service';
 
 describe('AndroidCaptureImportService', () => {
   const id = '7DCC80FA-577A-4D99-B16E-15D4B8787B62';
@@ -41,6 +42,7 @@ describe('AndroidCaptureImportService', () => {
   let acknowledge: jasmine.Spy<(id: string) => boolean>;
   /** Undefined: an APK without share capture. */
   let shares: string | null | undefined;
+  let quickAdd: jasmine.SpyObj<QuickAddCaptureImportService>;
 
   const setup = (withInbox = true): void => {
     TestBed.configureTestingModule({
@@ -62,6 +64,7 @@ describe('AndroidCaptureImportService', () => {
           ],
         }),
         { provide: TaskService, useValue: taskService },
+        { provide: QuickAddCaptureImportService, useValue: quickAdd },
         {
           provide: DataInitStateService,
           useValue: { isAllDataLoadedInitially$: loaded },
@@ -116,6 +119,8 @@ describe('AndroidCaptureImportService', () => {
       title: title as string,
       projectId: INBOX_PROJECT.id,
     }));
+    quickAdd = jasmine.createSpyObj('QuickAdd', ['withParsedTitle', 'createTask']);
+    quickAdd.withParsedTitle.and.callFake(async (c) => c);
     flush = jasmine.createSpyObj('Flush', ['flushPendingWrites']);
     flush.flushPendingWrites.and.resolveTo();
     capture = jasmine.createSpyObj('Capture', ['hasUnrecoveredPersistFailure']);
@@ -299,6 +304,23 @@ describe('AndroidCaptureImportService', () => {
     pending = '["Buy milk"';
     const corrupt = await service.importPending().catch((err: unknown) => err);
     expect(getCaptureImportErrorReason(corrupt)).toBe('SyntaxError');
+  });
+
+  // SPork: the quick add sheet's captures are QuickAddCaptureImportService's
+  it('hands captures with picks to the quick add import', async () => {
+    loaded.next(true);
+    pending = JSON.stringify([
+      { v: 1, id, title: 'Picked', createdAt: 0, picks: {} },
+      { v: 1, id: id2, title: 'Typed', createdAt: 1 },
+    ]);
+
+    expect(await service.importPending()).toBe(2);
+    expect(quickAdd.withParsedTitle).toHaveBeenCalledTimes(2);
+    expect(quickAdd.createTask).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({ id, picks: {} }),
+    );
+    expect(addedTasks().map((a) => a.task.id)).toEqual([id2]);
+    expect(acknowledge.calls.allArgs()).toEqual([[id], [id2]]);
   });
 
   describe('shares', () => {

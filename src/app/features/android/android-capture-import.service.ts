@@ -20,6 +20,11 @@ import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { TODAY_TAG } from '../tag/tag.const';
 import { WorkContextType } from '../work-context/work-context.model';
 import { selectProjectFeatureState } from '../project/store/project.selectors';
+import { ParsedTitle } from './quick-add-capture';
+import {
+  hasQuickAddPicks,
+  QuickAddCaptureImportService,
+} from './quick-add-capture-import.service';
 
 /** One entry of the native `CaptureInbox` (see CaptureInbox.kt). */
 export interface AndroidCapture {
@@ -28,6 +33,10 @@ export interface AndroidCapture {
   createdAt: number;
   /** Set by the quick add of a project widget (QuickAddActivity.EXTRA_PROJECT_ID). */
   projectId?: string | null;
+  /** Set by the quick add sheet; see quick-add-capture.ts. */
+  picks?: unknown;
+  /** Added in memory for a capture with picks; absent if parsing failed. */
+  parsed?: ParsedTitle;
 }
 
 /** The native bridge methods backed by CaptureInbox.kt. */
@@ -115,6 +124,7 @@ export class AndroidCaptureImportService {
   private _store = inject(Store);
   private _globalConfig = inject(GlobalConfigService);
   private _projectState = this._store.selectSignal(selectProjectFeatureState);
+  private _quickAdd = inject(QuickAddCaptureImportService);
 
   /**
    * Must be called serially (startup and resume).
@@ -132,7 +142,9 @@ export class AndroidCaptureImportService {
         if (json === null) {
           throw new Error(CAPTURE_IMPORT_ERR.READ);
         }
-        return parseCaptures(json);
+        return Promise.all(
+          parseCaptures(json).map((c) => this._quickAdd.withParsedTitle(c)),
+        );
       },
       isValid: () => true,
       // As if typed into the add bar of the widget's context (short syntax
@@ -143,6 +155,10 @@ export class AndroidCaptureImportService {
       // not pick for the capture. A project deleted or archived since the
       // capture falls back to Today, so the title is never lost.
       createTask: (capture) => {
+        if (hasQuickAddPicks(capture)) {
+          this._quickAdd.createTask(capture);
+          return;
+        }
         const projectId = this._usableProjectId(capture.projectId);
         const workContextType = projectId ? WorkContextType.PROJECT : WorkContextType.TAG;
         const workContextId = projectId ?? TODAY_TAG.id;

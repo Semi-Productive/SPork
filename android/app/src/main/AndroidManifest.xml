@@ -131,6 +131,19 @@
       android:theme="@style/AppTheme.QuickAdd"
       android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
 
+    <!-- The widget's "+": the quick add sheet. QuickAddActivity stays for widgets drawn before
+         the update, until the app redraws them. -->
+    <activity
+      android:name=".widget.QuickAddSheetActivity"
+      android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
+      android:excludeFromRecents="true"
+      android:exported="false"
+      android:label="@string/quick_add_title"
+      android:noHistory="true"
+      android:taskAffinity=""
+      android:theme="@style/AppTheme.QuickAddSheet"
+      android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
+
     <!-- All new Super-Productivity main activity, based on Capacitor to support offline use -->
     <activity
       android:name=".CapacitorMainActivity"

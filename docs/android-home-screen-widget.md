@@ -110,18 +110,30 @@ the relaunch after a package update, does not repeat the navigation.
   `BIND_APPWIDGET` permission; external apps must not be able to complete
   tasks. Leaving the click actions out of the intent filter is not enough: a
   filter does not stop an explicit intent.
-- The header's "+" opens `QuickAddActivity`, a dialog over the home screen
-  that writes the typed title to `CaptureInbox` (like a share) and finishes.
-  Angular imports it on its next start or resume as one `addTask` with short
-  syntax applied: into the widget's project when the "+" belongs to a project
-  widget (the capture carries `projectId`), otherwise into Today, also from
-  a tag or Overdue widget (a capture carries no tag; those widgets list no
-  pending captures, so the dialog says that the task goes to Today). A project
-  deleted or archived before the import falls back to Today. Like checkbox
+- The header's "+" opens `QuickAddSheetActivity`, a sheet docked above the
+  keyboard (600 dp wide at most) with the title field and four chips: Date,
+  Project, Tags and Priority. Add writes the title and the chosen `picks` to
+  `CaptureInbox` (like a share) and finishes. Angular imports it on its next
+  start or resume as one `addTask` with short syntax applied, and what the title
+  types wins over a chip. The chips start from the widget that opened the sheet
+  (`QuickAddSheetRules.startingPicks`, using the snapshot's lists): Today widget,
+  Today; project widget, that project with no date; tag widget, that tag with
+  no date; Overdue widget, Today. A widget not listed falls back to Today, and
+  so does a snapshot without lists (the Project chip then says "Default
+  project"). The Project list includes the hidden default project. A picked
+  project deleted or archived before the import falls back to the default
+  project (see the import below). Like checkbox
   taps, it never touches the snapshot: the renderer lists not-yet-imported
-  title captures above the snapshot rows (`WidgetData.withPendingCaptures`,
-  raw title), each only on widgets showing its target.
-  This is a fact of the capture contract, not membership computed natively.
+  captures above the snapshot rows (`WidgetData.withPendingCaptures`, raw
+  title), each only on widgets showing its target (see the routing below). The
+  Date dialog offers Today, Tomorrow, Next week, Next month, a calendar, a
+  time, a reminder and a repeat, and No date. Changes apply as they are made.
+  A time or a repeat picked without a day sets today; No date clears the day,
+  time, reminder and repeat. While a repeat is picked the reminder lists no
+  lead over 1 hour (#11816), and a longer one becomes 1 hour. The rules are
+  `QuickAddDateRules`; they write the `time`, `remindOption` and `repeat`
+  picks. `QuickAddActivity`, the old title-only dialog, stays in the manifest
+  for widgets drawn before the update.
 - The capture id becomes the task id, so a not-yet-imported quick add's
   checkbox works like any other: the tap goes to `WidgetDoneQueue`, and the row
   is overlaid, kept and dropped by the same rules as a snapshot row. Angular's
@@ -134,15 +146,70 @@ the relaunch after a package update, does not repeat the navigation.
   If the app stops before that drain, the next start's drain applies the tap.
   Once neither the capture nor its task exists (the task was deleted first), the
   target is acknowledged and dropped like a tap on any deleted task.
-- Leaving the dialog without Add or Cancel (another app, back, a tap outside)
-  keeps the typed title in `QuickAddDraft`, a file outside backups, and the next
-  "+" shows it again. There is one draft for all widgets, and it goes where that
-  "+" goes.
+- A capture may carry a `picks` object next to `projectId`: `day`
+  (`YYYY-MM-DD`), `time` (`HH:MM`), `remindOption`, `repeat` (one of the
+  app's eight presets, never custom), `tagIds` and `priority` (1 Low, 2
+  Medium, 3 High). The new sheet writes it on every capture, possibly
+  as `{}` (No date, nothing picked); a capture without it is an old title-only
+  capture and is imported as before. Unset fields are left out, never written
+  as null. `day` is a logical day and `time` its clock time; the import converts
+  them with the offset in force at import, not the one at capture.
+- The import applies picks like the add bar's submit, through
+  `src/app/features/android/quick-add-capture.ts`. What the title types wins for
+  date and time (a time alone keeps a picked day after the day it was
+  typed, otherwise it takes the next such time), project and priority. Typed and picked tags are
+  combined, never `TODAY`. No date is honoured, also in the Today context. The
+  picked reminder option, else the default, goes on the final time, whether
+  picked or typed; a task without a time gets none. A timed task that does not
+  repeat is then scheduled with `scheduleTaskWithTime`, as the add bar does. That
+  changes nothing in the task, but a calendar's auto time block and the
+  "Scheduled" snack follow that action, not `addTask`. A picked project that is
+  gone or archived falls back to the default project, or the Inbox when that is
+  gone too, and keeps the picked day; a picked tag that is gone is dropped. Picks that fail to parse are dropped
+  one by one. A repeat comes from what the title types (a preset or an
+  interval such as `@every 3 days`), else from the pick. The import builds the
+  repeat config as the add bar does, anchored on the final day, and dispatches
+  it with the task in the same import. A repeating task gets no reminder of its
+  own: the config carries it. A timed repeat whose day has already passed is
+  imported on that day unchanged; the app's own repeat rule then moves it to
+  today at its time. An untimed one stays overdue on its day. When an upstream
+  merge touches the add bar's submit code, compare it with that file.
+- A rotation keeps the sheet open as it was, an open picker included. A
+  dark-mode switch keeps the title and the picks, but closes an open picker.
+  Leaving it without Add or Cancel (another app, back, a tap outside) keeps the
+  typed title, the project and every pick in
+  `QuickAddDraft` (`quick-add-draft.json`, a file outside backups, written
+  atomically), and the next "+" restores them in place of that widget's starting
+  picks. Picks alone are kept when they differ from the starting picks of the
+  widget it was opened from. There is one draft for all widgets, and it goes
+  where that "+" goes. On restore, tags the snapshot no longer lists are dropped
+  and an unlisted project is reset to the default project; a day that has
+  passed becomes today (no earlier day can be picked), except with a repeat,
+  whose weekday or date is anchored on it. Add with an empty title leaves the
+  sheet like Home, so only Cancel discards a draft. A draft file that cannot be
+  read counts as no draft. A text-only
+  `quick-add-draft.txt` from an older build reads as a draft without picks and is
+  deleted on the next save. The old text-only dialog keeps writing text-only
+  drafts.
 - Android only: the snapshot may carry `habits` (and `habits` on each `nextDays`
   entry): `{ id, title, isDone }` for the habits a Today widget lists that day.
   The field is missing when habits are off for the widget (Habits or "Habits on
   the widget" switched off) and in snapshots from older apps; older APKs ignore
   it. iOS pushes the plain widget data without it.
+- Android only: the snapshot may carry `quickAdd`
+  (`WidgetQuickAddConfig`): `firstDayOfWeek` (0 is Sunday), `defaultRemindOption`
+  (a `TaskReminderOptionId`) and `defaultProject` (`{ id, title }`, sent with its
+  title because a hidden default project is not among the listed projects).
+  `QuickAddConfig` reads it with defaults: Monday, `AtStart`, also for an
+  unknown option id, and no default project. It is missing in a snapshot from
+  an older app, and older APKs ignore it. The start-of-day offset is not part of
+  it; see [Day and freshness semantics](#day-and-freshness-semantics).
+- A not-yet-imported quick add with `picks` is listed by those picks
+  (`PendingQuickAddRouting`), following where the import files the task: a Today
+  widget lists it when a day is picked and that day is on or before the widget's
+  day, a project widget when its `projectId` is the widget's project, a tag
+  widget when the picked `tagIds` include the tag, an Overdue widget never. A
+  capture without `picks` keeps the old routing.
 - A Today widget lists its rows in this order: pending quick adds, habits, the
   overdue block, the snapshot's tasks, then the "more tasks" row. Project, tag
   and Overdue widgets list no habits and no overdue block. A snapshot past its
@@ -183,7 +250,17 @@ Angular supplies `dayStr` and `validUntil`. Native code judges staleness only as
 `now >= validUntil`; it must not reproduce logical-day offsets, recurring-task
 materialization, overdue carry-over, or virtual `TODAY_TAG` membership. `dayStr`
 is a label and, on Android, the day a habit tick names; native compares it as a
-string and never uses it for staleness.
+string and never uses it for staleness. The one other use is the pending quick
+adds a Today widget lists: a capture whose picked day is "on or before" the
+widget's day is listed, by comparing `YYYY-MM-DD` strings, which is still no
+date math.
+
+One named exception to "native does no date math": for quick add picks, native
+applies the start-of-day offset it already mirrors for the
+reminder worker to find the widget's day (`QuickAddDays.today`) and to tell
+whether the next full hour is still on it, the date dialog's default time
+(`QuickAddDateRules.defaultTime`). It never uses it to judge the snapshot's list
+or staleness.
 
 So that a Today widget survives a day change without the app (#11944), Angular
 also supplies `nextDays`: the Today list of each of the next seven days as far as
@@ -227,13 +304,15 @@ re-renders.
 
 ## Deliberate limitations
 
-- No undo or per-task deep link. Quick add takes a title only (short syntax
-  covers project, tags and dates).
+- No undo or per-task deep link.
 - A widget lists open tasks only; a task checked there disappears after five
   seconds. Undo it later from the app's done list. A list whose tasks are all
   done says "No tasks".
 - Archived projects and projects hidden from the menu are not selectable.
 - Native widget chrome is English-only and uses fixed styling.
+- The quick add sheet's repeat offers the app's eight presets, not Custom: set
+  a custom repeat in the app afterwards. Its labels are English, with weekday
+  and date names in the device language.
 - At most 20 tasks are rendered. The row for left-out tasks gives no count.
 - After more than seven days without the app running, a Today widget shows the
   last snapshot's list labelled outdated.

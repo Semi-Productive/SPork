@@ -91,7 +91,8 @@ object WidgetTodayRows {
     /**
      * The day a habit tick would be for right now: the active day's `dayStr`, or
      * null when the snapshot is outdated or names no day. The provider compares a
-     * tapped row's day with it; a plain string equality, native does no date math.
+     * tapped row's day with it; a plain string equality, native does no date math. Pending quick adds use a
+     * day as well, "on or before" ([PendingQuickAddRouting]).
      */
     fun currentHabitDay(json: String, nowMs: Long): String? {
         // parseMeta gives no day for an unreadable blob or an unsupported version.

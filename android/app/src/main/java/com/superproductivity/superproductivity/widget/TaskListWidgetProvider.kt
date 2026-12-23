@@ -591,19 +591,14 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_empty, openSourcePendingIntent)
             views.setOnClickPendingIntent(R.id.widget_tracking_row, openAppPendingIntent)
 
-            // "+" → quick add dialog; the app itself stays closed. The capture goes
-            // to this widget's project, or to Today (also from a tag or Overdue
-            // widget: a capture carries no tag, so the dialog then says where the
-            // task goes). One PendingIntent per widget (request code), so each keeps
-            // its own extras.
-            val quickAddIntent = Intent(context, QuickAddActivity::class.java).apply {
+            // "+" → the quick add sheet; the app itself stays closed. The sheet starts
+            // from this widget's list (WidgetSource.encode; absent for Today) and the
+            // capture carries its picks. One PendingIntent per widget (request code), so
+            // each keeps its own extra.
+            val quickAddIntent = Intent(context, QuickAddSheetActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                when (source) {
-                    null -> Unit
-                    is WidgetSource.Project ->
-                        putExtra(QuickAddActivity.EXTRA_PROJECT_ID, source.id)
-                    is WidgetSource.Tag, WidgetSource.Overdue ->
-                        putExtra(QuickAddActivity.EXTRA_OTHER_LIST_TITLE, header.toString())
+                if (source != null) {
+                    putExtra(QuickAddSheetActivity.EXTRA_SOURCE, WidgetSource.encode(source))
                 }
             }
             val quickAddPendingIntent = PendingIntent.getActivity(

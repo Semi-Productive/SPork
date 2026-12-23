@@ -17,7 +17,13 @@ import {
 import { WidgetData, WidgetHabit } from '../widget-data.model';
 import { SchedulingSnapshot } from '../../tasks/store/task.selectors';
 import { Task } from '../../tasks/task.model';
-import { AppFeaturesConfig } from '../../config/global-config.model';
+import {
+  AppFeaturesConfig,
+  LocalizationConfig,
+  ReminderConfig,
+  TasksConfig,
+} from '../../config/global-config.model';
+import { TaskReminderOptionId } from '../../tasks/task.model';
 import { ProjectState } from '../../project/project.model';
 import { TaskRepeatCfg } from '../../task-repeat-cfg/task-repeat-cfg.model';
 import { WidgetNextDayPlan } from './widget-next-days.selectors';
@@ -41,6 +47,12 @@ const FEATURES = {
   isHabitsEnabled: true,
   isHabitsOnWidgetEnabled: true,
 } as AppFeaturesConfig;
+
+const QUICK_ADD_INPUTS = {
+  localization: {} as LocalizationConfig,
+  reminder: {} as ReminderConfig,
+  tasks: {} as TasksConfig,
+};
 
 describe('widget-today-extras selectors', () => {
   describe('selectWidgetHabitSources', () => {
@@ -218,7 +230,91 @@ describe('widget-today-extras selectors', () => {
         entities,
         projectState,
         [],
+        QUICK_ADD_INPUTS.localization,
+        QUICK_ADD_INPUTS.reminder,
+        QUICK_ADD_INPUTS.tasks,
       ) as WidgetData;
+
+    describe('quickAdd', () => {
+      const quickAdd = (
+        inputs: Partial<typeof QUICK_ADD_INPUTS>,
+        projects: ProjectState = projectState,
+      ): WidgetData['quickAdd'] =>
+        (
+          selectWidgetSnapshot.projector(
+            base,
+            null,
+            overdueIds,
+            entities,
+            projects,
+            [],
+            inputs.localization ?? QUICK_ADD_INPUTS.localization,
+            inputs.reminder ?? QUICK_ADD_INPUTS.reminder,
+            inputs.tasks ?? QUICK_ADD_INPUTS.tasks,
+          ) as WidgetData
+        ).quickAdd;
+      const withInbox = {
+        ids: ['p0', 'INBOX_PROJECT'],
+        entities: {
+          p0: { id: 'p0', title: 'Zero', isArchived: false },
+          p1: { id: 'p1', title: 'One', isArchived: true },
+          INBOX_PROJECT: { id: 'INBOX_PROJECT', title: 'Posteingang' },
+        },
+      } as unknown as ProjectState;
+
+      it('should send the settings that are set', () => {
+        expect(
+          quickAdd(
+            {
+              localization: { firstDayOfWeek: 0 } as LocalizationConfig,
+              reminder: {
+                defaultTaskRemindOption: TaskReminderOptionId.m10,
+              } as ReminderConfig,
+              tasks: { defaultProjectId: 'p0' } as TasksConfig,
+            },
+            withInbox,
+          ),
+        ).toEqual({
+          firstDayOfWeek: 0,
+          defaultRemindOption: TaskReminderOptionId.m10,
+          defaultProject: { id: 'p0', title: 'Zero' },
+        });
+      });
+
+      it('should fall back to Monday, AtStart and the Inbox when nothing is set', () => {
+        expect(quickAdd({}, withInbox)).toEqual({
+          firstDayOfWeek: 1,
+          defaultRemindOption: TaskReminderOptionId.AtStart,
+          defaultProject: { id: 'INBOX_PROJECT', title: 'Posteingang' },
+        });
+      });
+
+      it('should keep Sunday and fall back to Monday for null or a negative day', () => {
+        const day = (firstDayOfWeek: number | null): number | undefined =>
+          quickAdd({ localization: { firstDayOfWeek } as LocalizationConfig })
+            ?.firstDayOfWeek;
+        expect(day(0)).toBe(0);
+        expect(day(6)).toBe(6);
+        expect(day(null)).toBe(1);
+        expect(day(-1)).toBe(1);
+      });
+
+      it('should use the Inbox for an archived, missing or unset default project', () => {
+        for (const defaultProjectId of ['p1', 'gone', null, false] as const) {
+          expect(
+            quickAdd({ tasks: { defaultProjectId } as TasksConfig }, withInbox)
+              ?.defaultProject,
+          ).toEqual({ id: 'INBOX_PROJECT', title: 'Posteingang' });
+        }
+      });
+
+      it('should name the Inbox even when the project state lacks it', () => {
+        expect(quickAdd({})?.defaultProject).toEqual({
+          id: 'INBOX_PROJECT',
+          title: 'Inbox',
+        });
+      });
+    });
 
     it('should add habits to the root and match next days by dayStr', () => {
       const result = run(byDay);
@@ -296,6 +392,9 @@ describe('widget-today-extras selectors', () => {
             tasks,
             projectState,
             plans,
+            QUICK_ADD_INPUTS.localization,
+            QUICK_ADD_INPUTS.reminder,
+            QUICK_ADD_INPUTS.tasks,
           ) as WidgetData
         ).nextDays.map((day) => (day.overdue ?? []).map((task) => task.id));
 

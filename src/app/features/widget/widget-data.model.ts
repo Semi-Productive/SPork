@@ -99,13 +99,28 @@ export interface WidgetProject {
   hasMore?: true;
 }
 
+/**
+ * Android only. What the widget's quick add sheet needs from the app's settings, and
+ * missing in a blob from an older app (native then falls back to Monday, AtStart and
+ * no default project). The start-of-day offset is not here: native has its own copy.
+ */
+export interface WidgetQuickAddConfig {
+  /** `Date.getDay()` numbering: 0 is Sunday. */
+  firstDayOfWeek: number;
+  /** A `TaskReminderOptionId`: the reminder a quick add with a time gets by default. */
+  defaultRemindOption: string;
+  /** Sent with its title: a hidden default project is not among `projects`. */
+  defaultProject: { id: string; title: string };
+}
+
 export interface WidgetData {
   v: 1;
   /**
    * The logical day (YYYY-MM-DD) this snapshot was computed for, shown in the header
    * once the snapshot expires. On Android it is also the day a habit tick on this
    * snapshot's rows names (`habitId|dayStr` in the queue); native compares that key
-   * as a string only. Never compare it natively to derive staleness; that is
+   * as a string only. It also bounds the pending quick adds a Today widget lists
+   * (a picked day on or before it, again a string comparison). Never compare it natively to derive staleness; that is
    * `validUntil`'s job. Parsing it wrong yields a wrong label; the verdict stays
    * correct.
    */
@@ -184,4 +199,6 @@ export interface WidgetData {
    * native hides them (except during the grace after a widget tap).
    */
   habits?: WidgetHabit[];
+  /** Android only. See WidgetQuickAddConfig. */
+  quickAdd?: WidgetQuickAddConfig;
 }
