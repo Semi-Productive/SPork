@@ -1,5 +1,7 @@
 package com.superproductivity.superproductivity.widget
 
+import com.superproductivity.superproductivity.service.getRepeatDueWithTime
+import com.superproductivity.superproductivity.service.remindOptionToMilliseconds
 import org.json.JSONObject
 import java.util.Calendar
 import java.util.GregorianCalendar
@@ -11,9 +13,8 @@ import java.util.TimeZone
  * supplied; weekdays use `Date.getDay()` numbering (0 = Sunday), as the snapshot's
  * `firstDayOfWeek` does.
  *
- * [today] is where native applies the start-of-day offset, a named exception to the
- * widget contract (docs/android-home-screen-widget.md); the date dialog's default time
- * asks it too.
+ * [today]'s fallback and [dueAtMs] are the two places where native applies the
+ * start-of-day offset (a named exception to the widget contract, design §4.14).
  */
 object QuickAddDays {
 
@@ -63,6 +64,20 @@ object QuickAddDays {
 
     /** Which weekday of its month [day] is, the 5th counted as the 4th. */
     fun ordinalOfWeekday(day: String): Int = minOf((dayOfMonth(day) - 1) / 7 + 1, 4)
+
+    fun isLastDayOfMonth(day: String): Boolean {
+        val cal = parse(day)
+        return cal.get(Calendar.DAY_OF_MONTH) == cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+    }
+
+    /** [day] at [time] ('HH:MM'), through the app's port of `getRepeatDueWithTime`. */
+    fun dueAtMs(day: String, time: String, offsetMs: Long, tz: TimeZone): Long {
+        val noon = parse(day, tz).apply { set(Calendar.HOUR_OF_DAY, 12) }
+        return getRepeatDueWithTime(time, noon.timeInMillis, offsetMs, tz)
+    }
+
+    /** null for DoNotRemind and unknown options. */
+    fun remindAtMs(dueAtMs: Long, option: String): Long? = remindOptionToMilliseconds(dueAtMs, option)
 
     private fun calendar(tz: TimeZone): GregorianCalendar =
         // Gregorian and Locale.ROOT: a Thai default locale would give Buddhist-era years.
