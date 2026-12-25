@@ -235,6 +235,13 @@ the relaunch after a package update, does not repeat the navigation.
   task (`currentTask`) are never late, and nothing is once the snapshot has
   expired; it lists no timed subtasks then either. The mark changes when the
   widget redraws.
+- While a Today widget exists, the provider redraws at its next boundary without
+  the app (`WidgetAgenda.nextRenderAt`): a timed task turning late, the end of
+  the logical day, or the tracking row's `expiresAt`. It keeps one non-waking
+  `RTC` alarm, re-armed after every redraw: exact when exact alarms are allowed,
+  otherwise within a 10-minute window. While the app process lives, a timer also
+  covers a boundary less than 15 minutes away. A clock or time zone change
+  redraws and re-arms too.
 - Quick adds, habits, overdue rows and tasks share a cap of 30 rows on a Today
   widget. The "Overdue" label and the "more" rows do not count.
 - The overdue block is an "Overdue" label, up to three overdue tasks of the
@@ -336,6 +343,10 @@ re-renders.
 - The quick add sheet's repeat offers the app's eight presets, not Custom: set
   a custom repeat in the app afterwards. Its labels are English, with weekday
   and date names in the device language.
+- Without exact-alarm access, a boundary redraw can lag by 10 minutes, longer
+  under Doze. The alarm doesn't wake a sleeping device.
+- A reboot drops the alarm. Launchers usually update widgets after boot, which
+  re-arms it; otherwise `updatePeriodMillis` bounds the gap at 30 minutes.
 - A parent whose subtask is tracked can show late: the snapshot has no parent
   ids, so only the tracked task itself is spared.
 - A Today widget renders at most 30 rows, other widgets 20 tasks. The row for left-out tasks gives no count.

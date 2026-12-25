@@ -261,4 +261,76 @@ class WidgetAgendaTest {
         assertEquals("Write report › Send draft", WidgetRow.Task(task, isAgenda = true).title)
         assertEquals("Send draft", WidgetRow.Task(task).title)
     }
+
+    // --- next redraw ---
+
+    private fun nextRenderAt(
+        now: Long,
+        tasks: List<WidgetTask> = emptyList(),
+        subTasks: List<WidgetTask> = emptyList(),
+        currentTaskExpiresAt: Long? = null,
+        validUntil: Long = dayEnd
+    ) = WidgetAgenda.nextRenderAt(AgendaDay(validUntil, subTasks), tasks, now, currentTaskExpiresAt)
+
+    @Test
+    fun aTaskTurningLateIsABoundary() {
+        assertEquals(150L, nextRenderAt(0L, listOf(timed("t", "t", 100L, 50L))))
+        assertEquals(100L, nextRenderAt(0L, listOf(timed("t", "t", 100L))))
+        assertEquals(200L, nextRenderAt(0L, subTasks = listOf(timed("s", "s", 200L))))
+    }
+
+    @Test
+    fun theDayEndAndTheTrackedSessionsEndAreBoundaries() {
+        assertEquals(dayEnd, nextRenderAt(0L))
+        assertEquals(500L, nextRenderAt(0L, currentTaskExpiresAt = 500L))
+    }
+
+    @Test
+    fun theEarliestFutureBoundaryWins() {
+        val tasks = listOf(timed("past", "p", 100L), timed("later", "l", 900L), timed("next", "n", 400L))
+        assertEquals(400L, nextRenderAt(100L, tasks, currentTaskExpiresAt = 600L))
+        assertEquals(600L, nextRenderAt(400L, tasks, currentTaskExpiresAt = 600L))
+        assertEquals(dayEnd, nextRenderAt(900L, tasks, currentTaskExpiresAt = 600L))
+    }
+
+    @Test
+    fun aDoneOrUntimedTaskGivesNoBoundary() {
+        val tasks = listOf(
+            timed("d", "d", 100L).copy(isDone = true),
+            WidgetTask("u", "u", false, null)
+        )
+        assertEquals(dayEnd, nextRenderAt(0L, tasks))
+    }
+
+    @Test
+    fun thereIsNoBoundaryWithNothingAheadOrAnExpiredSnapshot() {
+        // A snapshot without a stamp never ends.
+        assertNull(nextRenderAt(200L, listOf(timed("t", "t", 100L)), validUntil = Long.MAX_VALUE))
+        assertNull(WidgetAgenda.nextRenderAt(null, listOf(timed("t", "t", 100L)), 0L, 500L))
+    }
+
+    @Test
+    fun theNextRedrawIsReadFromTheActiveDayOfTheSnapshot() {
+        val json = """{"v":1,"validUntil":1000,
+            "tasks":[{"id":"a","title":"A","startsAt":700}],
+            "currentTask":{"id":"x","title":"X","expiresAt":800},
+            "nextDays":[{"validUntil":3000,
+                "tasks":[{"id":"b","title":"B","startsAt":2000,"durationMs":100}],
+                "timedSubTasks":[{"id":"s","title":"S","startsAt":1500}]}]}"""
+        fun next(now: Long, pending: Map<String, Boolean> = emptyMap()) =
+            WidgetTodayRows.nextRenderAt(json, now, pending, pending.mapValues { now })
+        assertEquals(700L, next(0L))
+        // A tick still in the done queue ends the task's late boundary.
+        assertEquals(800L, next(0L, mapOf("a" to true)))
+        assertEquals(1000L, next(800L))
+        assertEquals(1500L, next(1000L))
+        assertEquals(2100L, next(1500L))
+        assertEquals(3000L, next(2100L))
+        assertNull(next(3000L))
+    }
+
+    @Test
+    fun anUnreadableVersionHasNoNextRedraw() {
+        assertNull(WidgetTodayRows.nextRenderAt("""{"v":2,"validUntil":1000}""", 0L, emptyMap(), emptyMap()))
+    }
 }

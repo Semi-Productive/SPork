@@ -115,6 +115,35 @@ object WidgetTodayRows {
         return WidgetData.parseTasks(root, array, pendingDoneTargets, doneTapTimes, nowMs)
     }
 
+    /**
+     * [WidgetAgenda.nextRenderAt] read from the snapshot, with the done overlay of
+     * task rows.
+     */
+    fun nextRenderAt(
+        json: String,
+        nowMs: Long,
+        pendingDoneTargets: Map<String, Boolean>,
+        doneTapTimes: Map<String, Long>
+    ): Long? {
+        val root = JSONObject(json).takeIf { it.optInt("v", -1) == WidgetData.SUPPORTED_VERSION }
+            ?: return null
+        val tasks = WidgetData.parse(
+            json,
+            pendingDoneTargets,
+            doneTapTimes = doneTapTimes,
+            nowMs = nowMs
+        )
+        val subTasks = timedSubTasks(json, nowMs, pendingDoneTargets, doneTapTimes)
+        val currentTaskExpiresAt =
+            root.optJSONObject("currentTask")?.optLong("expiresAt", 0L)?.takeIf { it > 0L }
+        return WidgetAgenda.nextRenderAt(
+            WidgetAgenda.agendaDay(root, subTasks, nowMs),
+            tasks,
+            nowMs,
+            currentTaskExpiresAt
+        )
+    }
+
     /** The id of the tracked task ([WidgetData.parseCurrentTask]), or null. */
     fun currentTaskId(json: String, nowMs: Long): String? {
         WidgetData.parseCurrentTask(json, nowMs) ?: return null

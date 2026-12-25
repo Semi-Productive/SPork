@@ -55,8 +55,32 @@ object WidgetAgenda {
      * start without one. Never for a done or the tracked task, nor past [validUntil].
      */
     fun isLate(task: WidgetTask, nowMs: Long, currentTaskId: String?, validUntil: Long): Boolean {
-        val startsAt = task.startsAt ?: return false
-        return nowMs < validUntil && !task.isDone && task.id != currentTaskId &&
-            nowMs >= startsAt + (task.durationMs ?: 0L)
+        val lateAt = lateAt(task) ?: return false
+        return nowMs < validUntil && !task.isDone && task.id != currentTaskId && nowMs >= lateAt
     }
+
+    /**
+     * The earliest instant after [nowMs] at which a Today widget would draw
+     * something else: a timed task turns late, the [day] ends or the tracking row
+     * expires. Null when there is none, or without a [day] (an expired snapshot).
+     */
+    fun nextRenderAt(
+        day: AgendaDay?,
+        tasks: List<WidgetTask>,
+        nowMs: Long,
+        currentTaskExpiresAt: Long?
+    ): Long? {
+        if (day == null) {
+            return null
+        }
+        val lateAts = (tasks + day.timedSubTasks).filterNot { it.isDone }.mapNotNull(::lateAt)
+        // MAX_VALUE stands for a snapshot without a stamp: that day never ends.
+        val dayEnd = day.validUntil.takeIf { it != Long.MAX_VALUE }
+        return (lateAts + listOfNotNull(dayEnd, currentTaskExpiresAt))
+            .filter { it > nowMs }
+            .minOrNull()
+    }
+
+    private fun lateAt(task: WidgetTask): Long? =
+        task.startsAt?.let { it + (task.durationMs ?: 0L) }
 }

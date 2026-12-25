@@ -299,6 +299,9 @@
       android:permission="android.permission.BIND_APPWIDGET">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        <!-- Redraw and re-arm the Today widget's boundary alarm. -->
+        <action android:name="android.intent.action.TIME_SET" />
+        <action android:name="android.intent.action.TIMEZONE_CHANGED" />
       </intent-filter>
       <meta-data
         android:name="android.appwidget.provider"
