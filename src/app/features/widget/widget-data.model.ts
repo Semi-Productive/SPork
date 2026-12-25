@@ -46,6 +46,28 @@ export interface WidgetTask {
   parentTitle?: string;
 }
 
+/**
+ * One calendar event as a Today widget lists it, Android only. Upstream's #12237 names
+ * this type without fields; these are SPork's. Never put events into `tasks`: an old
+ * reader would draw them as tasks with a checkbox.
+ */
+export interface WidgetEvent {
+  /** Provider id plus the app's event id. Keys rows and tests only. */
+  id: string;
+  title: string;
+  /** Epoch ms. */
+  startsAt: number;
+  /** ms; the row hides at startsAt + durationMs. Ignored for all-day events. */
+  durationMs: number;
+  /**
+   * SPork. Listed for the whole logical day, at the top. Set for all-day events and
+   * for timed events of 24 h or more, which native can't infer.
+   */
+  isAllDay?: true;
+  /** #rrggbb; omitted when the calendar's colour has no such form. */
+  color?: string;
+}
+
 /** One habit as a widget lists it. */
 export interface WidgetHabit {
   id: string;
