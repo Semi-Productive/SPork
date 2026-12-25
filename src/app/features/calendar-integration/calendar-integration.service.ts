@@ -8,6 +8,7 @@ import {
   shareReplay,
   switchMap,
   tap,
+  withLatestFrom,
 } from 'rxjs/operators';
 import { getRelevantEventsForCalendarIntegrationFromIcal } from '../schedule/ical/get-relevant-events-from-ical';
 import {
@@ -232,7 +233,8 @@ export class CalendarIntegrationService {
     }
 
     return forkJoin(allFetches).pipe(
-      switchMap((resultForProviders) => {
+      withLatestFrom(this._store.select(selectEnabledIssueProviders)),
+      switchMap(([resultForProviders, enabledProviders]) => {
         const cachedByProviderId = this._groupCachedEventsByProvider(
           this._getCalProviderFromCache(),
         );
@@ -247,7 +249,13 @@ export class CalendarIntegrationService {
               : (itemsForProvider as ScheduleFromCalendarEvent[]),
           }),
         );
-        saveToRealLs(LS.CAL_EVENTS_CACHE, unfilteredEntries);
+        // A fetch can leave out an enabled provider, e.g. a plugin that has not
+        // registered yet on a cold start. Its cached events must survive the save.
+        const fetchedIds = new Set(resultForProviders.map((r) => r.providerId));
+        const notFetchedEntries: ScheduleCalendarMapEntry[] = enabledProviders
+          .filter(({ id }) => !fetchedIds.has(id) && cachedByProviderId.has(id))
+          .map(({ id }) => ({ items: cachedByProviderId.get(id)! }));
+        saveToRealLs(LS.CAL_EVENTS_CACHE, [...unfilteredEntries, ...notFetchedEntries]);
 
         return this._getViewFilteredCalendarEntries$(
           unfilteredEntries,
