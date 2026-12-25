@@ -222,34 +222,34 @@ class WidgetTodayRowsTest {
 
     @Test
     fun composeCutsAtTheBudgetAndSaysMoreTasks() {
-        val tasks = (1..25).map { task("$it") }
+        val tasks = (1..35).map { task("$it") }
         val rows = WidgetTodayRows.compose(tasks, listOf(habit("1"), habit("2")), emptyList(), false, false)
-        assertEquals(WidgetData.MAX_TASKS + 1, rows.size)
+        assertEquals(WidgetTodayRows.TODAY_ROW_CAP + 1, rows.size)
         assertEquals("h:1", ids(rows)[0])
-        assertEquals("t:18", ids(rows)[19])
+        assertEquals("t:28", ids(rows)[29])
         assertEquals(WidgetRow.MoreTasks, rows.last())
     }
 
     @Test
     fun composeSaysNothingWhenOnlyDoneTasksAreCut() {
-        val tasks = (1..20).map { task("$it") } + task("done", isDone = true)
+        val tasks = (1..30).map { task("$it") } + task("done", isDone = true)
         val rows = WidgetTodayRows.compose(tasks, emptyList(), emptyList(), false, false)
-        assertEquals(WidgetData.MAX_TASKS, rows.size)
+        assertEquals(WidgetTodayRows.TODAY_ROW_CAP, rows.size)
     }
 
     @Test
     fun composeCutHabitSaysMoreTasks() {
-        val habits = (1..22).map { habit("$it") }
+        val habits = (1..32).map { habit("$it") }
         val rows = WidgetTodayRows.compose(emptyList(), habits, emptyList(), false, false)
-        assertEquals(WidgetData.MAX_TASKS + 1, rows.size)
+        assertEquals(WidgetTodayRows.TODAY_ROW_CAP + 1, rows.size)
         assertEquals(WidgetRow.MoreTasks, rows.last())
     }
 
     @Test
     fun composeKeepsQuickAddsWhenTheyFillTheBudget() {
-        val tasks = (1..20).map { task("q$it", isQuickAdd = true) } + task("a")
+        val tasks = (1..30).map { task("q$it", isQuickAdd = true) } + task("a")
         val rows = WidgetTodayRows.compose(tasks, listOf(habit("1")), emptyList(), false, false)
-        assertEquals(WidgetData.MAX_TASKS + 1, rows.size)
+        assertEquals(WidgetTodayRows.TODAY_ROW_CAP + 1, rows.size)
         assertTrue(rows.dropLast(1).all { it is WidgetRow.Task })
         assertEquals(WidgetRow.MoreTasks, rows.last())
     }
@@ -303,35 +303,35 @@ class WidgetTodayRowsTest {
 
     @Test
     fun composeLeavesTheBlockOutWhenTheBudgetIsUsedUpAndSaysMoreTasks() {
-        val tasks = (1..20).map { task("q$it", isQuickAdd = true) }
+        val tasks = (1..30).map { task("q$it", isQuickAdd = true) }
         val rows = WidgetTodayRows.compose(tasks, emptyList(), overdueTasks(2), false, false)
-        assertEquals(WidgetData.MAX_TASKS + 1, rows.size)
+        assertEquals(WidgetTodayRows.TODAY_ROW_CAP + 1, rows.size)
         assertTrue(rows.dropLast(1).all { it is WidgetRow.Task })
         assertEquals(WidgetRow.MoreTasks, rows.last())
     }
 
     @Test
     fun composeLeavesTheBlockOutWhenOnlyDoneOverdueIsLeftOver() {
-        val tasks = (1..20).map { task("q$it", isQuickAdd = true) }
+        val tasks = (1..30).map { task("q$it", isQuickAdd = true) }
         val rows = WidgetTodayRows.compose(tasks, emptyList(), overdueTasks(0, 2), false, false)
-        assertEquals(WidgetData.MAX_TASKS, rows.size)
+        assertEquals(WidgetTodayRows.TODAY_ROW_CAP, rows.size)
     }
 
     @Test
     fun composeShowsOnlyTheOverdueRowsThatFit() {
-        val tasks = (1..18).map { task("q$it", isQuickAdd = true) } + task("a")
+        val tasks = (1..28).map { task("q$it", isQuickAdd = true) } + task("a")
         val rows = WidgetTodayRows.compose(tasks, emptyList(), overdueTasks(3), false, false)
-        // 18 quick adds + label + 2 overdue rows; the third open one and "a" are cut.
-        assertEquals(WidgetData.MAX_TASKS + 3, rows.size)
+        // 28 quick adds + label + 2 overdue rows; the third open one and "a" are cut.
+        assertEquals(WidgetTodayRows.TODAY_ROW_CAP + 3, rows.size)
         assertEquals(listOf("label", "t:o1", "t:o2", "more-overdue", "more"), ids(rows).takeLast(5))
     }
 
     @Test
     fun composeOverdueRowsTakeBudgetFromTasks() {
-        val tasks = (1..20).map { task("$it") }
+        val tasks = (1..30).map { task("$it") }
         val rows = WidgetTodayRows.compose(tasks, emptyList(), overdueTasks(3), false, false)
-        assertEquals(WidgetData.MAX_TASKS + 2, rows.size) // label + 20 rows, then "more"
-        assertEquals("t:17", ids(rows)[20])
+        assertEquals(WidgetTodayRows.TODAY_ROW_CAP + 2, rows.size) // label + 30 rows, then "more"
+        assertEquals("t:27", ids(rows)[30])
         assertEquals(WidgetRow.MoreTasks, rows.last())
     }
 
@@ -346,5 +346,61 @@ class WidgetTodayRowsTest {
         // Every listed overdue row hidden after its grace, more still open in the app.
         val rows = WidgetTodayRows.compose(listOf(task("a")), emptyList(), emptyList(), true, false)
         assertEquals(listOf("t:a", "more"), ids(rows))
+    }
+
+    // --- compose: agenda order and budget ---
+
+    private fun timed(id: String, startsAt: Long) =
+        WidgetTask(id, "t$id", false, null, startsAt = startsAt)
+
+    @Test
+    fun composePutsTheAgendaAfterQuickAddsHabitsAndOverdue() {
+        val rows = WidgetTodayRows.compose(
+            listOf(task("q", isQuickAdd = true), task("a"), timed("late", 200L), timed("early", 100L)),
+            listOf(habit("1")),
+            overdueTasks(1),
+            false,
+            false
+        )
+        assertEquals(listOf("t:q", "h:1", "label", "t:o1", "t:early", "t:late", "t:a"), ids(rows))
+    }
+
+    @Test
+    fun composeCountsEveryKindAgainstOneBudgetButNoLabelOrMoreRows() {
+        val tasks = (1..5).map { task("q$it", isQuickAdd = true) } +
+            (1..30).map { task("$it") } + timed("timed", 100L)
+        val rows = WidgetTodayRows.compose(tasks, (1..4).map { habit("$it") }, overdueTasks(4), false, false)
+        // label and "more overdue", then "more tasks", on top of the 30
+        assertEquals(30 + 3, rows.size)
+        assertEquals(30, rows.count { it is WidgetRow.Task || it is WidgetRow.Habit })
+        // 5 quick adds, 4 habits and 3 overdue rows leave 18; the timed task takes the first.
+        assertEquals(listOf("t:timed", "t:1"), ids(rows).subList(14, 16))
+        assertEquals("t:17", ids(rows)[31])
+        assertEquals(WidgetRow.MoreTasks, rows.last())
+    }
+
+    @Test
+    fun composeSaysMoreTasksWhenTheOrderCutsAnOpenRow() {
+        // The done row sorts in front, so the open untimed row at the end is the one cut.
+        val tasks = (1..30).map { task("$it") } + timed("t", 100L).copy(isDone = true)
+        val rows = WidgetTodayRows.compose(tasks, emptyList(), emptyList(), false, false)
+        assertEquals(31, rows.size)
+        assertEquals("t:29", ids(rows)[29])
+        assertEquals(WidgetRow.MoreTasks, rows.last())
+    }
+
+    @Test
+    fun composeKeepsAnOldSnapshotsOrderUpToThirtyRows() {
+        val tasks = (31 downTo 1).map { task("$it") }
+        val rows = WidgetTodayRows.compose(tasks, emptyList(), emptyList(), false, false)
+        assertEquals((31 downTo 2).map { "t:$it" } + "more", ids(rows))
+    }
+
+    @Test
+    fun onlyTodayHasTheLargerBudget() {
+        assertEquals(30, WidgetTodayRows.TODAY_ROW_CAP)
+        assertEquals(20, WidgetData.MAX_TASKS)
+        val list = (1..21).map { task("$it") }
+        assertTrue(WidgetData.hasMoreTasks(list, "{}"))
     }
 }

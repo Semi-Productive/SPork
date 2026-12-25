@@ -102,8 +102,8 @@ object WidgetTodayRows {
 
     /**
      * Today's rows: the leading quick adds of [tasks], the [habits], the overdue
-     * block, then the other tasks, within [WidgetData.MAX_TASKS] rows (label and
-     * "more" rows do not count).
+     * block, then the other tasks as [WidgetAgenda.agendaRows] orders them, within
+     * [TODAY_ROW_CAP] rows (label and "more" rows do not count).
      *
      * The block is [WidgetRow.OverdueLabel] (only if a row fits), up to
      * [TODAY_OVERDUE_ROWS] of [overdue], and [WidgetRow.MoreOverdue] when an open
@@ -124,11 +124,11 @@ object WidgetTodayRows {
         val (quickAdds, rest) = tasks.partition { it.isQuickAdd }
         val lead: List<WidgetRow> = quickAdds.map { WidgetRow.Task(it) } +
             habits.map { WidgetRow.Habit(it) }
-        val leadShown = lead.take(WidgetData.MAX_TASKS)
+        val leadShown = lead.take(TODAY_ROW_CAP)
         // A done task past the budget is not "more to do", as in hasMoreTasks.
         var cut = lead.drop(leadShown.size).any { it !is WidgetRow.Task || !it.task.isDone }
 
-        var budget = WidgetData.MAX_TASKS - leadShown.size
+        var budget = TODAY_ROW_CAP - leadShown.size
         val overdueShown = overdue.take(minOf(TODAY_OVERDUE_ROWS, budget))
         budget -= overdueShown.size
         val overdueLeftOut = overdue.drop(overdueShown.size).any { !it.isDone } || overdueHasMore
@@ -142,11 +142,15 @@ object WidgetTodayRows {
                 listOfNotNull(WidgetRow.MoreOverdue.takeIf { overdueLeftOut })
         }
 
-        val restShown = rest.take(budget)
-        cut = cut || rest.drop(restShown.size).any { !it.isDone }
-        val all = leadShown + block + restShown.map { WidgetRow.Task(it) }
+        val agenda = WidgetAgenda.agendaRows(rest)
+        val agendaShown = agenda.take(budget)
+        cut = cut || agenda.drop(agendaShown.size).any { it !is WidgetRow.Task || !it.task.isDone }
+        val all = leadShown + block + agendaShown
         return if (cut || listCut) all + WidgetRow.MoreTasks else all
     }
+
+    /** Rows a Today widget lists at most; other sources keep [WidgetData.MAX_TASKS]. */
+    const val TODAY_ROW_CAP = 30
 
     /** Overdue rows a Today widget lists at most. */
     const val TODAY_OVERDUE_ROWS = 3

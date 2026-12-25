@@ -1,0 +1,178 @@
+[
+  {
+    "name": "timed tasks come first in time order, untimed ones keep the snapshot order",
+    "now": 1798185600000,
+    "validUntil": 1798243200000,
+    "currentTaskId": null,
+    "tasks": [
+      {
+        "id": "u2",
+        "title": "u2",
+        "isDone": false,
+        "isQuickAdd": false
+      },
+      {
+        "id": "late",
+        "title": "late",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798210800000
+      },
+      {
+        "id": "u1",
+        "title": "u1",
+        "isDone": false,
+        "isQuickAdd": false
+      },
+      {
+        "id": "early",
+        "title": "early",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798189200000
+      }
+    ],
+    "expect": {
+      "rows": [
+        {
+          "kind": "task",
+          "id": "early"
+        },
+        {
+          "kind": "task",
+          "id": "late"
+        },
+        {
+          "kind": "task",
+          "id": "u2"
+        },
+        {
+          "kind": "task",
+          "id": "u1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "ties go by start, then end, then title by code units, then id",
+    "now": 1798185600000,
+    "validUntil": 1798243200000,
+    "currentTaskId": null,
+    "tasks": [
+      {
+        "id": "e",
+        "title": "alpha",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798189200000
+      },
+      {
+        "id": "b",
+        "title": "alpha",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798189200000,
+        "durationMs": 3600000
+      },
+      {
+        "id": "d",
+        "title": "Zed",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798189200000
+      },
+      {
+        "id": "c",
+        "title": "alpha",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798189200000
+      },
+      {
+        "id": "f",
+        "title": "Éclair",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798189200000
+      },
+      {
+        "id": "a",
+        "title": "zzz",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798192800000
+      }
+    ],
+    "expect": {
+      "rows": [
+        {
+          "kind": "task",
+          "id": "d"
+        },
+        {
+          "kind": "task",
+          "id": "c"
+        },
+        {
+          "kind": "task",
+          "id": "e"
+        },
+        {
+          "kind": "task",
+          "id": "f"
+        },
+        {
+          "kind": "task",
+          "id": "b"
+        },
+        {
+          "kind": "task",
+          "id": "a"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a quick add has no time and keeps its place among the untimed tasks",
+    "now": 1798185600000,
+    "validUntil": 1798243200000,
+    "currentTaskId": null,
+    "tasks": [
+      {
+        "id": "quick",
+        "title": "quick",
+        "isDone": false,
+        "isQuickAdd": true
+      },
+      {
+        "id": "untimed",
+        "title": "untimed",
+        "isDone": false,
+        "isQuickAdd": false
+      },
+      {
+        "id": "timed",
+        "title": "timed",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798189200000
+      }
+    ],
+    "expect": {
+      "rows": [
+        {
+          "kind": "task",
+          "id": "timed"
+        },
+        {
+          "kind": "task",
+          "id": "quick"
+        },
+        {
+          "kind": "task",
+          "id": "untimed"
+        }
+      ]
+    }
+  }
+]
