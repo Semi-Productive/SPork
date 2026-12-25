@@ -17,15 +17,33 @@
         android:src="@drawable/widget_project_dot"
         android:contentDescription="" />
 
-    <TextView
-        android:id="@+id/widget_task_title"
+    <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:textColor="@color/widget_ink"
-        android:textSize="15sp"
-        android:maxLines="2"
-        android:ellipsize="end" />
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/widget_task_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/widget_ink"
+            android:textSize="15sp"
+            android:maxLines="2"
+            android:ellipsize="end" />
+
+        <!-- Only timed agenda rows of a Today widget show it. -->
+        <TextView
+            android:id="@+id/widget_task_time"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/widget_ink_muted"
+            android:textSize="12sp"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:visibility="gone" />
+
+    </LinearLayout>
 
     <!-- 48dp touch target around the 20dp icon, centred under the header's "+".
          Icon and contentDescription are set per row in TaskListWidgetService. -->

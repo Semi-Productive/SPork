@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Resources of the Today widget's agenda, in their own file in src/main like
+     spork_quick_add.xml, so upstream merges leave them alone. -->
+<resources>
+
+  <!-- A timed row as a screen reader says it: title, then time. -->
+  <string name="spork_widget_row_timed">%1$s, %2$s</string>
+
+</resources>

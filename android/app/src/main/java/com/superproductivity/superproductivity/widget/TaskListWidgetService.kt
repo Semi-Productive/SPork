@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.text.format.DateUtils
 import android.util.Log
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
@@ -159,7 +160,7 @@ private class TaskListRemoteViewsFactory(
 
     override fun getViewAt(position: Int): RemoteViews {
         return when (val row = rows.getOrNull(position)) {
-            is WidgetRow.Task -> taskRow(row.task)
+            is WidgetRow.Task -> taskRow(row.task, row.timeLineAt)
             is WidgetRow.Habit -> habitRow(row.habit)
             WidgetRow.OverdueLabel -> moreRow(R.string.widget_overdue_title)
             WidgetRow.MoreOverdue -> moreRow(R.string.widget_more_overdue)
@@ -189,6 +190,7 @@ private class TaskListRemoteViewsFactory(
         rv.setViewVisibility(R.id.widget_project_dot, android.view.View.GONE)
         rv.setImageViewResource(R.id.widget_done_checkbox, R.drawable.ic_widget_check_outline)
         rv.setContentDescription(R.id.widget_done_checkbox, "")
+        bindTimeLine(rv, "", null)
         return rv
     }
 
@@ -199,6 +201,7 @@ private class TaskListRemoteViewsFactory(
     private fun habitRow(habit: WidgetHabitRow): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_task_row)
         rv.setTextViewText(R.id.widget_task_title, habit.title)
+        bindTimeLine(rv, habit.title, null)
         rv.setTextColor(
             R.id.widget_task_title,
             context.getColor(if (habit.isDone) R.color.widget_ink_muted else R.color.widget_ink)
@@ -228,9 +231,29 @@ private class TaskListRemoteViewsFactory(
         return rv
     }
 
-    private fun taskRow(task: WidgetTask): RemoteViews {
+    /**
+     * The time under the title, and the row spelled out for a screen reader. Without
+     * a time the line is hidden and the row has no description of its own.
+     */
+    private fun bindTimeLine(rv: RemoteViews, title: String, timeAt: Long?) {
+        val time = timeAt?.let {
+            DateUtils.formatDateTime(context, it, DateUtils.FORMAT_SHOW_TIME)
+        }
+        rv.setTextViewText(R.id.widget_task_time, time.orEmpty())
+        rv.setViewVisibility(
+            R.id.widget_task_time,
+            if (time == null) android.view.View.GONE else android.view.View.VISIBLE
+        )
+        rv.setContentDescription(
+            R.id.widget_task_row,
+            time?.let { context.getString(R.string.spork_widget_row_timed, title, it) }
+        )
+    }
+
+    private fun taskRow(task: WidgetTask, timeAt: Long?): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_task_row)
         rv.setTextViewText(R.id.widget_task_title, task.title)
+        bindTimeLine(rv, task.title, timeAt)
         rv.setTextColor(
             R.id.widget_task_title,
             context.getColor(if (task.isDone) R.color.widget_ink_muted else R.color.widget_ink)

@@ -12,7 +12,11 @@ data class WidgetHabitRow(
 
 /** One row of a Today widget's list, in display order. */
 sealed interface WidgetRow {
-    data class Task(val task: WidgetTask) : WidgetRow
+    /** [isAgenda]: placed by [WidgetAgenda.agendaRows], so only on a Today widget. */
+    data class Task(val task: WidgetTask, val isAgenda: Boolean = false) : WidgetRow {
+        /** The time this row draws under its title, or null for no time line. */
+        val timeLineAt: Long? get() = if (isAgenda) task.startsAt else null
+    }
     data class Habit(val habit: WidgetHabitRow) : WidgetRow
 
     /** The "Overdue" heading of the overdue block. */

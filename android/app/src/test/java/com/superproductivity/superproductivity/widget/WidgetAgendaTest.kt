@@ -104,4 +104,36 @@ class WidgetAgendaTest {
     fun equalTimesAndTitlesGoById() {
         assertEquals(listOf("1", "2"), order(timed("2", "a", 100L), timed("1", "a", 100L)))
     }
+
+    // --- time line ---
+
+    private fun timeLines(rows: List<WidgetRow>): List<Long?> =
+        rows.filterIsInstance<WidgetRow.Task>().map { it.timeLineAt }
+
+    @Test
+    fun onlyTimedAgendaRowsGetATimeLine() {
+        val rows = WidgetAgenda.agendaRows(
+            listOf(WidgetTask("u", "u", false, null), timed("t", "t", 100L, 50L))
+        )
+        assertEquals(listOf(100L, null), timeLines(rows))
+    }
+
+    @Test
+    fun quickAddAndOverdueRowsOfTodayGetNoTimeLine() {
+        val quickAdd = WidgetTask("q", "q", false, null, isQuickAdd = true, startsAt = 100L)
+        val rows = WidgetTodayRows.compose(
+            listOf(quickAdd, timed("t", "t", 300L)),
+            emptyList(),
+            listOf(timed("o", "o", 200L)),
+            overdueHasMore = false,
+            listCut = false
+        )
+        assertEquals(listOf(null, null, 300L), timeLines(rows))
+    }
+
+    /** Project, tag and Overdue widgets wrap their tasks this way. */
+    @Test
+    fun aPlainTaskRowGetsNoTimeLine() {
+        assertNull(WidgetRow.Task(timed("t", "t", 100L)).timeLineAt)
+    }
 }

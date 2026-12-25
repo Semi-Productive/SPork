@@ -4,9 +4,9 @@
 >
 > **Last verified:** 2026-12-15
 
-The widget displays up to 20 open tasks from the app's last snapshot of Today,
-Overdue, Inbox, one selected active project, or one tag and lets the user
-check them off. When open tasks are left out, a last row says so and opens
+The widget lists tasks from the app's last snapshot of Today (up to 30 rows),
+or of Overdue, Inbox, one selected active project, or one tag (up to 20 rows),
+and lets the user check them off. When open tasks are left out, a last row says so and opens
 the list in the app.
 It is a native projection of Angular state, not an independent task or calendar
 engine.
@@ -69,7 +69,7 @@ list, and each next day's, has its done tasks after the open ones, and the widge
 keeps no row positions of its own. So on a Today widget, when the app is running
 it applies the tap and pushes within about half a second, and the checked row
 moves below the open tasks for the rest of its five seconds; it drops out of the
-20 rows when pending quick adds and open tasks fill them. An alarm (or, without
+widget's rows when pending quick adds and open tasks fill them. An alarm (or, without
 exact-alarm access, an in-process timer backed by an inexact alarm) re-renders
 the widget when the five seconds end.
 
@@ -89,8 +89,9 @@ the relaunch after a package update, does not repeat the navigation.
   `android/app/src/main/java/com/superproductivity/superproductivity/widget/WidgetData.kt`.
   Unknown versions fail closed to an empty list. Until there is a snapshot it can
   read, the widget asks to open the app instead of saying "No tasks".
-- Angular cuts every list except the snapshot's own Today to 20 open tasks and
-  then sets `hasMore` on it (`overdueHasMore` for Overdue). Native cannot derive
+- Angular cuts every list except the snapshot's own Today to 20 open tasks (30
+  for a next day's Today list) and then sets `hasMore` on it (`overdueHasMore`
+  for Overdue). Native cannot derive
   this from the length: tasks checked while the app is closed shorten the list.
 - Native checkbox taps write only to `WidgetDoneQueue`. The renderer overlays
   queued target states immediately; Angular later drains, deduplicates, and
@@ -211,15 +212,24 @@ the relaunch after a package update, does not repeat the navigation.
   widget when the picked `tagIds` include the tag, an Overdue widget never. A
   capture without `picks` keeps the old routing.
 - A Today widget lists its rows in this order: pending quick adds, habits, the
-  overdue block, the snapshot's tasks, then the "more tasks" row. Project, tag
-  and Overdue widgets list no habits and no overdue block. A snapshot past its
+  overdue block, the snapshot's timed tasks, its untimed tasks, then the "more
+  tasks" row. Project, tag and Overdue widgets list no habits and no overdue block. A snapshot past its
   last pushed day shows no habit rows.
+- A timed task carries `startsAt` (epoch ms) and, when it has a time estimate,
+  `durationMs`; both are optional, and a snapshot from an older app has neither.
+  A Today widget lists timed tasks by start, then end (the start without a
+  duration), then title, then id, and keeps the snapshot's order for the others
+  (`WidgetAgenda.agendaRows`). Only these timed rows show a time, on a second
+  line under the title in the phone's 12 or 24-hour format. Quick add, habit and
+  overdue rows, and project, tag and Overdue widgets, show none.
+- Quick adds, habits, overdue rows and tasks share a cap of 30 rows on a Today
+  widget. The "Overdue" label and the "more" rows do not count.
 - The overdue block is an "Overdue" label, up to three overdue tasks of the
   active day (the same per-day list an Overdue widget reads, so a task left open
   at midnight shows up with the app closed) and, when more are open, "More
   overdue in the app". A past-last-day Today widget reads the root's overdue
   list, like its tasks. The label shows only when at least one overdue row fits
-  in the 20-row budget shared with quick adds, habits and tasks; when they use
+  in the 30-row cap shared with quick adds, habits and tasks; when they use
   it up, the block is left out and "More tasks in the app" covers it. Overdue
   rows tick through the task done queue like any task row, with the same
   five-second grace, and tapping the label or the "more" row opens Today.
@@ -313,7 +323,7 @@ re-renders.
 - The quick add sheet's repeat offers the app's eight presets, not Custom: set
   a custom repeat in the app afterwards. Its labels are English, with weekday
   and date names in the device language.
-- At most 20 tasks are rendered. The row for left-out tasks gives no count.
+- A Today widget renders at most 30 rows, other widgets 20 tasks. The row for left-out tasks gives no count.
 - After more than seven days without the app running, a Today widget shows the
   last snapshot's list labelled outdated.
 - A reminder notification's "Done" (`ReminderDoneQueue`) is not shown on the

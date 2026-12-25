@@ -19,6 +19,6 @@ object WidgetAgenda {
             { it.title },
             { it.id }
         )
-        return (timed.sortedWith(byTime) + untimed).map { WidgetRow.Task(it) }
+        return (timed.sortedWith(byTime) + untimed).map { WidgetRow.Task(it, isAgenda = true) }
     }
 }
