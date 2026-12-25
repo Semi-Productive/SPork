@@ -133,6 +133,19 @@ describe('WidgetDataService calendar events', () => {
     expect('events' in payload.nextDays![0]).toBeFalse();
   });
 
+  it('counts an event before the start of the next day to the day before', async () => {
+    const push = setup(true);
+    events.set([ev('late', at(11, 2))]);
+    expect(idsOf((await push()).nextDays![0])).toEqual(['p1:late']);
+
+    store.overrideSelector(selectStartOfNextDayDiffMs, 4 * HOUR);
+    store.refreshState();
+    const payload = await push();
+
+    expect(idsOf(payload)).toEqual(['p1:late']);
+    expect('events' in payload.nextDays![0]).toBeFalse();
+  });
+
   it('adds no events to the iOS payload', async () => {
     const push = setup(false);
     const payload = await push();
