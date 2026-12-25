@@ -1,5 +1,6 @@
 package com.superproductivity.superproductivity.widget
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -470,5 +471,32 @@ class WidgetTodayRowsTest {
         assertEquals("t1", WidgetTodayRows.currentTaskId(json, now))
         assertNull(WidgetTodayRows.currentTaskId(json, now + 1))
         assertNull(WidgetTodayRows.currentTaskId(subTaskSnapshot(), now))
+    }
+
+    @Test
+    fun composeNeverShowsTheTrackedTaskAsLate() {
+        val rows = compose(
+            listOf(timed("tracked", 100L), timed("other", 200L)),
+            emptyList(), emptyList(), false, false,
+            agenda = AgendaDay(validUntil, emptyList()), nowMs = 500L, currentTaskId = "tracked"
+        )
+        assertEquals(listOf("t:tracked", "t:other"), ids(rows))
+        assertEquals(listOf(false, true), rows.map { (it as WidgetRow.Task).isLate })
+    }
+
+    @Test
+    fun anExpiredSnapshotHasNoLateRowsAndNoSubtaskRows() {
+        // No nextDays, so the root stays the active day past its validUntil.
+        val json = """{"v":1,"validUntil":$validUntil,"tasks":[],""" +
+            """"timedSubTasks":[{"id":"s1","title":"One","isDone":false,"startsAt":100}]}"""
+        val subTasks = WidgetTodayRows.timedSubTasks(json, validUntil, emptyMap(), emptyMap())
+        assertEquals(listOf("s1"), subTasks.map { it.id })
+        val rows = compose(
+            listOf(timed("a", 100L)), emptyList(), emptyList(), false, false,
+            agenda = WidgetAgenda.agendaDay(JSONObject(json), subTasks, validUntil),
+            nowMs = validUntil
+        )
+        assertEquals(listOf("t:a"), ids(rows))
+        assertEquals(listOf(false), rows.map { (it as WidgetRow.Task).isLate })
     }
 }
