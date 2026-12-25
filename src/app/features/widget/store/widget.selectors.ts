@@ -45,6 +45,7 @@ import { selectAllTagsWithoutMyDay } from '../../tag/store/tag.reducer';
 import { isTodayWithOffset } from '../../../util/is-today.util';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { getRepeatDueWithTime } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
+import { getNestTarget } from '../../../util/nested-task';
 
 /**
  * The instant the logical day `dayStr` stops being "today": local midnight after it,
@@ -260,6 +261,35 @@ export const getDueSortKey = (task: Pick<Task, 'dueDay' | 'dueWithTime'>): numbe
 };
 
 /**
+ * The fields a Today list adds to a timed task's row (#12237): its own time when that
+ * is on the list's day, its estimate, and for a subtask the title of the row it sits
+ * under. Undefined for an untimed row. The `> 0` test keeps a corrupt time from
+ * throwing.
+ */
+export const getTimedRowFields = (
+  task: Task,
+  listDayStr: string,
+  startOfNextDayDiffMs: number,
+  taskEntities: Dictionary<Task>,
+): Pick<WidgetTask, 'startsAt' | 'durationMs' | 'parentTitle'> | undefined => {
+  const { dueWithTime, timeEstimate, parentId } = task;
+  if (
+    !dueWithTime ||
+    !(new Date(dueWithTime).getTime() > 0) ||
+    !isTodayWithOffset(dueWithTime, listDayStr, startOfNextDayDiffMs)
+  ) {
+    return undefined;
+  }
+  const rowAboveId = parentId && (getNestTarget(task, taskEntities) ?? parentId);
+  const parentTitle = rowAboveId ? taskEntities[rowAboveId]?.title : undefined;
+  return {
+    startsAt: dueWithTime,
+    ...(timeEstimate > 0 && { durationMs: timeEstimate }),
+    ...(parentTitle !== undefined && { parentTitle }),
+  };
+};
+
+/**
  * Projects today's tasks, plus the tasks of every project (#9518) and tag a
  * widget can be pointed at and the overdue tasks (#12368), into the exact `widget_data` blob shape, so downstream
  * consumers get referential stability from the selector memoization and cheap
@@ -319,23 +349,12 @@ export const selectWidgetData = createSelector(
         { id: task.id, title: task.title, isDone: task.isDone },
         task.projectId,
       );
-    // For the Today lists only (#12237): adds the task's own time when it is on the
-    // list's day. The `> 0` test keeps a corrupt time from throwing.
-    const toDayWidgetTask = (task: Task, listDayStr: string): WidgetTask => {
-      const widgetTask = toWidgetTask(task);
-      const { dueWithTime, timeEstimate } = task;
-      if (
-        dueWithTime &&
-        new Date(dueWithTime).getTime() > 0 &&
-        isTodayWithOffset(dueWithTime, listDayStr, startOfNextDayDiffMs)
-      ) {
-        widgetTask.startsAt = dueWithTime;
-        if (timeEstimate > 0) {
-          widgetTask.durationMs = timeEstimate;
-        }
-      }
-      return widgetTask;
-    };
+    // For the Today lists only (#12237).
+    const toDayWidgetTask = (task: Task, listDayStr: string): WidgetTask =>
+      Object.assign(
+        toWidgetTask(task),
+        getTimedRowFields(task, listDayStr, startOfNextDayDiffMs, taskEntities),
+      );
 
     for (const task of orderTodayTasksLikeTodayScreen(todayTaskIds, taskEntities, {
       laterTodayStructure,
@@ -406,6 +425,10 @@ export const selectWidgetData = createSelector(
                 planDayNoon,
                 startOfNextDayDiffMs,
               );
+              // The repeat's own estimate, so it doesn't turn late before the created task.
+              if (cfg.defaultEstimate && cfg.defaultEstimate > 0) {
+                pending.durationMs = cfg.defaultEstimate;
+              }
             }
             return pending;
           }),

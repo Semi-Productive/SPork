@@ -631,6 +631,48 @@ describe('selectWidgetData', () => {
 
       expect(result.nextDays[0].tasks[0].startsAt).toBe(at(19, 1));
     });
+
+    it('should name the row a timed subtask sits under, the middle task when nested', () => {
+      const result = run(
+        [
+          task('top', { subTaskIds: ['mid', 'deep'] }),
+          task('mid', { parentId: 'top', dueWithTime: at(17, 9) }),
+          task('deep', {
+            parentId: 'top',
+            nestedUnderId: 'mid',
+            dueWithTime: at(17, 10),
+          }),
+          task('untimed', { parentId: 'top' }),
+        ],
+        { todayIds: ['mid', 'deep', 'untimed'] },
+      );
+
+      expect(result.tasks.map((t) => t.parentTitle)).toEqual([
+        'Task top',
+        'Task mid',
+        undefined,
+      ]);
+    });
+
+    it("should give a pending recurring task its repeat's default estimate", () => {
+      const result = run([], {
+        nextDayPlans: [
+          {
+            dayStr: '2026-07-18',
+            taskIds: [],
+            repeatCfgs: [
+              repeatCfg('timed', { startTime: '09:30', defaultEstimate: HOUR }),
+              repeatCfg('untimed', { defaultEstimate: HOUR }),
+            ],
+          },
+        ],
+      });
+
+      expect(result.nextDays[0].tasks.map((t) => t.durationMs)).toEqual([
+        HOUR,
+        undefined,
+      ]);
+    });
   });
 
   // #9518: a widget instance can show one project instead of Today.

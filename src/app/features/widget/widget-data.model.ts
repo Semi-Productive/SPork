@@ -36,9 +36,14 @@ export interface WidgetTask {
   startsAt?: number;
   /**
    * The time estimate in ms, when set; only next to `startsAt`. Native uses it to
-   * tell when a timed row is late.
+   * tell when a timed row is late. A pending row sends its repeat's default estimate.
    */
   durationMs?: number;
+  /**
+   * SPork. On a subtask row that has `startsAt`: the title of the row it sits under
+   * (the middle task for a sub-subtask), shown natively as "Parent › Subtask".
+   */
+  parentTitle?: string;
 }
 
 /** One habit as a widget lists it. */
@@ -61,6 +66,12 @@ export interface WidgetDay {
   tasks: WidgetTask[];
   /** Same as WidgetProject.hasMore. */
   hasMore?: true;
+  /**
+   * SPork, Android only. That day's timed subtasks, at any depth, whose parent is on
+   * the day's list: they have no row of their own in `tasks`. Done ones are included
+   * for the tap grace. Each carries `startsAt` and `parentTitle`.
+   */
+  timedSubTasks?: WidgetTask[];
   /** Habits listed on this day; same rules as WidgetData.habits. */
   habits?: WidgetHabit[];
   /**
@@ -162,6 +173,8 @@ export interface WidgetData {
    */
   validUntil: number;
   tasks: WidgetTask[];
+  /** SPork, Android only. Today's timed subtasks; same rules as on WidgetDay. */
+  timedSubTasks?: WidgetTask[];
   projectColors: { [projectId: string]: string };
   /**
    * The task currently being tracked — on this device, or (SuperSync only) on a
