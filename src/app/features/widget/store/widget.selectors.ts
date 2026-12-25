@@ -42,6 +42,9 @@ import {
 import { getRepeatableTaskId } from '../../task-repeat-cfg/get-repeatable-task-id.util';
 import { selectWidgetNextDayPlans } from './widget-next-days.selectors';
 import { selectAllTagsWithoutMyDay } from '../../tag/store/tag.reducer';
+import { isTodayWithOffset } from '../../../util/is-today.util';
+import { isValidSplitTime } from '../../../util/is-valid-split-time';
+import { getRepeatDueWithTime } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
 
 /**
  * The instant the logical day `dayStr` stops being "today": local midnight after it,
@@ -187,8 +190,14 @@ const orderTodayTasksLikeTodayScreen = (
   ];
 };
 
-/** Rows a widget can show for a project or a next day; the native list's MAX_TASKS. */
+/**
+ * Rows a widget can show for a project, tag or overdue list; the native list's
+ * MAX_TASKS.
+ */
 export const MAX_WIDGET_PROJECT_TASKS = 20;
+
+/** Rows a Today widget can show, so how many tasks each next day sends. */
+export const MAX_WIDGET_TODAY_TASKS = 30;
 
 /**
  * Done tasks per project kept for the native tap grace (see selectWidgetData).
@@ -310,13 +319,30 @@ export const selectWidgetData = createSelector(
         { id: task.id, title: task.title, isDone: task.isDone },
         task.projectId,
       );
+    // For the Today lists only (#12237): adds the task's own time when it is on the
+    // list's day. The `> 0` test keeps a corrupt time from throwing.
+    const toDayWidgetTask = (task: Task, listDayStr: string): WidgetTask => {
+      const widgetTask = toWidgetTask(task);
+      const { dueWithTime, timeEstimate } = task;
+      if (
+        dueWithTime &&
+        new Date(dueWithTime).getTime() > 0 &&
+        isTodayWithOffset(dueWithTime, listDayStr, startOfNextDayDiffMs)
+      ) {
+        widgetTask.startsAt = dueWithTime;
+        if (timeEstimate > 0) {
+          widgetTask.durationMs = timeEstimate;
+        }
+      }
+      return widgetTask;
+    };
 
     for (const task of orderTodayTasksLikeTodayScreen(todayTaskIds, taskEntities, {
       laterTodayStructure,
       todaySections: sectionsByContextId.get(TODAY_TAG.id) ?? [],
       endOfTodayTime: getEndOfTodayTime(dayStr, startOfNextDayDiffMs),
     })) {
-      tasks.push(toWidgetTask(task));
+      tasks.push(toDayWidgetTask(task, dayStr));
     }
 
     const inbox = projectState.entities[INBOX_PROJECT.id];
@@ -355,12 +381,17 @@ export const selectWidgetData = createSelector(
       // The planner's rule (#8220): a config whose task is already due that day is
       // not listed again; its lastTaskCreationDay can lag behind the task (#7923).
       const coveredRepeatCfgIds = new Set(dayTasks.map((task) => task.repeatCfgId));
+      const toPlanDayTask = (task: Task): WidgetTask =>
+        toDayWidgetTask(task, plan.dayStr);
+      const [year, month, day] = plan.dayStr.split('-').map(Number);
+      // Noon: getRepeatDueWithTime only reads the date, and no DST shift moves it.
+      const planDayNoon = new Date(year, month - 1, day, 12);
       const open: WidgetTask[] = [
-        ...dayTasks.filter((task) => !task.isDone).map(toWidgetTask),
+        ...dayTasks.filter((task) => !task.isDone).map(toPlanDayTask),
         ...plan.repeatCfgs
           .filter((cfg) => !coveredRepeatCfgIds.has(cfg.id))
-          .map((cfg) =>
-            withProject(
+          .map((cfg) => {
+            const pending = withProject(
               {
                 id: getRepeatableTaskId(cfg.id, plan.dayStr),
                 title: cfg.title as string,
@@ -368,8 +399,16 @@ export const selectWidgetData = createSelector(
                 isPending: true,
               },
               cfg.projectId,
-            ),
-          ),
+            );
+            if (isValidSplitTime(cfg.startTime)) {
+              pending.startsAt = getRepeatDueWithTime(
+                cfg.startTime,
+                planDayNoon,
+                startOfNextDayDiffMs,
+              );
+            }
+            return pending;
+          }),
       ];
       return {
         dayStr: plan.dayStr,
@@ -378,10 +417,10 @@ export const selectWidgetData = createSelector(
           // As on Today, open tasks (including upcoming repeats) get the first rows.
           ...open,
           ...sortDoneTasksByDoneDate(dayTasks.filter((task) => task.isDone)).map(
-            toWidgetTask,
+            toPlanDayTask,
           ),
-        ].slice(0, MAX_WIDGET_PROJECT_TASKS),
-        ...(open.length > MAX_WIDGET_PROJECT_TASKS && { hasMore: true as const }),
+        ].slice(0, MAX_WIDGET_TODAY_TASKS),
+        ...(open.length > MAX_WIDGET_TODAY_TASKS && { hasMore: true as const }),
       };
     });
 

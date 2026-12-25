@@ -28,6 +28,17 @@ export interface WidgetTask {
    * add: there is no task to toggle, so its checkbox opens the app.
    */
   isPending?: true;
+  /**
+   * Epoch ms: the task's own `dueWithTime`, set only when it falls on this list's
+   * day. Only on Today's `tasks` and each next day's `tasks`; native treats a row
+   * without it as untimed.
+   */
+  startsAt?: number;
+  /**
+   * The time estimate in ms, when set; only next to `startsAt`. Native uses it to
+   * tell when a timed row is late.
+   */
+  durationMs?: number;
 }
 
 /** One habit as a widget lists it. */

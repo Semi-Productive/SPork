@@ -344,6 +344,43 @@ describe('widget-today-extras selectors', () => {
       expect('overdueHasMore' in result.nextDays[1]).toBe(false);
     });
 
+    // #12237: overdue rows carry no time, and keep the list cut at 20
+    it("should send next days' overdue rows without times, cut at 20", () => {
+      const ids = Array.from({ length: 21 }, (_, i) => `t${i}`);
+      const tasks = Object.fromEntries(
+        ids.map((id) => [
+          id,
+          {
+            id,
+            title: id,
+            isDone: false,
+            dueWithTime: new Date(2026, 6, 17, 9).getTime(),
+            timeEstimate: 60000,
+          } as Task,
+        ]),
+      );
+      const idsByDay = selectWidgetOverdueIdsByNextDay.projector(
+        ids.map((id) => ({ ...tasks[id], subTaskIds: [], tagIds: [] }) as never),
+        FRIDAY,
+        0,
+      );
+      const result = selectWidgetSnapshot.projector(
+        base,
+        null,
+        idsByDay,
+        tasks,
+        projectState,
+        [],
+        QUICK_ADD_INPUTS.localization,
+        QUICK_ADD_INPUTS.reminder,
+        QUICK_ADD_INPUTS.tasks,
+      ) as WidgetData;
+
+      const overdue = result.nextDays[0].overdue!;
+      expect(overdue.length).toBe(20);
+      expect(overdue[0]).toEqual({ id: 't0', title: 't0', isDone: false });
+    });
+
     it("should add the colour of a next day's overdue task to projectColors", () => {
       expect(run(null).projectColors).toEqual({ p0: '#000000', p1: '#123456' });
     });
