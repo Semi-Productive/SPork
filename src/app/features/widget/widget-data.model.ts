@@ -94,6 +94,8 @@ export interface WidgetDay {
    * for the tap grace. Each carries `startsAt` and `parentTitle`.
    */
   timedSubTasks?: WidgetTask[];
+  /** #12237, Android only. That day's events, sorted by start, at most 50. */
+  events?: WidgetEvent[];
   /** Habits listed on this day; same rules as WidgetData.habits. */
   habits?: WidgetHabit[];
   /**
@@ -197,6 +199,8 @@ export interface WidgetData {
   tasks: WidgetTask[];
   /** SPork, Android only. Today's timed subtasks; same rules as on WidgetDay. */
   timedSubTasks?: WidgetTask[];
+  /** #12237, Android only. Today's events, sorted by start, at most 50. */
+  events?: WidgetEvent[];
   projectColors: { [projectId: string]: string };
   /**
    * The task currently being tracked — on this device, or (SuperSync only) on a
