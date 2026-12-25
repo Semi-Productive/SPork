@@ -189,6 +189,7 @@ private class TaskListRemoteViewsFactory(
         return when (val row = rows.getOrNull(position)) {
             is WidgetRow.Task -> taskRow(row)
             is WidgetRow.Habit -> habitRow(row.habit)
+            is WidgetRow.Event -> eventRow(row)
             WidgetRow.OverdueLabel -> moreRow(R.string.widget_overdue_title)
             WidgetRow.MoreOverdue -> moreRow(R.string.widget_more_overdue)
             WidgetRow.MoreTasks -> moreRow(R.string.widget_more)
@@ -265,9 +266,7 @@ private class TaskListRemoteViewsFactory(
      * padding.
      */
     private fun bindTimeLine(rv: RemoteViews, title: String, timeAt: Long?, isLate: Boolean = false) {
-        val time = timeAt?.let {
-            DateUtils.formatDateTime(context, it, DateUtils.FORMAT_SHOW_TIME)
-        }
+        val time = timeAt?.let(::formatTime)
         rv.setTextViewText(
             R.id.widget_task_time,
             if (time != null && isLate) context.getString(R.string.spork_widget_time_late, time)
@@ -296,6 +295,39 @@ private class TaskListRemoteViewsFactory(
             }
         )
     }
+
+    /** A calendar event: its colour, title and time, without a checkbox. */
+    private fun eventRow(row: WidgetRow.Event): RemoteViews {
+        val event = row.event
+        val start = formatTime(event.startsAt)
+        val end = formatTime(event.endsAt)
+        val (time, description) = when {
+            event.isAllDay -> context.getString(R.string.spork_widget_event_all_day) to
+                context.getString(R.string.spork_widget_row_event_all_day, event.title)
+            row.isOngoing -> context.getString(R.string.spork_widget_event_ongoing, end) to
+                context.getString(R.string.spork_widget_row_event_ongoing, end, event.title)
+            else -> context.getString(R.string.spork_widget_event_time, start, end) to
+                context.getString(R.string.spork_widget_row_event, start, end, event.title)
+        }
+        val color = event.color?.let {
+            try {
+                Color.parseColor(it)
+            } catch (e: Exception) {
+                null
+            }
+        } ?: context.getColor(R.color.spork_widget_event_bar)
+        return RemoteViews(context.packageName, R.layout.widget_event_row).apply {
+            setTextViewText(R.id.widget_event_title, event.title)
+            setTextViewText(R.id.widget_event_time, time)
+            setInt(R.id.widget_event_bar, "setColorFilter", color)
+            setContentDescription(R.id.widget_event_row, description)
+            setOnClickFillInIntent(R.id.widget_event_row, openListIntent())
+        }
+    }
+
+    /** A time of day in the phone's 12 or 24-hour format. */
+    private fun formatTime(timeMs: Long): String =
+        DateUtils.formatDateTime(context, timeMs, DateUtils.FORMAT_SHOW_TIME)
 
     private fun taskRow(row: WidgetRow.Task): RemoteViews {
         val task = row.task
@@ -384,8 +416,8 @@ private class TaskListRemoteViewsFactory(
 
     override fun getLoadingView(): RemoteViews? = null
 
-    // Task rows and the "more" row.
-    override fun getViewTypeCount(): Int = 2
+    // Task rows, event rows and the "more" row.
+    override fun getViewTypeCount(): Int = 3
     override fun getItemId(position: Int): Long = position.toLong()
     override fun hasStableIds(): Boolean = false
 

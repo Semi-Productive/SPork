@@ -28,6 +28,9 @@ sealed interface WidgetRow {
     }
     data class Habit(val habit: WidgetHabitRow) : WidgetRow
 
+    /** A calendar event of the agenda. [isOngoing] is never set on an all-day one. */
+    data class Event(val event: WidgetEvent, val isOngoing: Boolean) : WidgetRow
+
     /** The "Overdue" heading of the overdue block. */
     data object OverdueLabel : WidgetRow
 
@@ -168,7 +171,7 @@ object WidgetTodayRows {
 
     /**
      * Today's rows: the leading quick adds of [tasks], the [habits], the overdue
-     * block, then the other tasks and the [agenda]'s timed subtasks as
+     * block, then the other tasks with the [agenda]'s timed subtasks and events as
      * [WidgetAgenda.agendaRows] orders and flags them, within
      * [TODAY_ROW_CAP] rows (label and "more" rows do not count).
      *
@@ -178,7 +181,7 @@ object WidgetTodayRows {
      * do not count, as in [WidgetData.hasMoreTasks]. When no overdue row is shown
      * (quick adds and habits use the whole budget, or every listed row is hidden)
      * but more are open, the block is left out and [WidgetRow.MoreTasks] covers it.
-     * MoreTasks also closes the list when an open quick add, habit or task was cut
+     * MoreTasks also closes the list when an event or an open quick add, habit or task was cut
      * or [listCut] says the snapshot itself left tasks out.
      */
     fun compose(

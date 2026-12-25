@@ -14,10 +14,12 @@ import org.junit.Test
  *     {"name": "...", "now": 0, "validUntil": 0, "currentTaskId": null,
  *      "tasks": [{"id", "title", "isDone", "isQuickAdd", "startsAt"?, "durationMs"?}],
  *      "timedSubTasks"?: [{the same fields}],
- *      "expect": {"rows": [{"kind": "task", "id": "...", "isLate"?: true}]}}
+ *      "events"?: [{"id", "title", "startsAt", "durationMs", "isAllDay"?, "color"?}],
+ *      "expect": {"rows": [{"kind": "task" | "event", "id": "...",
+ *                           "isLate"?: true, "isOngoing"?: true}]}}
  *
- * A row without `isLate` is not late. Later steps add optional keys (`events`,
- * more row flags). A reader ignores the keys it does not know yet.
+ * A row without `isLate` is not late, one without `isOngoing` is not ongoing.
+ * Later steps add optional keys. A reader ignores the keys it does not know yet.
  */
 class WidgetAgendaTest {
 
@@ -57,27 +59,129 @@ class WidgetAgendaTest {
     private fun <T> JSONArray.objects(map: (JSONObject) -> T): List<T> =
         (0 until length()).map { map(getJSONObject(it)) }
 
+    private fun sharedCases(): List<JSONObject> {
+        val text = javaClass.classLoader!!.getResource("widget-agenda/agenda-cases.json")!!.readText()
+        return JSONArray(text).objects { it }
+    }
+
+    private fun caseRows(case: JSONObject, now: Long): List<WidgetRow> {
+        val subTasks = case.optJSONArray("timedSubTasks")?.objects(::task).orEmpty()
+        return WidgetAgenda.agendaRows(
+            case.getJSONArray("tasks").objects(::task),
+            // A case is shaped like a snapshot's day, so it is read like one.
+            WidgetAgenda.agendaDay(case, subTasks, now),
+            now,
+            if (case.isNull("currentTaskId")) null else case.getString("currentTaskId")
+        )
+    }
+
+    private fun describe(row: WidgetRow): String = when (row) {
+        is WidgetRow.Task -> "task:${row.task.id}:${row.isLate}:false"
+        is WidgetRow.Event -> "event:${row.event.id}:false:${row.isOngoing}"
+        else -> error("not an agenda row: $row")
+    }
+
     @Test
     fun rowsFollowTheSharedOrderCases() {
-        val text = javaClass.classLoader!!.getResource("widget-agenda/agenda-cases.json")!!.readText()
-        val cases = JSONArray(text).objects { it }
+        val cases = sharedCases()
         assertEquals(false, cases.isEmpty())
         cases.forEach { case ->
-            val subTasks = case.optJSONArray("timedSubTasks")?.objects(::task).orEmpty()
-            val rows = WidgetAgenda.agendaRows(
-                case.getJSONArray("tasks").objects(::task),
-                AgendaDay(case.getLong("validUntil"), subTasks),
-                case.getLong("now"),
-                if (case.isNull("currentTaskId")) null else case.getString("currentTaskId")
-            )
             assertEquals(
                 case.getString("name"),
                 case.getJSONObject("expect").getJSONArray("rows").objects {
-                    "${it.getString("kind")}:${it.getString("id")}:${it.optBoolean("isLate")}"
+                    "${it.getString("kind")}:${it.getString("id")}:" +
+                        "${it.optBoolean("isLate")}:${it.optBoolean("isOngoing")}"
                 },
-                rows.map { (it as WidgetRow.Task).let { row -> "task:${row.task.id}:${row.isLate}" } }
+                caseRows(case, case.getLong("now")).map(::describe)
             )
         }
+    }
+
+    @Test
+    fun pastValidUntilTheMainCaseListsNoEventAndNothingLate() {
+        val main = sharedCases().single { it.getString("name").startsWith("main:") }
+        val rows = caseRows(main, main.getLong("validUntil"))
+        assertEquals(6, rows.size)
+        assertEquals(true, rows.all { it is WidgetRow.Task && !it.isLate })
+    }
+
+    // --- events ---
+
+    private fun event(id: String, startsAt: Long, durationMs: Long, isAllDay: Boolean = false) =
+        WidgetEvent(id, id, startsAt, durationMs, isAllDay, null)
+
+    @Test
+    fun parsesEventsAndKeepsTheColourAsAString() {
+        val events = WidgetAgenda.parseEvents(
+            JSONObject(
+                """{"events":[
+                    {"id":"a","title":"A","startsAt":100,"durationMs":50,"color":"#aabbcc"},
+                    {"id":"b","title":"B","startsAt":100,"durationMs":50,"isAllDay":true,"color":null}]}"""
+            )
+        )
+        assertEquals(
+            listOf(
+                WidgetEvent("a", "A", 100L, 50L, false, "#aabbcc"),
+                WidgetEvent("b", "B", 100L, 50L, true, null)
+            ),
+            events
+        )
+    }
+
+    @Test
+    fun missingEventsAndEntriesWithoutAnIdTitleOrStartReadAsNone() {
+        assertEquals(emptyList<WidgetEvent>(), WidgetAgenda.parseEvents(null))
+        assertEquals(emptyList<WidgetEvent>(), WidgetAgenda.parseEvents(JSONObject("{}")))
+        val broken = """{"events":[{"title":"A","startsAt":1},{"id":"b","startsAt":1},
+            {"id":"c","title":"C"},{"id":null,"title":"D","startsAt":1},7]}"""
+        assertEquals(emptyList<WidgetEvent>(), WidgetAgenda.parseEvents(JSONObject(broken)))
+    }
+
+    @Test
+    fun theAgendaDayCarriesTheActiveDaysEvents() {
+        val root = JSONObject(
+            """{"v":1,"validUntil":1000,"events":[{"id":"a","title":"A","startsAt":1}],
+                "nextDays":[{"validUntil":2000,"events":[{"id":"b","title":"B","startsAt":1}]}]}"""
+        )
+        fun idsAt(now: Long) =
+            WidgetAgenda.agendaDay(root, emptyList(), now)?.events?.map { it.id }
+        assertEquals(listOf("a"), idsAt(999L))
+        assertEquals(listOf("b"), idsAt(1000L))
+        assertNull(idsAt(2000L))
+    }
+
+    @Test
+    fun anEventIsListedUntilItEndsAndAnAllDayOneUntilTheDayDoes() {
+        val timed = event("e", 100L, 50L)
+        assertEquals(true, WidgetAgenda.isEventListed(timed, 0L, dayEnd))
+        assertEquals(true, WidgetAgenda.isEventListed(timed, 149L, dayEnd))
+        assertEquals(false, WidgetAgenda.isEventListed(timed, 150L, dayEnd))
+        assertEquals(false, WidgetAgenda.isEventListed(event("e", 100L, 50_000L), dayEnd, dayEnd))
+        val allDay = event("a", 0L, 50L, isAllDay = true)
+        assertEquals(true, WidgetAgenda.isEventListed(allDay, dayEnd - 1L, dayEnd))
+        assertEquals(false, WidgetAgenda.isEventListed(allDay, dayEnd, dayEnd))
+    }
+
+    @Test
+    fun anEventIsOngoingFromItsStart() {
+        val day = AgendaDay(dayEnd, emptyList(), listOf(event("e", 100L, 50L)))
+        fun ongoingAt(now: Long) = WidgetAgenda.agendaRows(emptyList(), day, now, null)
+            .map { (it as WidgetRow.Event).isOngoing }
+        assertEquals(listOf(false), ongoingAt(99L))
+        assertEquals(listOf(true), ongoingAt(100L))
+    }
+
+    @Test
+    fun anEventsStartAndEndAreBoundaries() {
+        val day = AgendaDay(
+            dayEnd,
+            emptyList(),
+            listOf(event("e", 100L, 50L), event("a", 20L, 10L, isAllDay = true))
+        )
+        fun next(now: Long) = WidgetAgenda.nextRenderAt(day, emptyList(), now, null)
+        assertEquals(100L, next(0L))
+        assertEquals(150L, next(100L))
+        assertEquals(dayEnd, next(150L))
     }
 
     private fun timed(id: String, title: String, startsAt: Long, durationMs: Long? = null) =

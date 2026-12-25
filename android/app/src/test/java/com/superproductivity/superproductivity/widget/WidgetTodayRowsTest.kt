@@ -31,6 +31,7 @@ class WidgetTodayRowsTest {
         when (it) {
             is WidgetRow.Task -> "t:${it.task.id}"
             is WidgetRow.Habit -> "h:${it.habit.id}"
+            is WidgetRow.Event -> "e:${it.event.id}"
             WidgetRow.OverdueLabel -> "label"
             WidgetRow.MoreOverdue -> "more-overdue"
             WidgetRow.MoreTasks -> "more"
@@ -416,6 +417,35 @@ class WidgetTodayRowsTest {
         assertEquals(20, WidgetData.MAX_TASKS)
         val list = (1..21).map { task("$it") }
         assertTrue(WidgetData.hasMoreTasks(list, "{}"))
+    }
+
+    // --- compose: events ---
+
+    private fun event(id: String, startsAt: Long) =
+        WidgetEvent(id, "e$id", startsAt, 100L, false, null)
+
+    @Test
+    fun composePutsEventsInTheAgendaAfterQuickAddsHabitsAndOverdue() {
+        val rows = compose(
+            listOf(task("q", isQuickAdd = true), task("a")),
+            listOf(habit("1")),
+            overdueTasks(1),
+            false,
+            false,
+            agenda = AgendaDay(validUntil, emptyList(), listOf(event("1", 100L)))
+        )
+        assertEquals(listOf("t:q", "h:1", "label", "t:o1", "e:1", "t:a"), ids(rows))
+    }
+
+    @Test
+    fun composeSaysMoreTasksWhenTheBudgetCutsAnEvent() {
+        val quickAdds = (1..30).map { task("q$it", isQuickAdd = true) }
+        val rows = compose(
+            quickAdds, emptyList(), emptyList(), false, false,
+            agenda = AgendaDay(validUntil, emptyList(), listOf(event("1", 100L)))
+        )
+        assertEquals(WidgetTodayRows.TODAY_ROW_CAP + 1, rows.size)
+        assertEquals(WidgetRow.MoreTasks, rows.last())
     }
 
     // --- compose: timed subtasks ---

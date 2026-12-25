@@ -477,13 +477,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             appWidgetIds: IntArray
         ) {
             val snapshot = readSnapshot(context)
-            val emptyText = context.getString(
-                if (snapshot.json != null && WidgetData.hasSnapshot(snapshot.json)) {
-                    R.string.widget_empty
-                } else {
-                    R.string.widget_not_loaded
-                }
-            )
+            val isLoaded = snapshot.json != null && WidgetData.hasSnapshot(snapshot.json)
             for (appWidgetId in appWidgetIds) {
                 // A selection can outlive its list (project deleted, archived or
                 // hidden, tag deleted, possibly on another device): header and list
@@ -496,7 +490,14 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                     appWidgetId,
                     header = selected?.second ?: snapshot.todayHeader,
                     source = selected?.first,
-                    emptyText = emptyText,
+                    emptyText = context.getString(
+                        when {
+                            !isLoaded -> R.string.widget_not_loaded
+                            // Null is Today, which lists a day rather than a list.
+                            selected == null -> R.string.spork_widget_empty_today
+                            else -> R.string.widget_empty
+                        }
+                    ),
                     currentTask = snapshot.currentTask?.takeIf {
                         WidgetData.fitsTrackingRow(
                             // MAX_HEIGHT is the height in portrait, MIN_HEIGHT in landscape.
@@ -544,8 +545,8 @@ class TaskListWidgetProvider : AppWidgetProvider() {
 
         /**
          * One non-waking alarm, exact when allowed, else within ten minutes; null
-         * cancels. Without exact-alarm access a timer covers a near boundary while
-         * the process lives. Synchronized: updates come from several threads.
+         * cancels. While the process lives a timer also covers a near boundary, so
+         * one may be drawn twice. Synchronized: updates come from several threads.
          */
         @Synchronized
         private fun scheduleBoundaryRefresh(context: Context, atMs: Long?) {

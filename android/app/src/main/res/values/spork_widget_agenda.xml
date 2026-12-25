@@ -10,6 +10,20 @@
   <string name="spork_widget_time_late">%1$s · late</string>
   <string name="spork_widget_row_late">%1$s, %2$s, late</string>
 
+  <!-- The time line of an event, and the event row as a screen reader says it. -->
+  <string name="spork_widget_event_all_day">All day</string>
+  <string name="spork_widget_event_time">%1$s–%2$s</string>
+  <string name="spork_widget_event_ongoing">Now · until %1$s</string>
+  <string name="spork_widget_row_event">Event, %1$s to %2$s, %3$s</string>
+  <string name="spork_widget_row_event_all_day">Event, all day, %1$s</string>
+  <string name="spork_widget_row_event_ongoing">Event, now until %1$s, %2$s</string>
+
+  <!-- A Today widget with nothing to list. -->
+  <string name="spork_widget_empty_today">Nothing left today</string>
+
+  <!-- The bar of an event whose calendar has no colour. -->
+  <color name="spork_widget_event_bar">#757575</color>
+
   <color name="widget_late">#B3261E</color>
 
 </resources>
