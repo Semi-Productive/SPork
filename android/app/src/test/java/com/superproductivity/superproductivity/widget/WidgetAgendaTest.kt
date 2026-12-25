@@ -13,11 +13,11 @@ import org.junit.Test
  *
  *     {"name": "...", "now": 0, "validUntil": 0, "currentTaskId": null,
  *      "tasks": [{"id", "title", "isDone", "isQuickAdd", "startsAt"?, "durationMs"?}],
- *      "expect": {"rows": [{"kind": "task", "id": "..."}]}}
+ *      "timedSubTasks"?: [{the same fields}],
+ *      "expect": {"rows": [{"kind": "task", "id": "...", "isLate"?: true}]}}
  *
- * Later steps add optional keys (`timedSubTasks`, `events`, row flags). A reader
- * ignores the keys it does not know yet: the order alone needs no `now`,
- * `validUntil` or `currentTaskId`.
+ * A row without `isLate` is not late. Later steps add optional keys (`events`,
+ * more row flags). A reader ignores the keys it does not know yet.
  */
 class WidgetAgendaTest {
 
@@ -63,11 +63,19 @@ class WidgetAgendaTest {
         val cases = JSONArray(text).objects { it }
         assertEquals(false, cases.isEmpty())
         cases.forEach { case ->
-            val rows = WidgetAgenda.agendaRows(case.getJSONArray("tasks").objects(::task))
+            val subTasks = case.optJSONArray("timedSubTasks")?.objects(::task).orEmpty()
+            val rows = WidgetAgenda.agendaRows(
+                case.getJSONArray("tasks").objects(::task),
+                AgendaDay(case.getLong("validUntil"), subTasks),
+                case.getLong("now"),
+                if (case.isNull("currentTaskId")) null else case.getString("currentTaskId")
+            )
             assertEquals(
                 case.getString("name"),
-                case.getJSONObject("expect").getJSONArray("rows").objects { "${it.getString("kind")}:${it.getString("id")}" },
-                rows.map { "task:${(it as WidgetRow.Task).task.id}" }
+                case.getJSONObject("expect").getJSONArray("rows").objects {
+                    "${it.getString("kind")}:${it.getString("id")}:${it.optBoolean("isLate")}"
+                },
+                rows.map { (it as WidgetRow.Task).let { row -> "task:${row.task.id}:${row.isLate}" } }
             )
         }
     }
@@ -76,7 +84,11 @@ class WidgetAgendaTest {
         WidgetTask(id, title, false, null, startsAt = startsAt, durationMs = durationMs)
 
     private fun order(vararg tasks: WidgetTask): List<String> =
-        WidgetAgenda.agendaRows(tasks.toList()).map { (it as WidgetRow.Task).task.id }
+        agendaRows(tasks.toList()).map { (it as WidgetRow.Task).task.id }
+
+    /** Rows of a day without timed subtasks, at an instant before every start. */
+    private fun agendaRows(tasks: List<WidgetTask>): List<WidgetRow> =
+        WidgetAgenda.agendaRows(tasks, null, 0L, null)
 
     @Test
     fun anEarlierStartBeatsAnEarlierEnd() {
@@ -112,7 +124,7 @@ class WidgetAgendaTest {
 
     @Test
     fun onlyTimedAgendaRowsGetATimeLine() {
-        val rows = WidgetAgenda.agendaRows(
+        val rows = agendaRows(
             listOf(WidgetTask("u", "u", false, null), timed("t", "t", 100L, 50L))
         )
         assertEquals(listOf(100L, null), timeLines(rows))
@@ -126,7 +138,10 @@ class WidgetAgendaTest {
             emptyList(),
             listOf(timed("o", "o", 200L)),
             overdueHasMore = false,
-            listCut = false
+            listCut = false,
+            agenda = null,
+            nowMs = 1_000L,
+            currentTaskId = null
         )
         assertEquals(listOf(null, null, 300L), timeLines(rows))
     }
@@ -135,5 +150,115 @@ class WidgetAgendaTest {
     @Test
     fun aPlainTaskRowGetsNoTimeLine() {
         assertNull(WidgetRow.Task(timed("t", "t", 100L)).timeLineAt)
+    }
+
+    // --- late ---
+
+    private val dayEnd = 10_000L
+
+    private fun isLate(task: WidgetTask, now: Long, currentTaskId: String? = null) =
+        WidgetAgenda.isLate(task, now, currentTaskId, dayEnd)
+
+    @Test
+    fun aTaskIsLateFromTheEndOfItsSlot() {
+        val task = timed("t", "t", 100L, 50L)
+        assertEquals(false, isLate(task, 149L))
+        assertEquals(true, isLate(task, 150L))
+    }
+
+    @Test
+    fun withoutADurationATaskIsLateFromItsStart() {
+        val task = timed("t", "t", 100L)
+        assertEquals(false, isLate(task, 99L))
+        assertEquals(true, isLate(task, 100L))
+    }
+
+    @Test
+    fun aDoneTrackedOrUntimedTaskIsNeverLate() {
+        val task = timed("t", "t", 100L)
+        assertEquals(false, isLate(task.copy(isDone = true), 200L))
+        assertEquals(false, isLate(task, 200L, currentTaskId = "t"))
+        assertEquals(false, isLate(task.copy(startsAt = null), 200L))
+    }
+
+    @Test
+    fun nothingIsLateOnceTheDayHasEnded() {
+        val task = timed("t", "t", 100L)
+        assertEquals(true, isLate(task, dayEnd - 1L))
+        assertEquals(false, isLate(task, dayEnd))
+    }
+
+    /** A known limit: the snapshot has no parent ids, so only the tracked row itself is spared. */
+    @Test
+    fun aParentWithATrackedSubtaskIsFlaggedLate() {
+        val day = AgendaDay(dayEnd, listOf(timed("sub", "s", 200L)))
+        val rows = WidgetAgenda.agendaRows(listOf(timed("parent", "p", 100L)), day, 300L, "sub")
+        assertEquals(
+            listOf("parent" to true, "sub" to false),
+            rows.map { (it as WidgetRow.Task).let { row -> row.task.id to row.isLate } }
+        )
+    }
+
+    // --- timed subtasks of the active day ---
+
+    /** [timedSubTasks] read as the service reads them, with the done queue's two maps. */
+    private fun subTaskRows(
+        timedSubTasks: String,
+        now: Long,
+        pending: Map<String, Boolean> = emptyMap(),
+        taps: Map<String, Long> = emptyMap()
+    ): List<Pair<String, Boolean>> {
+        val json = """{"v":1,"validUntil":100000,"timedSubTasks":$timedSubTasks}"""
+        val subTasks = WidgetTodayRows.timedSubTasks(json, now, pending, taps)
+        val day = WidgetAgenda.agendaDay(JSONObject(json), subTasks, now)
+        return WidgetAgenda.agendaRows(emptyList(), day, now, null)
+            .map { (it as WidgetRow.Task).let { row -> row.task.id to row.task.isDone } }
+    }
+
+    private val doneSubTask =
+        """[{"id":"s","title":"S","isDone":true,"startsAt":100,"parentTitle":"P"}]"""
+
+    @Test
+    fun aDoneTimedSubtaskPastItsGraceIsNotListed() {
+        assertEquals(emptyList<Pair<String, Boolean>>(), subTaskRows(doneSubTask, 50_000L))
+    }
+
+    @Test
+    fun aTimedSubtaskInTheDoneQueueShowsTicked() {
+        val open = """[{"id":"s","title":"S","isDone":false,"startsAt":100}]"""
+        assertEquals(
+            listOf("s" to true),
+            subTaskRows(open, 50_000L, mapOf("s" to true), mapOf("s" to 49_000L))
+        )
+    }
+
+    @Test
+    fun theAgendaDayFollowsTheActiveDayAndEndsWithTheSnapshot() {
+        val root = JSONObject("""{"v":1,"validUntil":1000,"nextDays":[{"validUntil":2000}]}""")
+        assertEquals(1000L, WidgetAgenda.agendaDay(root, emptyList(), 999L)?.validUntil)
+        assertEquals(2000L, WidgetAgenda.agendaDay(root, emptyList(), 1000L)?.validUntil)
+        assertNull(WidgetAgenda.agendaDay(root, emptyList(), 2000L))
+    }
+
+    /** A snapshot from an older app has no stamp, so nothing says it has expired. */
+    @Test
+    fun aSnapshotWithoutAStampNeverExpires() {
+        val day = WidgetAgenda.agendaDay(JSONObject("""{"v":1}"""), emptyList(), 999L)
+        assertEquals(Long.MAX_VALUE, day?.validUntil)
+    }
+
+    @Test
+    fun parsesTheParentTitleAndReadsNullAsNone() {
+        val tasks = parse(
+            """[{"id":"a","title":"A","parentTitle":"Report"},{"id":"b","title":"B","parentTitle":null},{"id":"c","title":"C"}]"""
+        )
+        assertEquals(listOf("Report", null, null), tasks.map { it.parentTitle })
+    }
+
+    @Test
+    fun onlyAnAgendaRowNamesItsParent() {
+        val task = WidgetTask("s", "Send draft", false, null, parentTitle = "Write report")
+        assertEquals("Write report › Send draft", WidgetRow.Task(task, isAgenda = true).title)
+        assertEquals("Send draft", WidgetRow.Task(task).title)
     }
 }

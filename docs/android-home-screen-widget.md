@@ -212,8 +212,8 @@ the relaunch after a package update, does not repeat the navigation.
   widget when the picked `tagIds` include the tag, an Overdue widget never. A
   capture without `picks` keeps the old routing.
 - A Today widget lists its rows in this order: pending quick adds, habits, the
-  overdue block, the snapshot's timed tasks, its untimed tasks, then the "more
-  tasks" row. Project, tag and Overdue widgets list no habits and no overdue block. A snapshot past its
+  overdue block, the snapshot's timed tasks and subtasks, its untimed tasks, then
+  the "more tasks" row. Project, tag and Overdue widgets list no habits and no overdue block. A snapshot past its
   last pushed day shows no habit rows.
 - A timed task carries `startsAt` (epoch ms) and, when it has a time estimate,
   `durationMs`; both are optional, and a snapshot from an older app has neither.
@@ -222,6 +222,19 @@ the relaunch after a package update, does not repeat the navigation.
   (`WidgetAgenda.agendaRows`). Only these timed rows show a time, on a second
   line under the title in the phone's 12 or 24-hour format. Quick add, habit and
   overdue rows, and project, tag and Overdue widgets, show none.
+- Android only: the snapshot may carry `timedSubTasks` (and `timedSubTasks` on
+  each `nextDays` entry): the day's timed subtasks, at any depth, whose parent is
+  on that day's list, done ones included. A Today widget gives each its own row
+  among the timed tasks, "Parent › Subtask", from the row's `parentTitle` (the
+  middle task for a sub-subtask). A timed subtask whose parent is not listed is
+  in `tasks`, with `parentTitle` too. They tick through the done queue like any
+  task row, with the same five-second grace.
+- A timed task is late after its start plus `durationMs`, or at its start without
+  one. A late row's time line reads "09:00 · late" in the warning colour, and the
+  row has an edge on its left (`WidgetAgenda.isLate`). Done tasks and the tracked
+  task (`currentTask`) are never late, and nothing is once the snapshot has
+  expired; it lists no timed subtasks then either. The mark changes when the
+  widget redraws.
 - Quick adds, habits, overdue rows and tasks share a cap of 30 rows on a Today
   widget. The "Overdue" label and the "more" rows do not count.
 - The overdue block is an "Overdue" label, up to three overdue tasks of the
@@ -323,6 +336,8 @@ re-renders.
 - The quick add sheet's repeat offers the app's eight presets, not Custom: set
   a custom repeat in the app afterwards. Its labels are English, with weekday
   and date names in the device language.
+- A parent whose subtask is tracked can show late: the snapshot has no parent
+  ids, so only the tracked task itself is spared.
 - A Today widget renders at most 30 rows, other widgets 20 tasks. The row for left-out tasks gives no count.
 - After more than seven days without the app running, a Today widget shows the
   last snapshot's list labelled outdated.

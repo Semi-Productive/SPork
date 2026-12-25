@@ -5,9 +5,20 @@
     android:layout_height="wrap_content"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:paddingStart="6dp"
+    android:paddingStart="0dp"
     android:paddingEnd="0dp"
     android:minHeight="48dp">
+
+    <!-- The late mark of a timed agenda row. Invisible it still takes the row's
+         6dp start padding, so late and other rows line up. -->
+    <ImageView
+        android:id="@+id/widget_late_edge"
+        android:layout_width="3dp"
+        android:layout_height="match_parent"
+        android:layout_marginEnd="3dp"
+        android:background="@color/widget_late"
+        android:visibility="invisible"
+        android:contentDescription="@null" />
 
     <ImageView
         android:id="@+id/widget_project_dot"

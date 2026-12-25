@@ -6,4 +6,10 @@
   <!-- A timed row as a screen reader says it: title, then time. -->
   <string name="spork_widget_row_timed">%1$s, %2$s</string>
 
+  <!-- The time line of a late task, and that row as a screen reader says it. -->
+  <string name="spork_widget_time_late">%1$s · late</string>
+  <string name="spork_widget_row_late">%1$s, %2$s, late</string>
+
+  <color name="widget_late">#B3261E</color>
+
 </resources>

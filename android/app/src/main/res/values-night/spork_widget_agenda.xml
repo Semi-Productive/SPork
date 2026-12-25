@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Night twin of values/spork_widget_agenda.xml. -->
+<resources>
+
+  <color name="widget_late">#F2B8B5</color>
+
+</resources>

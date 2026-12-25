@@ -174,5 +174,158 @@
         }
       ]
     }
+  },
+  {
+    "name": "late with and without an estimate, not inside its slot",
+    "now": 1798200000000,
+    "validUntil": 1798243200000,
+    "currentTaskId": null,
+    "tasks": [
+      {
+        "id": "noEstimate",
+        "title": "noEstimate",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798196400000
+      },
+      {
+        "id": "over",
+        "title": "over",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798192800000,
+        "durationMs": 3600000
+      },
+      {
+        "id": "inside",
+        "title": "inside",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798198200000,
+        "durationMs": 3600000
+      },
+      {
+        "id": "ahead",
+        "title": "ahead",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798203600000
+      }
+    ],
+    "expect": {
+      "rows": [
+        {
+          "kind": "task",
+          "id": "over",
+          "isLate": true
+        },
+        {
+          "kind": "task",
+          "id": "noEstimate",
+          "isLate": true
+        },
+        {
+          "kind": "task",
+          "id": "inside"
+        },
+        {
+          "kind": "task",
+          "id": "ahead"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a tracked or done task is never late",
+    "now": 1798200000000,
+    "validUntil": 1798243200000,
+    "currentTaskId": "tracked",
+    "tasks": [
+      {
+        "id": "tracked",
+        "title": "tracked",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798189200000
+      },
+      {
+        "id": "done",
+        "title": "done",
+        "isDone": true,
+        "isQuickAdd": false,
+        "startsAt": 1798192800000
+      },
+      {
+        "id": "open",
+        "title": "open",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798196400000
+      }
+    ],
+    "expect": {
+      "rows": [
+        {
+          "kind": "task",
+          "id": "tracked"
+        },
+        {
+          "kind": "task",
+          "id": "done"
+        },
+        {
+          "kind": "task",
+          "id": "open",
+          "isLate": true
+        }
+      ]
+    }
+  },
+  {
+    "name": "a timed subtask of a timed parent has its own row",
+    "now": 1798200000000,
+    "validUntil": 1798243200000,
+    "currentTaskId": null,
+    "tasks": [
+      {
+        "id": "parent",
+        "title": "parent",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798196400000,
+        "durationMs": 7200000
+      },
+      {
+        "id": "untimed",
+        "title": "untimed",
+        "isDone": false,
+        "isQuickAdd": false
+      }
+    ],
+    "timedSubTasks": [
+      {
+        "id": "sub",
+        "title": "sub",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798203600000
+      }
+    ],
+    "expect": {
+      "rows": [
+        {
+          "kind": "task",
+          "id": "parent"
+        },
+        {
+          "kind": "task",
+          "id": "sub"
+        },
+        {
+          "kind": "task",
+          "id": "untimed"
+        }
+      ]
+    }
   }
 ]

@@ -25,7 +25,9 @@ data class WidgetTask(
     /** The task's own time on the listed day, in epoch ms. Only Today's lists send it. */
     val startsAt: Long? = null,
     /** The time estimate of a timed task. */
-    val durationMs: Long? = null
+    val durationMs: Long? = null,
+    /** On a timed subtask: the title of the row it sits under. */
+    val parentTitle: String? = null
 )
 
 /**
@@ -294,7 +296,9 @@ object WidgetData {
                     isQuickAdd = task.optBoolean("isQuickAdd", false),
                     // optLong gives 0 for a missing or null field.
                     startsAt = task.optLong("startsAt").takeIf { it > 0L },
-                    durationMs = task.optLong("durationMs").takeIf { it > 0L }
+                    durationMs = task.optLong("durationMs").takeIf { it > 0L },
+                    parentTitle = if (task.isNull("parentTitle")) null
+                    else task.optString("parentTitle").takeIf { it.isNotEmpty() }
                 )
             )
         }

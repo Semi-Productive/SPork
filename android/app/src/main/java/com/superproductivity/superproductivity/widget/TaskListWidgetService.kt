@@ -118,8 +118,9 @@ private class TaskListRemoteViewsFactory(
     )
 
     /**
-     * A Today widget's rows: quick adds, habits, overdue block, tasks. Habits and
-     * overdue are each their own try: an unreadable list must not hide the tasks.
+     * A Today widget's rows: quick adds, habits, overdue block, tasks. Habits,
+     * overdue and timed subtasks are each their own try: an unreadable list must
+     * not hide the tasks.
      */
     private fun composeToday(
         allTasks: List<WidgetTask>,
@@ -149,7 +150,33 @@ private class TaskListRemoteViewsFactory(
             Log.e(TAG, "Failed to read overdue tasks", e)
             emptyList<WidgetTask>() to false
         }
-        return WidgetTodayRows.compose(allTasks, habits, overdue, overdueHasMore, listCut)
+        val timedSubTasks = try {
+            WidgetTodayRows.timedSubTasks(
+                json,
+                nowMs,
+                WidgetDoneQueue.peek(context),
+                WidgetDoneQueue.peekDoneTapTimes(context)
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to read timed subtasks", e)
+            emptyList()
+        }
+        val agenda = try {
+            WidgetAgenda.agendaDay(JSONObject(json), timedSubTasks, nowMs)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to read the agenda day", e)
+            null
+        }
+        return WidgetTodayRows.compose(
+            allTasks,
+            habits,
+            overdue,
+            overdueHasMore,
+            listCut,
+            agenda,
+            nowMs,
+            WidgetTodayRows.currentTaskId(json, nowMs)
+        )
     }
 
     override fun onDestroy() {
@@ -160,7 +187,7 @@ private class TaskListRemoteViewsFactory(
 
     override fun getViewAt(position: Int): RemoteViews {
         return when (val row = rows.getOrNull(position)) {
-            is WidgetRow.Task -> taskRow(row.task, row.timeLineAt)
+            is WidgetRow.Task -> taskRow(row)
             is WidgetRow.Habit -> habitRow(row.habit)
             WidgetRow.OverdueLabel -> moreRow(R.string.widget_overdue_title)
             WidgetRow.MoreOverdue -> moreRow(R.string.widget_more_overdue)
@@ -232,28 +259,49 @@ private class TaskListRemoteViewsFactory(
     }
 
     /**
-     * The time under the title, and the row spelled out for a screen reader. Without
-     * a time the line is hidden and the row has no description of its own.
+     * The time under the title, the late mark, and the row spelled out for a screen
+     * reader. Without a time the line is hidden and the row has no description of
+     * its own. The edge is invisible, not gone, when not late: it is the row's start
+     * padding.
      */
-    private fun bindTimeLine(rv: RemoteViews, title: String, timeAt: Long?) {
+    private fun bindTimeLine(rv: RemoteViews, title: String, timeAt: Long?, isLate: Boolean = false) {
         val time = timeAt?.let {
             DateUtils.formatDateTime(context, it, DateUtils.FORMAT_SHOW_TIME)
         }
-        rv.setTextViewText(R.id.widget_task_time, time.orEmpty())
+        rv.setTextViewText(
+            R.id.widget_task_time,
+            if (time != null && isLate) context.getString(R.string.spork_widget_time_late, time)
+            else time.orEmpty()
+        )
+        rv.setTextColor(
+            R.id.widget_task_time,
+            context.getColor(if (isLate) R.color.widget_late else R.color.widget_ink_muted)
+        )
         rv.setViewVisibility(
             R.id.widget_task_time,
             if (time == null) android.view.View.GONE else android.view.View.VISIBLE
         )
+        rv.setViewVisibility(
+            R.id.widget_late_edge,
+            if (isLate) android.view.View.VISIBLE else android.view.View.INVISIBLE
+        )
         rv.setContentDescription(
             R.id.widget_task_row,
-            time?.let { context.getString(R.string.spork_widget_row_timed, title, it) }
+            time?.let {
+                context.getString(
+                    if (isLate) R.string.spork_widget_row_late else R.string.spork_widget_row_timed,
+                    title,
+                    it
+                )
+            }
         )
     }
 
-    private fun taskRow(task: WidgetTask, timeAt: Long?): RemoteViews {
+    private fun taskRow(row: WidgetRow.Task): RemoteViews {
+        val task = row.task
         val rv = RemoteViews(context.packageName, R.layout.widget_task_row)
-        rv.setTextViewText(R.id.widget_task_title, task.title)
-        bindTimeLine(rv, task.title, timeAt)
+        rv.setTextViewText(R.id.widget_task_title, row.title)
+        bindTimeLine(rv, row.title, row.timeLineAt, row.isLate)
         rv.setTextColor(
             R.id.widget_task_title,
             context.getColor(if (task.isDone) R.color.widget_ink_muted else R.color.widget_ink)
@@ -318,7 +366,7 @@ private class TaskListRemoteViewsFactory(
                     WidgetCheckboxAction.MARK_UNDONE -> R.string.widget_task_mark_undone
                     WidgetCheckboxAction.OPEN_APP -> R.string.widget_task_open_pending
                 },
-                task.title
+                row.title
             )
         )
         rv.setOnClickFillInIntent(R.id.widget_task_row, openList)
