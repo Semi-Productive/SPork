@@ -1,12 +1,16 @@
-import { inject, Injectable } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { HttpClient } from '@angular/common/http';
 import {
   catchError,
   distinctUntilChanged,
+  filter,
   first,
+  ignoreElements,
   map,
   shareReplay,
   switchMap,
+  takeWhile,
   tap,
   withLatestFrom,
 } from 'rxjs/operators';
@@ -17,6 +21,7 @@ import {
   defer,
   forkJoin,
   from,
+  interval,
   merge,
   Observable,
   of,
@@ -73,10 +78,13 @@ import { isCalendarProviderDisabledOnCurrentPlatform } from '../issue/providers/
 import { withPluginOAuthTokenKey } from '../../plugins/oauth/plugin-oauth-token-key.util';
 import { IS_ONLINE$ } from '../../util/is-online.token';
 import { pollWhileOnline } from '../../util/poll-while-online';
+import { DataInitStateService } from '../../core/data-init/data-init-state.service';
 
 const ONE_MONTHS = 60 * 60 * 1000 * 24 * 31;
 const ONE_WEEK = 60 * 60 * 1000 * 24 * 7;
 const PLUGIN_CALENDAR_POLL_INTERVAL = 5 * 60 * 1000; // 5 minutes
+// How long the app is visible before it stops waiting for providers to deliver.
+const MAX_VISIBLE_WAIT_SECONDS = 2 * 60;
 
 @Injectable({
   providedIn: 'root',
@@ -91,6 +99,53 @@ export class CalendarIntegrationService {
   private _taskArchiveService = inject(TaskArchiveService);
   private _isOnline$ = inject(IS_ONLINE$);
   private _refreshTrigger$ = new Subject<void>();
+
+  private _fetchedAt = signal(
+    lsGetJSON<Record<string, number>>(LS.CAL_EVENTS_FETCHED_AT) ?? {},
+  );
+  private _succeededProviderIds = signal<ReadonlySet<string>>(new Set());
+  private _enabledProviders = toSignal(this._store.select(selectEnabledIssueProviders), {
+    initialValue: [],
+  });
+  private _isDataLoaded = toSignal(
+    inject(DataInitStateService).isAllDataLoadedInitially$,
+    { initialValue: false },
+  );
+  private _visibleSeconds = signal(0);
+  // Counts across re-subscriptions, and only the seconds the app is on screen.
+  private _countVisibleTime$: Observable<never> = interval(1000).pipe(
+    filter(() => document.visibilityState === 'visible'),
+    tap(() => this._visibleSeconds.update((seconds) => seconds + 1)),
+    takeWhile(() => this._visibleSeconds() < MAX_VISIBLE_WAIT_SECONDS),
+    ignoreElements(),
+  );
+  private _pollIntervalMs?: number;
+
+  /** The oldest of the enabled providers' last successful fetches. */
+  readonly oldestSuccessfulFetchAt = computed(() => {
+    const fetchedAt = this._fetchedAt();
+    const stamps = this._enabledProviders().flatMap(({ id }) => fetchedAt[id] ?? []);
+    return stamps.length ? Math.min(...stamps) : undefined;
+  });
+
+  /**
+   * Whether every enabled provider that has succeeded on this device before has
+   * done so again this session. Gives up after 2 minutes on screen.
+   */
+  readonly haveExpectedProvidersDelivered = computed(() => {
+    if (this._visibleSeconds() >= MAX_VISIBLE_WAIT_SECONDS) {
+      return true;
+    }
+    const fetchedAt = this._fetchedAt();
+    const succeededIds = this._succeededProviderIds();
+    // Before the data is loaded, the store has no providers to expect.
+    return (
+      this._isDataLoaded() &&
+      this._enabledProviders().every(
+        ({ id }) => fetchedAt[id] === undefined || succeededIds.has(id),
+      )
+    );
+  });
 
   /**
    * Event ids of every calendar task the user has already handled — both live tasks
@@ -159,7 +214,9 @@ export class CalendarIntegrationService {
         icalProviders,
         pluginCalProviders,
       );
+      this._pollIntervalMs = minInterval;
       return merge(
+        this._countVisibleTime$,
         // Emit from the raw cache immediately on subscription and provider changes.
         this._getFilteredCalProviderFromCache$(icalProviders, pluginCalProviders).pipe(
           first(),
@@ -180,6 +237,11 @@ export class CalendarIntegrationService {
     this._refreshTrigger$.next();
   }
 
+  /** How often `calendarEvents$` polls. */
+  pollIntervalMs(): number {
+    return this._pollIntervalMs ?? this._getCombinedRefreshInterval([], []);
+  }
+
   private _fetchAllCombined(
     icalProviders: IssueProviderCalendar[],
     pluginCalProviders: IssueProviderPluginType[],
@@ -190,6 +252,8 @@ export class CalendarIntegrationService {
           itemsForProvider: [] as CalendarIntegrationEvent[],
           providerId: calProvider.id,
           didError: false,
+          // An empty answer without a request is not a successful fetch.
+          isFetched: false,
         });
       }
       return this.requestEventsForSchedule$(calProvider, true).pipe(
@@ -198,23 +262,30 @@ export class CalendarIntegrationService {
           itemsForProvider,
           providerId: calProvider.id,
           didError: false,
+          isFetched: true,
         })),
         catchError(() =>
           of({
             itemsForProvider: [] as CalendarIntegrationEvent[],
             providerId: calProvider.id,
             didError: true,
+            isFetched: true,
           }),
         ),
       );
     });
 
-    const pluginFetches = pluginCalProviders.map((pluginProvider) =>
-      from(this._fetchPluginCalendarEvents(pluginProvider)).pipe(
+    const pluginFetches = pluginCalProviders.map((pluginProvider) => {
+      // Without a registered provider the fetch answers [] without a request.
+      const isFetched = !!this._pluginRegistry.getProvider(
+        pluginProvider.issueProviderKey,
+      )?.definition.getNewIssuesForBacklog;
+      return from(this._fetchPluginCalendarEvents(pluginProvider)).pipe(
         map((itemsForProvider) => ({
           itemsForProvider,
           providerId: pluginProvider.id,
           didError: false,
+          isFetched,
         })),
         catchError((err) => {
           Log.warn('Failed to fetch plugin calendar events', err);
@@ -222,10 +293,11 @@ export class CalendarIntegrationService {
             itemsForProvider: [] as CalendarIntegrationEvent[],
             providerId: pluginProvider.id,
             didError: true,
+            isFetched,
           });
         }),
-      ),
-    );
+      );
+    });
 
     const allFetches = [...icalFetches, ...pluginFetches];
     if (!allFetches.length) {
@@ -256,6 +328,11 @@ export class CalendarIntegrationService {
           .filter(({ id }) => !fetchedIds.has(id) && cachedByProviderId.has(id))
           .map(({ id }) => ({ items: cachedByProviderId.get(id)! }));
         saveToRealLs(LS.CAL_EVENTS_CACHE, [...unfilteredEntries, ...notFetchedEntries]);
+        this._recordSuccessfulFetches(
+          resultForProviders
+            .filter(({ isFetched, didError }) => isFetched && !didError)
+            .map(({ providerId }) => providerId),
+        );
 
         return this._getViewFilteredCalendarEntries$(
           unfilteredEntries,
@@ -264,6 +341,19 @@ export class CalendarIntegrationService {
         );
       }),
     );
+  }
+
+  private _recordSuccessfulFetches(providerIds: string[]): void {
+    if (!providerIds.length) {
+      return;
+    }
+    const now = Date.now();
+    this._fetchedAt.update((fetchedAt) => ({
+      ...fetchedAt,
+      ...Object.fromEntries(providerIds.map((id) => [id, now])),
+    }));
+    lsSetJSON(LS.CAL_EVENTS_FETCHED_AT, this._fetchedAt());
+    this._succeededProviderIds.update((ids) => new Set([...ids, ...providerIds]));
   }
 
   private _getFilteredCalProviderFromCache$(
