@@ -3,16 +3,26 @@ import {
   DestroyRef,
   inject,
   Injectable,
+  InjectionToken,
   Injector,
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Observable } from 'rxjs';
+import { filter } from 'rxjs/operators';
 import { Log } from '../../core/log';
 import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../util/is-android-web-view';
+import { androidInterface } from '../android/android-interface';
 import { CalendarIntegrationEvent } from '../calendar-integration/calendar-integration.model';
 import { CalendarIntegrationService } from '../calendar-integration/calendar-integration.service';
 import { getVisibleCalendarEvents } from '../calendar-integration/get-visible-calendar-events';
 import { HiddenCalendarProvidersService } from '../calendar-integration/hidden-calendar-providers.service';
+
+/** Emits when the Android app comes to the foreground; replays the last time. */
+export const ANDROID_RESUME$ = new InjectionToken<Observable<void>>('ANDROID_RESUME$', {
+  providedIn: 'root',
+  factory: () => androidInterface.onResume$,
+});
 
 // each poll returns new objects, so only the content tells whether anything changed
 const isSameContent = (
@@ -22,7 +32,8 @@ const isSameContent = (
 
 /**
  * The calendar events the Android widget lists: those of every calendar the app
- * shows, held from `start()` for the app's life. Holds nothing on other platforms.
+ * shows, held from `start()` for the app's life, and fetched again on resume when a
+ * poll is overdue. Does nothing on other platforms.
  */
 @Injectable({ providedIn: 'root' })
 export class WidgetCalendarEventsService {
@@ -46,12 +57,34 @@ export class WidgetCalendarEventsService {
       return;
     }
     // looked up here so that other platforms never create it for the widget
+    const calendar = this._injector.get(CalendarIntegrationService);
+    calendar.calendarEvents$.pipe(takeUntilDestroyed(this._destroyRef)).subscribe({
+      next: (entries) => this._events.set(entries.flatMap((entry) => entry.items)),
+      error: () => Log.err('Widget calendar events stream failed'),
+    });
+    this._refreshOnResume(calendar);
+  }
+
+  private _refreshOnResume(calendar: CalendarIntegrationService): void {
+    // A value replayed while subscribing is the start of the app, when the
+    // subscription above fetches anyway. Not `skip(1)`: often nothing is replayed.
+    let isSubscribing = true;
     this._injector
-      .get(CalendarIntegrationService)
-      .calendarEvents$.pipe(takeUntilDestroyed(this._destroyRef))
-      .subscribe({
-        next: (entries) => this._events.set(entries.flatMap((entry) => entry.items)),
-        error: () => Log.err('Widget calendar events stream failed'),
+      .get(ANDROID_RESUME$)
+      .pipe(
+        filter(() => !isSubscribing),
+        takeUntilDestroyed(this._destroyRef),
+      )
+      .subscribe(() => {
+        // No stamp counts as overdue. Without a calendar the trigger does nothing.
+        const fetchedAt = calendar.oldestSuccessfulFetchAt();
+        if (
+          fetchedAt === undefined ||
+          Date.now() - fetchedAt >= calendar.pollIntervalMs()
+        ) {
+          calendar.triggerRefresh();
+        }
       });
+    isSubscribing = false;
   }
 }
