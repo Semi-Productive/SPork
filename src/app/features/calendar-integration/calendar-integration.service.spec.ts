@@ -3008,6 +3008,32 @@ END:VCALENDAR`;
       });
     };
 
+    it('stamps no earlier than the fetched events come out', fakeAsync(() => {
+      mockTaskArchiveService.load.and.callFake(
+        () =>
+          new Promise((resolve) =>
+            setTimeout(() => resolve({ ids: [], entities: {} }), 500),
+          ),
+      );
+      setProviders([ICAL]);
+      const stampedAtEmit: boolean[] = [];
+      subscriptions.push(
+        service.calendarEvents$.subscribe(() =>
+          stampedAtEmit.push(service.oldestSuccessfulFetchAt() !== undefined),
+        ),
+      );
+      tick(1000);
+
+      httpMock.expectOne(ICAL.icalUrl).flush(MOCK_ICAL_DATA);
+      tick(100);
+      // the events are still being filtered, so nothing is stamped yet
+      expect(service.oldestSuccessfulFetchAt()).toBeUndefined();
+
+      tick(500);
+      expect(stampedAtEmit).toEqual([false, true]);
+      discardPeriodicTasks();
+    }));
+
     it('stamps an iCal provider when its fetch succeeds', fakeAsync(() => {
       setProviders([ICAL]);
       poll(service);

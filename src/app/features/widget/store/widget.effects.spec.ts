@@ -633,9 +633,11 @@ describe('WidgetEffects - pushOnCalendarEventsChange$', () => {
   let events: ReturnType<typeof signal<string[]>>;
   let isApplyingRemoteOps: boolean;
   let pushCurrent: jasmine.Spy;
+  let isDelivered: ReturnType<typeof signal<boolean>>;
 
   const setup = (isAndroid: boolean): WidgetEffects => {
     events = signal<string[]>([]);
+    isDelivered = signal(false);
     isApplyingRemoteOps = false;
     pushCurrent = jasmine.createSpy('pushCurrent').and.resolveTo(true);
     TestBed.configureTestingModule({
@@ -645,7 +647,10 @@ describe('WidgetEffects - pushOnCalendarEventsChange$', () => {
         { provide: IS_ANDROID_WEB_VIEW_TOKEN, useValue: isAndroid },
         {
           provide: WidgetCalendarEventsService,
-          useValue: { visibleEvents: events },
+          useValue: {
+            visibleEvents: events,
+            haveExpectedProvidersDelivered: isDelivered,
+          },
         },
         { provide: WidgetDataService, useValue: { pushCurrent } },
         {
@@ -697,6 +702,19 @@ describe('WidgetEffects - pushOnCalendarEventsChange$', () => {
     settle();
 
     expect(pushCurrent).not.toHaveBeenCalled();
+    sub.unsubscribe();
+  }));
+
+  it('pushes once when the wait for the calendars ends', fakeAsync(() => {
+    const effects = setup(true);
+    const sub = (effects.pushOnCalendarEventsChange$ as Observable<unknown>).subscribe();
+    settle();
+    pushCurrent.calls.reset();
+
+    isDelivered.set(true);
+    settle();
+
+    expect(pushCurrent).toHaveBeenCalledTimes(1);
     sub.unsubscribe();
   }));
 

@@ -78,16 +78,27 @@ describe('WidgetDataService calendar events', () => {
 
   let events: ReturnType<typeof signal<CalendarIntegrationEvent[]>>;
   let store: MockStore;
+  let eventsAsOf: ReturnType<typeof signal<number | undefined>>;
+  let isDelivered: ReturnType<typeof signal<boolean>>;
+  let lastRunJson: Promise<string | null>;
+  let write: jasmine.Spy;
+  let service: WidgetDataService;
 
   const setup = (isAndroid: boolean): (() => Promise<WidgetData>) => {
     events = signal([ev('today', at(10, 9)), ev('tomorrow', at(11, 9))]);
+    eventsAsOf = signal<number | undefined>(undefined);
+    isDelivered = signal(true);
     TestBed.configureTestingModule({
       providers: [
         provideMockStore(),
         { provide: IS_ANDROID_WEB_VIEW_TOKEN, useValue: isAndroid },
         {
           provide: WidgetCalendarEventsService,
-          useValue: { visibleEvents: events },
+          useValue: {
+            visibleEvents: events,
+            eventsAsOf,
+            haveExpectedProvidersDelivered: isDelivered,
+          },
         },
         {
           provide: TrackingPresenceService,
@@ -99,15 +110,44 @@ describe('WidgetDataService calendar events', () => {
     store.overrideSelector(selectWidgetPushData, data as never);
     store.overrideSelector(selectTaskEntities, {});
     store.overrideSelector(selectStartOfNextDayDiffMs, 0);
-    const service = TestBed.inject(WidgetDataService);
-    const write = spyOn<any>(service, '_writeSnapshot').and.resolveTo();
+    service = TestBed.inject(WidgetDataService);
+    write = spyOn<any>(service, '_writeSnapshot').and.resolveTo();
+    spyOn<any>(service, '_readSnapshot').and.callFake(() => lastRunJson);
     return async () => {
       expect(await service.pushCurrent()).toBeTrue();
       return JSON.parse(write.calls.mostRecent().args[0] as string);
     };
   };
 
+  beforeEach(() => (lastRunJson = Promise.resolve(null)));
+
   afterEach(() => store.resetSelectors());
+
+  const written = (): WidgetData =>
+    JSON.parse(write.calls.mostRecent().args[0] as string);
+
+  const stored = (id: string, start: number): unknown => ({
+    id,
+    title: id,
+    startsAt: start,
+    durationMs: HOUR,
+  });
+
+  // what the app's last run wrote: events for the 10th and the 11th, none for the 12th
+  const lastRun = (): string =>
+    JSON.stringify({
+      ...data,
+      eventsAsOf: at(9, 18),
+      events: [stored('old-10', at(10, 8))],
+      nextDays: [
+        {
+          dayStr: '2026-01-11',
+          validUntil: at(12, 0),
+          tasks: [],
+          events: [stored('old-11', at(11, 8))],
+        },
+      ],
+    });
 
   const idsOf = (day: { events?: { id: string }[] }): string[] | undefined =>
     day.events?.map((e) => e.id);
@@ -151,5 +191,129 @@ describe('WidgetDataService calendar events', () => {
     const payload = await push();
 
     expect(payload).toEqual(data);
+  });
+
+  it('writes nothing for tracking ticks and a fetch that changes nothing', async () => {
+    const push = setup(true);
+    eventsAsOf.set(at(10, 8));
+    await push();
+    write.calls.reset();
+
+    for (let i = 0; i < 60; i++) {
+      store.overrideSelector(selectWidgetPushData, { ...data } as never);
+      store.refreshState();
+      await service.pushCurrent();
+    }
+    eventsAsOf.set(at(10, 9));
+    events.set(events().map((e) => ({ ...e })));
+    await service.pushCurrent();
+
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('carries the newest stamp when the content changes', async () => {
+    const push = setup(true);
+    eventsAsOf.set(at(10, 8));
+    expect((await push()).eventsAsOf).toBe(at(10, 8));
+
+    eventsAsOf.set(at(10, 9));
+    events.set([ev('new', at(10, 12))]);
+
+    expect((await push()).eventsAsOf).toBe(at(10, 9));
+  });
+
+  it('sends no stamp when no calendar is configured', async () => {
+    const push = setup(true);
+
+    expect('eventsAsOf' in (await push())).toBeFalse();
+  });
+
+  it('writes on pause only when the content or the stamp differs', async () => {
+    const push = setup(true);
+    eventsAsOf.set(at(10, 8));
+    await push();
+    write.calls.reset();
+
+    await service.pushCurrent({ isPause: true });
+    expect(write).not.toHaveBeenCalled();
+
+    eventsAsOf.set(at(10, 9));
+    await service.pushCurrent({ isPause: true });
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(written().eventsAsOf).toBe(at(10, 9));
+
+    await service.pushCurrent({ isPause: true });
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the cold-start read and keeps the last events', async () => {
+    let release!: (json: string) => void;
+    lastRunJson = new Promise((resolve) => (release = resolve));
+    setup(true);
+    isDelivered.set(false);
+
+    const first = service.pushCurrent();
+    const second = service.pushCurrent();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(write).not.toHaveBeenCalled();
+
+    release(lastRun());
+    await Promise.all([first, second]);
+
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(idsOf(written())).toEqual(['old-10']);
+  });
+
+  it('reuses the last events per day until the calendars have answered', async () => {
+    lastRunJson = Promise.resolve(lastRun());
+    const push = setup(true);
+    isDelivered.set(false);
+    const payload = await push();
+
+    expect(idsOf(payload)).toEqual(['old-10']);
+    expect(idsOf(payload.nextDays![0])).toEqual(['old-11']);
+    // a day the last snapshot didn't have gets none
+    expect('events' in payload.nextDays![1]).toBeFalse();
+    expect(payload.eventsAsOf).toBe(at(9, 18));
+  });
+
+  it('reuses them by day, not by position, after a day change', async () => {
+    lastRunJson = Promise.resolve(lastRun());
+    const push = setup(true);
+    isDelivered.set(false);
+    store.overrideSelector(selectWidgetPushData, {
+      ...data,
+      dayStr: '2026-01-11',
+      validUntil: at(12, 0),
+      nextDays: [{ dayStr: '2026-01-12', validUntil: at(13, 0), tasks: [] }],
+    } as never);
+    store.refreshState();
+    const payload = await push();
+
+    expect(idsOf(payload)).toEqual(['old-11']);
+    expect('events' in payload.nextDays![0]).toBeFalse();
+  });
+
+  it('never goes back to the last events once the calendars have answered', async () => {
+    lastRunJson = Promise.resolve(lastRun());
+    const push = setup(true);
+    isDelivered.set(false);
+    await push();
+
+    isDelivered.set(true);
+    expect(idsOf(await push())).toEqual(['p1:today']);
+
+    // e.g. a calendar switched back on, which hasn't been fetched this session
+    isDelivered.set(false);
+    events.set([ev('new', at(10, 12))]);
+    expect(idsOf(await push())).toEqual(['p1:new']);
+  });
+
+  it('lists the live events when the last snapshot cannot be read', async () => {
+    lastRunJson = Promise.resolve('not json');
+    const push = setup(true);
+    isDelivered.set(false);
+
+    expect(idsOf(await push())).toEqual(['p1:today']);
   });
 });

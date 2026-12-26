@@ -331,16 +331,21 @@ export class CalendarIntegrationService {
           .filter(({ id }) => !fetchedIds.has(id) && cachedByProviderId.has(id))
           .map(({ id }) => ({ items: cachedByProviderId.get(id)! }));
         saveToRealLs(LS.CAL_EVENTS_CACHE, [...unfilteredEntries, ...notFetchedEntries]);
-        this._recordSuccessfulFetches(
-          resultForProviders
-            .filter(({ isFetched, didError }) => isFetched && !didError)
-            .map(({ providerId }) => providerId),
-        );
+        let succeededIds = resultForProviders
+          .filter(({ isFetched, didError }) => isFetched && !didError)
+          .map(({ providerId }) => providerId);
 
+        // Stamped as the events come out, not before: whoever reads the stamp or
+        // "delivered" must already hold the events they describe.
         return this._getViewFilteredCalendarEntries$(
           unfilteredEntries,
           icalProviders,
           pluginCalProviders,
+        ).pipe(
+          tap(() => {
+            this._recordSuccessfulFetches(succeededIds);
+            succeededIds = [];
+          }),
         );
       }),
     );

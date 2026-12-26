@@ -42,6 +42,14 @@ export class WidgetCalendarEventsService {
   private _destroyRef = inject(DestroyRef);
   private _hiddenCalendarProviders = inject(HiddenCalendarProvidersService);
   private _events = signal<CalendarIntegrationEvent[]>([], { equal: isSameContent });
+  private _calendar = signal<CalendarIntegrationService | undefined>(undefined);
+
+  /** The oldest of the calendars' last successful fetches; none without a calendar. */
+  readonly eventsAsOf = computed(() => this._calendar()?.oldestSuccessfulFetchAt());
+  /** False until the calendars that worked before have answered again. */
+  readonly haveExpectedProvidersDelivered = computed(
+    () => this._calendar()?.haveExpectedProvidersDelivered() ?? false,
+  );
 
   readonly visibleEvents = computed(
     () =>
@@ -62,6 +70,8 @@ export class WidgetCalendarEventsService {
       next: (entries) => this._events.set(entries.flatMap((entry) => entry.items)),
       error: () => Log.err('Widget calendar events stream failed'),
     });
+    // after the subscription, so that cached events are there first
+    this._calendar.set(calendar);
     this._refreshOnResume(calendar);
   }
 

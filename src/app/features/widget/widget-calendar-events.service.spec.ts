@@ -31,6 +31,7 @@ describe('WidgetCalendarEventsService', () => {
 
   let resume$: ReplaySubject<void>;
   let oldestSuccessfulFetchAt: ReturnType<typeof signal<number | undefined>>;
+  let isDelivered: ReturnType<typeof signal<boolean>>;
   let pollIntervalMs: number;
   let triggerRefresh: jasmine.Spy;
 
@@ -41,6 +42,7 @@ describe('WidgetCalendarEventsService', () => {
   beforeEach(() => {
     resume$ = new ReplaySubject<void>(1);
     oldestSuccessfulFetchAt = signal<number | undefined>(undefined);
+    isDelivered = signal(false);
     pollIntervalMs = MINUTE;
     triggerRefresh = jasmine.createSpy('triggerRefresh');
     jasmine.clock().install();
@@ -60,6 +62,7 @@ describe('WidgetCalendarEventsService', () => {
           useValue: {
             calendarEvents$,
             oldestSuccessfulFetchAt,
+            haveExpectedProvidersDelivered: isDelivered,
             pollIntervalMs: () => pollIntervalMs,
             triggerRefresh,
           },
@@ -73,6 +76,19 @@ describe('WidgetCalendarEventsService', () => {
 
   const ids = (service: WidgetCalendarEventsService): string[] =>
     service.visibleEvents().map((e) => e.id);
+
+  it('passes on the freshness of the calendars once started', () => {
+    oldestSuccessfulFetchAt.set(NOW);
+    isDelivered.set(true);
+    const service = setup(true);
+    expect(service.eventsAsOf()).toBeUndefined();
+    expect(service.haveExpectedProvidersDelivered()).toBeFalse();
+
+    service.start();
+
+    expect(service.eventsAsOf()).toBe(NOW);
+    expect(service.haveExpectedProvidersDelivered()).toBeTrue();
+  });
 
   it('holds the events of every calendar once started', () => {
     const service = setup(true);

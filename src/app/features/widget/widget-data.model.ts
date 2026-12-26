@@ -201,6 +201,12 @@ export interface WidgetData {
   timedSubTasks?: WidgetTask[];
   /** #12237, Android only. Today's events, sorted by start, at most 50. */
   events?: WidgetEvent[];
+  /**
+   * SPork, Android only. Epoch ms of the oldest of the calendars' last successful
+   * fetches, so native can say how old `events` are. Missing without a calendar. It
+   * alone doesn't cause a write, except on pause.
+   */
+  eventsAsOf?: number;
   projectColors: { [projectId: string]: string };
   /**
    * The task currently being tracked — on this device, or (SuperSync only) on a
