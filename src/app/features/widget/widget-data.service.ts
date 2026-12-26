@@ -57,6 +57,7 @@ export class WidgetDataService {
   private _lastPushed: { contentJson: string; eventsAsOf?: number } | null = null;
   // undefined: not read yet; null: no longer needed, or there was nothing to read
   private _lastRunEvents: LastRunEvents | null | undefined;
+  private _lastTimingLogAt = 0;
   private _pushQueue = new WidgetPushQueue();
   private _isAndroid = inject(IS_ANDROID_WEB_VIEW_TOKEN);
   private _calendarEvents = inject(WidgetCalendarEventsService);
@@ -75,7 +76,21 @@ export class WidgetDataService {
   );
 
   pushCurrent({ isPause = false }: { isPause?: boolean } = {}): Promise<boolean> {
-    return this._pushQueue.enqueue(() => this._pushCurrentNow(isPause));
+    return this._pushQueue.enqueue(async () => {
+      const startedAt = performance.now();
+      const isPushed = await this._pushCurrentNow(isPause);
+      this._logDuration(performance.now() - startedAt);
+      return isPushed;
+    });
+  }
+
+  // temporary, for phone check 7: dropped before PR 1 is marked ready
+  private _logDuration(ms: number): void {
+    if (Date.now() - this._lastTimingLogAt < 60 * 1000) {
+      return;
+    }
+    this._lastTimingLogAt = Date.now();
+    Log.verbose('Widget push ms', Math.round(ms));
   }
 
   private async _pushCurrentNow(isPause: boolean): Promise<boolean> {
