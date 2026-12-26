@@ -455,5 +455,62 @@
         }
       ]
     }
+  },
+  {
+    "name": "all-day events come first by start, also one that starts after the timed rows",
+    "now": 1798200000000,
+    "validUntil": 1798243200000,
+    "currentTaskId": null,
+    "tasks": [
+      {
+        "id": "timed",
+        "title": "timed",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798203600000
+      }
+    ],
+    "events": [
+      {
+        "id": "cal:trip",
+        "title": "trip",
+        "startsAt": 1798214400000,
+        "durationMs": 172800000,
+        "isAllDay": true
+      },
+      {
+        "id": "cal:holiday",
+        "title": "holiday",
+        "startsAt": 1798156800000,
+        "durationMs": 86400000,
+        "isAllDay": true
+      },
+      {
+        "id": "cal:meeting",
+        "title": "meeting",
+        "startsAt": 1798207200000,
+        "durationMs": 1800000
+      }
+    ],
+    "expect": {
+      "rows": [
+        {
+          "kind": "event",
+          "id": "cal:holiday"
+        },
+        {
+          "kind": "event",
+          "id": "cal:trip"
+        },
+        {
+          "kind": "task",
+          "id": "timed"
+        },
+        {
+          "kind": "event",
+          "id": "cal:meeting"
+        }
+      ]
+    }
   }
 ]
