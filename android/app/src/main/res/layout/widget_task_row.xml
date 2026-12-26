@@ -5,9 +5,20 @@
     android:layout_height="wrap_content"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:paddingStart="6dp"
+    android:paddingStart="0dp"
     android:paddingEnd="0dp"
     android:minHeight="48dp">
+
+    <!-- The late mark of a timed agenda row. Invisible it still takes the row's
+         6dp start padding, so late and other rows line up. -->
+    <ImageView
+        android:id="@+id/widget_late_edge"
+        android:layout_width="3dp"
+        android:layout_height="match_parent"
+        android:layout_marginEnd="3dp"
+        android:background="@color/widget_late"
+        android:visibility="invisible"
+        android:contentDescription="@null" />
 
     <ImageView
         android:id="@+id/widget_project_dot"
@@ -17,15 +28,33 @@
         android:src="@drawable/widget_project_dot"
         android:contentDescription="" />
 
-    <TextView
-        android:id="@+id/widget_task_title"
+    <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:textColor="@color/widget_ink"
-        android:textSize="15sp"
-        android:maxLines="2"
-        android:ellipsize="end" />
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/widget_task_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/widget_ink"
+            android:textSize="15sp"
+            android:maxLines="2"
+            android:ellipsize="end" />
+
+        <!-- Only timed agenda rows of a Today widget show it. -->
+        <TextView
+            android:id="@+id/widget_task_time"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/widget_ink_muted"
+            android:textSize="12sp"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:visibility="gone" />
+
+    </LinearLayout>
 
     <!-- 48dp touch target around the 20dp icon, centred under the header's "+".
          Icon and contentDescription are set per row in TaskListWidgetService. -->

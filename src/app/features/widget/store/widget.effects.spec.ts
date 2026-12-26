@@ -4,7 +4,25 @@ import {
   getDeliverableDoneTargets,
   getTaskDoneChangesToApply,
   getWidgetListRoute,
+  WidgetEffects,
 } from './widget.effects';
+import { signal } from '@angular/core';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { Router } from '@angular/router';
+import { provideMockStore } from '@ngrx/store/testing';
+import { Observable } from 'rxjs';
+import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../../util/is-android-web-view';
+import { SnackService } from '../../../core/snack/snack.service';
+import { DataInitStateService } from '../../../core/data-init/data-init-state.service';
+import { SyncTriggerService } from '../../../imex/sync/sync-trigger.service';
+import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
+import { OperationCaptureService } from '../../../op-log/capture/operation-capture.service';
+import { OperationWriteFlushService } from '../../../op-log/sync/operation-write-flush.service';
+import { ANDROID_CAPTURE_INBOX } from '../../android/android-capture-import.service';
+import { TaskService } from '../../tasks/task.service';
+import { TrackingPresenceService } from '../../tracking-presence/tracking-presence.service';
+import { WidgetCalendarEventsService } from '../widget-calendar-events.service';
+import { WidgetDataService } from '../widget-data.service';
 import { Task } from '../../tasks/task.model';
 import { Dictionary } from '@ngrx/entity';
 import { Project } from '../../project/project.model';
@@ -608,5 +626,81 @@ describe('WidgetEffects - getWidgetListRoute', () => {
     // a project id is never looked up as a tag, nor the other way round
     expect(getWidgetListRoute('errands', projects, tags)).toBeNull();
     expect(getWidgetListRoute('tag:work', projects, tags)).toBeNull();
+  });
+});
+
+describe('WidgetEffects - pushOnCalendarEventsChange$', () => {
+  let events: ReturnType<typeof signal<string[]>>;
+  let isApplyingRemoteOps: boolean;
+  let pushCurrent: jasmine.Spy;
+
+  const setup = (isAndroid: boolean): WidgetEffects => {
+    events = signal<string[]>([]);
+    isApplyingRemoteOps = false;
+    pushCurrent = jasmine.createSpy('pushCurrent').and.resolveTo(true);
+    TestBed.configureTestingModule({
+      providers: [
+        WidgetEffects,
+        provideMockStore(),
+        { provide: IS_ANDROID_WEB_VIEW_TOKEN, useValue: isAndroid },
+        {
+          provide: WidgetCalendarEventsService,
+          useValue: { visibleEvents: events },
+        },
+        { provide: WidgetDataService, useValue: { pushCurrent } },
+        {
+          provide: HydrationStateService,
+          useValue: { isApplyingRemoteOps: () => isApplyingRemoteOps },
+        },
+        ...[
+          TrackingPresenceService,
+          TaskService,
+          SnackService,
+          SyncTriggerService,
+          DataInitStateService,
+          Router,
+          OperationWriteFlushService,
+          OperationCaptureService,
+          ANDROID_CAPTURE_INBOX,
+        ].map((provide) => ({ provide, useValue: {} })),
+      ],
+    });
+    return TestBed.inject(WidgetEffects);
+  };
+
+  const settle = (): void => {
+    TestBed.tick();
+    tick(500);
+  };
+
+  it('pushes when the visible events change', fakeAsync(() => {
+    const effects = setup(true);
+    const sub = (effects.pushOnCalendarEventsChange$ as Observable<unknown>).subscribe();
+    settle();
+    pushCurrent.calls.reset();
+
+    events.set(['changed']);
+    settle();
+
+    expect(pushCurrent).toHaveBeenCalledTimes(1);
+    sub.unsubscribe();
+  }));
+
+  it('does not push while remote ops apply', fakeAsync(() => {
+    const effects = setup(true);
+    const sub = (effects.pushOnCalendarEventsChange$ as Observable<unknown>).subscribe();
+    settle();
+    pushCurrent.calls.reset();
+
+    isApplyingRemoteOps = true;
+    events.set(['changed']);
+    settle();
+
+    expect(pushCurrent).not.toHaveBeenCalled();
+    sub.unsubscribe();
+  }));
+
+  it('does not exist off Android', () => {
+    expect(setup(false).pushOnCalendarEventsChange$).toBeFalse();
   });
 });

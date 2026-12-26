@@ -1,0 +1,172 @@
+package com.superproductivity.superproductivity.widget
+
+import org.json.JSONObject
+
+/** A calendar event of the day, as the app sent it. */
+data class WidgetEvent(
+    val id: String,
+    val title: String,
+    val startsAt: Long,
+    val durationMs: Long,
+    /** Listed for the whole logical day; its times are not drawn. */
+    val isAllDay: Boolean,
+    /** "#rrggbb", parsed when the row is bound. */
+    val color: String?
+) {
+    val endsAt: Long get() = startsAt + durationMs
+}
+
+/**
+ * What the agenda reads from the active day besides its tasks. [timedSubTasks]
+ * come parsed by [WidgetData.parseTasks], with the done overlay of task rows.
+ */
+data class AgendaDay(
+    val validUntil: Long,
+    val timedSubTasks: List<WidgetTask>,
+    val events: List<WidgetEvent> = emptyList()
+)
+
+/**
+ * The agenda part of a Today widget: the order of its tasks and events. Pure, so it is
+ * tested on the JVM; [WidgetTodayRows] places the rows and caps them.
+ */
+object WidgetAgenda {
+
+    /**
+     * The `events` of a snapshot's day; none when it has no such field (a snapshot
+     * from an older app). An entry without an id, title or start is skipped.
+     */
+    fun parseEvents(day: JSONObject?): List<WidgetEvent> {
+        val array = day?.optJSONArray("events") ?: return emptyList()
+        return (0 until array.length()).mapNotNull { i ->
+            val event = array.optJSONObject(i) ?: return@mapNotNull null
+            // isNull: optString maps JSON null to the string "null".
+            if (event.isNull("id") || event.isNull("title") || event.isNull("startsAt")) {
+                return@mapNotNull null
+            }
+            WidgetEvent(
+                id = event.optString("id"),
+                title = event.optString("title"),
+                startsAt = event.optLong("startsAt"),
+                durationMs = event.optLong("durationMs"),
+                isAllDay = event.optBoolean("isAllDay"),
+                color = if (event.isNull("color")) null
+                else event.optString("color").takeIf { it.isNotEmpty() }
+            )
+        }
+    }
+
+    /**
+     * The agenda of the day [nowMs] falls in ([WidgetData.activeDay]), or null once
+     * that day has ended: an expired snapshot gives no events and no late flags. A
+     * snapshot without `validUntil` never expires.
+     */
+    fun agendaDay(root: JSONObject, timedSubTasks: List<WidgetTask>, nowMs: Long): AgendaDay? {
+        val day = WidgetData.activeDay(root, nowMs)
+        val validUntil = day.optLong("validUntil", 0L).takeIf { it > 0L } ?: Long.MAX_VALUE
+        return if (nowMs < validUntil) {
+            AgendaDay(validUntil, timedSubTasks, parseEvents(day))
+        } else {
+            null
+        }
+    }
+
+    /**
+     * All-day events first. Then the other events, the timed tasks and the day's
+     * timed subtasks by start; at the same start events come before tasks, then the
+     * earlier end (a task's start when it has no duration), the title by UTF-16 code
+     * units and the id, as the app's JavaScript compares. The untimed tasks follow
+     * in the snapshot's order. Only listed events ([isEventListed]). No cap.
+     * Without a [day] there are no events and no row is late.
+     */
+    fun agendaRows(
+        tasks: List<WidgetTask>,
+        day: AgendaDay?,
+        nowMs: Long,
+        currentTaskId: String?
+    ): List<WidgetRow> {
+        val (timed, untimed) = (tasks + day?.timedSubTasks.orEmpty()).partition { it.startsAt != null }
+        val (allDay, timedEvents) = day?.events.orEmpty()
+            .filter { isEventListed(it, nowMs, day?.validUntil ?: 0L) }
+            .partition { it.isAllDay }
+
+        fun taskRow(task: WidgetTask) = WidgetRow.Task(
+            task,
+            isAgenda = true,
+            isLate = day != null && isLate(task, nowMs, currentTaskId, day.validUntil)
+        )
+
+        fun eventEntry(event: WidgetEvent) = TimedEntry(
+            event.startsAt, 0, event.endsAt, event.title, event.id,
+            WidgetRow.Event(event, isOngoing = !event.isAllDay && nowMs >= event.startsAt)
+        )
+
+        val taskEntries = timed.map {
+            val startsAt = it.startsAt ?: 0L
+            TimedEntry(startsAt, 1, startsAt + (it.durationMs ?: 0L), it.title, it.id, taskRow(it))
+        }
+        val byTime = compareBy<TimedEntry>(
+            { it.startsAt },
+            { it.kind },
+            { it.endsAt },
+            { it.title },
+            { it.id }
+        )
+        return allDay.map(::eventEntry).sortedWith(byTime).map { it.row } +
+            (timedEvents.map(::eventEntry) + taskEntries).sortedWith(byTime).map { it.row } +
+            untimed.map(::taskRow)
+    }
+
+    /** A row of the timed block with what it sorts by; [kind] 0 is an event. */
+    private class TimedEntry(
+        val startsAt: Long,
+        val kind: Int,
+        val endsAt: Long,
+        val title: String,
+        val id: String,
+        val row: WidgetRow
+    )
+
+    /**
+     * Whether an event still has a row: an all-day one as long as the day lasts,
+     * any other until it ends. None once [validUntil] has passed.
+     */
+    fun isEventListed(event: WidgetEvent, nowMs: Long, validUntil: Long): Boolean =
+        nowMs < validUntil && (event.isAllDay || nowMs < event.endsAt)
+
+    /**
+     * Whether a timed task's slot has passed: its start plus its estimate, or its
+     * start without one. Never for a done or the tracked task, nor past [validUntil].
+     */
+    fun isLate(task: WidgetTask, nowMs: Long, currentTaskId: String?, validUntil: Long): Boolean {
+        val lateAt = lateAt(task) ?: return false
+        return nowMs < validUntil && !task.isDone && task.id != currentTaskId && nowMs >= lateAt
+    }
+
+    /**
+     * The earliest instant after [nowMs] at which a Today widget would draw
+     * something else: an event starts or ends, a timed task turns late, the [day]
+     * ends or the tracking row expires. Null when there is none, or without a [day] (an expired snapshot).
+     */
+    fun nextRenderAt(
+        day: AgendaDay?,
+        tasks: List<WidgetTask>,
+        nowMs: Long,
+        currentTaskExpiresAt: Long?
+    ): Long? {
+        if (day == null) {
+            return null
+        }
+        val lateAts = (tasks + day.timedSubTasks).filterNot { it.isDone }.mapNotNull(::lateAt)
+        val eventTimes = day.events.filterNot { it.isAllDay }
+            .flatMap { listOf(it.startsAt, it.endsAt) }
+        // MAX_VALUE stands for a snapshot without a stamp: that day never ends.
+        val dayEnd = day.validUntil.takeIf { it != Long.MAX_VALUE }
+        return (lateAts + eventTimes + listOfNotNull(dayEnd, currentTaskExpiresAt))
+            .filter { it > nowMs }
+            .minOrNull()
+    }
+
+    private fun lateAt(task: WidgetTask): Long? =
+        task.startsAt?.let { it + (task.durationMs ?: 0L) }
+}

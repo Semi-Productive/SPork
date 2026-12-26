@@ -28,6 +28,44 @@ export interface WidgetTask {
    * add: there is no task to toggle, so its checkbox opens the app.
    */
   isPending?: true;
+  /**
+   * Epoch ms: the task's own `dueWithTime`, set only when it falls on this list's
+   * day. Only on Today's `tasks` and each next day's `tasks`; native treats a row
+   * without it as untimed.
+   */
+  startsAt?: number;
+  /**
+   * The time estimate in ms, when set; only next to `startsAt`. Native uses it to
+   * tell when a timed row is late. A pending row sends its repeat's default estimate.
+   */
+  durationMs?: number;
+  /**
+   * SPork. On a subtask row that has `startsAt`: the title of the row it sits under
+   * (the middle task for a sub-subtask), shown natively as "Parent › Subtask".
+   */
+  parentTitle?: string;
+}
+
+/**
+ * One calendar event as a Today widget lists it, Android only. Upstream's #12237 names
+ * this type without fields; these are SPork's. Never put events into `tasks`: an old
+ * reader would draw them as tasks with a checkbox.
+ */
+export interface WidgetEvent {
+  /** Provider id plus the app's event id. Keys rows and tests only. */
+  id: string;
+  title: string;
+  /** Epoch ms. */
+  startsAt: number;
+  /** ms; the row hides at startsAt + durationMs. Ignored for all-day events. */
+  durationMs: number;
+  /**
+   * SPork. Listed for the whole logical day, at the top. Set for all-day events and
+   * for timed events of 24 h or more, which native can't infer.
+   */
+  isAllDay?: true;
+  /** #rrggbb; omitted when the calendar's colour has no such form. */
+  color?: string;
 }
 
 /** One habit as a widget lists it. */
@@ -50,6 +88,14 @@ export interface WidgetDay {
   tasks: WidgetTask[];
   /** Same as WidgetProject.hasMore. */
   hasMore?: true;
+  /**
+   * SPork, Android only. That day's timed subtasks, at any depth, whose parent is on
+   * the day's list: they have no row of their own in `tasks`. Done ones are included
+   * for the tap grace. Each carries `startsAt` and `parentTitle`.
+   */
+  timedSubTasks?: WidgetTask[];
+  /** #12237, Android only. That day's events, sorted by start, at most 50. */
+  events?: WidgetEvent[];
   /** Habits listed on this day; same rules as WidgetData.habits. */
   habits?: WidgetHabit[];
   /**
@@ -151,6 +197,10 @@ export interface WidgetData {
    */
   validUntil: number;
   tasks: WidgetTask[];
+  /** SPork, Android only. Today's timed subtasks; same rules as on WidgetDay. */
+  timedSubTasks?: WidgetTask[];
+  /** #12237, Android only. Today's events, sorted by start, at most 50. */
+  events?: WidgetEvent[];
   projectColors: { [projectId: string]: string };
   /**
    * The task currently being tracked — on this device, or (SuperSync only) on a

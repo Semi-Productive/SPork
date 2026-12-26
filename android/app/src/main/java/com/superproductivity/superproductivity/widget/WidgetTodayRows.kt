@@ -12,8 +12,24 @@ data class WidgetHabitRow(
 
 /** One row of a Today widget's list, in display order. */
 sealed interface WidgetRow {
-    data class Task(val task: WidgetTask) : WidgetRow
+    /** [isAgenda]: placed by [WidgetAgenda.agendaRows], so only on a Today widget. */
+    data class Task(
+        val task: WidgetTask,
+        val isAgenda: Boolean = false,
+        val isLate: Boolean = false
+    ) : WidgetRow {
+        /** The title this row draws: an agenda subtask names the row it sits under. */
+        val title: String
+            get() = task.parentTitle?.takeIf { isAgenda }?.let { "$it \u203a ${task.title}" }
+                ?: task.title
+
+        /** The time this row draws under its title, or null for no time line. */
+        val timeLineAt: Long? get() = if (isAgenda) task.startsAt else null
+    }
     data class Habit(val habit: WidgetHabitRow) : WidgetRow
+
+    /** A calendar event of the agenda. [isOngoing] is never set on an all-day one. */
+    data class Event(val event: WidgetEvent, val isOngoing: Boolean) : WidgetRow
 
     /** The "Overdue" heading of the overdue block. */
     data object OverdueLabel : WidgetRow
@@ -85,6 +101,59 @@ object WidgetTodayRows {
         return tasks to day.optBoolean("overdueHasMore")
     }
 
+    /**
+     * The timed subtasks of the day [nowMs] falls in, under the done overlay and
+     * grace of task rows.
+     */
+    fun timedSubTasks(
+        json: String,
+        nowMs: Long,
+        pendingDoneTargets: Map<String, Boolean>,
+        doneTapTimes: Map<String, Long>
+    ): List<WidgetTask> {
+        val root = JSONObject(json).takeIf { it.optInt("v", -1) == WidgetData.SUPPORTED_VERSION }
+            ?: return emptyList()
+        val array = WidgetData.activeDay(root, nowMs).optJSONArray("timedSubTasks")
+            ?: return emptyList()
+        return WidgetData.parseTasks(root, array, pendingDoneTargets, doneTapTimes, nowMs)
+    }
+
+    /**
+     * [WidgetAgenda.nextRenderAt] read from the snapshot, with the done overlay of
+     * task rows.
+     */
+    fun nextRenderAt(
+        json: String,
+        nowMs: Long,
+        pendingDoneTargets: Map<String, Boolean>,
+        doneTapTimes: Map<String, Long>
+    ): Long? {
+        val root = JSONObject(json).takeIf { it.optInt("v", -1) == WidgetData.SUPPORTED_VERSION }
+            ?: return null
+        val tasks = WidgetData.parse(
+            json,
+            pendingDoneTargets,
+            doneTapTimes = doneTapTimes,
+            nowMs = nowMs
+        )
+        val subTasks = timedSubTasks(json, nowMs, pendingDoneTargets, doneTapTimes)
+        val currentTaskExpiresAt =
+            root.optJSONObject("currentTask")?.optLong("expiresAt", 0L)?.takeIf { it > 0L }
+        return WidgetAgenda.nextRenderAt(
+            WidgetAgenda.agendaDay(root, subTasks, nowMs),
+            tasks,
+            nowMs,
+            currentTaskExpiresAt
+        )
+    }
+
+    /** The id of the tracked task ([WidgetData.parseCurrentTask]), or null. */
+    fun currentTaskId(json: String, nowMs: Long): String? {
+        WidgetData.parseCurrentTask(json, nowMs) ?: return null
+        return JSONObject(json).getJSONObject("currentTask").optString("id")
+            .takeIf { it.isNotEmpty() }
+    }
+
     /** Whether the snapshot itself left tasks out of Today's list ([WidgetData.isListCut]). */
     fun listCut(json: String, nowMs: Long): Boolean = WidgetData.isListCut(json, null, nowMs)
 
@@ -102,8 +171,9 @@ object WidgetTodayRows {
 
     /**
      * Today's rows: the leading quick adds of [tasks], the [habits], the overdue
-     * block, then the other tasks, within [WidgetData.MAX_TASKS] rows (label and
-     * "more" rows do not count).
+     * block, then the other tasks with the [agenda]'s timed subtasks and events as
+     * [WidgetAgenda.agendaRows] orders and flags them, within
+     * [TODAY_ROW_CAP] rows (label and "more" rows do not count).
      *
      * The block is [WidgetRow.OverdueLabel] (only if a row fits), up to
      * [TODAY_OVERDUE_ROWS] of [overdue], and [WidgetRow.MoreOverdue] when an open
@@ -111,7 +181,7 @@ object WidgetTodayRows {
      * do not count, as in [WidgetData.hasMoreTasks]. When no overdue row is shown
      * (quick adds and habits use the whole budget, or every listed row is hidden)
      * but more are open, the block is left out and [WidgetRow.MoreTasks] covers it.
-     * MoreTasks also closes the list when an open quick add, habit or task was cut
+     * MoreTasks also closes the list when an event or an open quick add, habit or task was cut
      * or [listCut] says the snapshot itself left tasks out.
      */
     fun compose(
@@ -119,16 +189,19 @@ object WidgetTodayRows {
         habits: List<WidgetHabitRow>,
         overdue: List<WidgetTask>,
         overdueHasMore: Boolean,
-        listCut: Boolean
+        listCut: Boolean,
+        agenda: AgendaDay?,
+        nowMs: Long,
+        currentTaskId: String?
     ): List<WidgetRow> {
         val (quickAdds, rest) = tasks.partition { it.isQuickAdd }
         val lead: List<WidgetRow> = quickAdds.map { WidgetRow.Task(it) } +
             habits.map { WidgetRow.Habit(it) }
-        val leadShown = lead.take(WidgetData.MAX_TASKS)
+        val leadShown = lead.take(TODAY_ROW_CAP)
         // A done task past the budget is not "more to do", as in hasMoreTasks.
         var cut = lead.drop(leadShown.size).any { it !is WidgetRow.Task || !it.task.isDone }
 
-        var budget = WidgetData.MAX_TASKS - leadShown.size
+        var budget = TODAY_ROW_CAP - leadShown.size
         val overdueShown = overdue.take(minOf(TODAY_OVERDUE_ROWS, budget))
         budget -= overdueShown.size
         val overdueLeftOut = overdue.drop(overdueShown.size).any { !it.isDone } || overdueHasMore
@@ -142,11 +215,15 @@ object WidgetTodayRows {
                 listOfNotNull(WidgetRow.MoreOverdue.takeIf { overdueLeftOut })
         }
 
-        val restShown = rest.take(budget)
-        cut = cut || rest.drop(restShown.size).any { !it.isDone }
-        val all = leadShown + block + restShown.map { WidgetRow.Task(it) }
+        val agendaRows = WidgetAgenda.agendaRows(rest, agenda, nowMs, currentTaskId)
+        val agendaShown = agendaRows.take(budget)
+        cut = cut || agendaRows.drop(agendaShown.size).any { it !is WidgetRow.Task || !it.task.isDone }
+        val all = leadShown + block + agendaShown
         return if (cut || listCut) all + WidgetRow.MoreTasks else all
     }
+
+    /** Rows a Today widget lists at most; other sources keep [WidgetData.MAX_TASKS]. */
+    const val TODAY_ROW_CAP = 30
 
     /** Overdue rows a Today widget lists at most. */
     const val TODAY_OVERDUE_ROWS = 3

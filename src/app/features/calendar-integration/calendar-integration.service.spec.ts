@@ -2844,4 +2844,108 @@ END:VCALENDAR`;
       discardPeriodicTasks();
     }));
   });
+
+  // On a cold start the first poll runs before plugins register, so it only holds
+  // the iCal providers. It must not drop what it did not fetch.
+  describe('cache entries of providers missing from a fetch', () => {
+    const ICAL_PROVIDER = createMockProvider({ id: 'ical-provider' });
+    const PLUGIN_PROVIDER = {
+      id: 'gcal-provider',
+      issueProviderKey: 'plugin:gcal',
+      isEnabled: true,
+      pluginConfig: {},
+    } as unknown as IssueProviderPluginType;
+
+    const cachedEvent = (calProviderId: string): CalendarIntegrationEvent => ({
+      id: `${calProviderId}-evt`,
+      calProviderId,
+      title: 'Cached Event',
+      start: Date.now() + 3600000,
+      duration: 30 * 60 * 1000,
+      issueProviderKey: 'plugin:gcal',
+    });
+
+    const pollIcalOnly = (
+      enabledProviders: unknown[],
+      { icalFails = false } = {},
+    ): string[] => {
+      store.overrideSelector(selectCalendarProviders, [ICAL_PROVIDER]);
+      store.overrideSelector(selectEnabledIssueProviders, enabledProviders as never);
+      store.refreshState();
+      subscriptions.push(service.calendarEvents$.subscribe());
+
+      tick(0);
+      const req = httpMock.expectOne(ICAL_PROVIDER.icalUrl);
+      if (icalFails) {
+        req.error(new ProgressEvent('error'));
+      } else {
+        req.flush(MOCK_ICAL_DATA);
+      }
+      tick(100);
+
+      const cached = JSON.parse(
+        localStorage.getItem('SUP_CAL_EVENTS_CACHE') ?? '[]',
+      ) as ScheduleCalendarMapEntry[];
+      discardPeriodicTasks();
+      return cached.flatMap((entry) => entry.items.map((item) => item.id));
+    };
+
+    beforeEach(() => {
+      localStorage.setItem(
+        'SUP_CAL_EVENTS_CACHE',
+        JSON.stringify([{ items: [cachedEvent(PLUGIN_PROVIDER.id)] }]),
+      );
+    });
+
+    it('keeps the entries of an enabled plugin provider that has not registered yet', fakeAsync(() => {
+      expect(pollIcalOnly([ICAL_PROVIDER, PLUGIN_PROVIDER])).toEqual([
+        'test-event-1',
+        'gcal-provider-evt',
+      ]);
+    }));
+
+    it('keeps the entries of a registered plugin provider that the fetch leaves out', fakeAsync(() => {
+      TestBed.inject(PluginIssueProviderRegistryService).register({
+        pluginId: 'gcal',
+        issueProviderKey: 'plugin:gcal',
+        definition: {} as unknown as IssueProviderPluginDefinition,
+        name: 'Google Calendar',
+        humanReadableName: 'Google Calendar',
+        icon: 'calendar',
+        pollIntervalMs: 60000,
+        issueStrings: { singular: 'Event', plural: 'Events' },
+        useAgendaView: false,
+      });
+
+      expect(pollIcalOnly([ICAL_PROVIDER, PLUGIN_PROVIDER])).toEqual([
+        'test-event-1',
+        'gcal-provider-evt',
+      ]);
+    }));
+
+    it('keeps the entries of a failed provider exactly once', fakeAsync(() => {
+      localStorage.setItem(
+        'SUP_CAL_EVENTS_CACHE',
+        JSON.stringify([{ items: [cachedEvent(ICAL_PROVIDER.id)] }]),
+      );
+
+      expect(pollIcalOnly([ICAL_PROVIDER], { icalFails: true })).toEqual([
+        'ical-provider-evt',
+      ]);
+    }));
+
+    it('drops the entries of disabled and removed providers', fakeAsync(() => {
+      // Neither is among the enabled providers of the store any more.
+      expect(pollIcalOnly([ICAL_PROVIDER])).toEqual(['test-event-1']);
+    }));
+
+    it('does not add the entries of a fetched provider a second time', fakeAsync(() => {
+      localStorage.setItem(
+        'SUP_CAL_EVENTS_CACHE',
+        JSON.stringify([{ items: [cachedEvent(ICAL_PROVIDER.id)] }]),
+      );
+
+      expect(pollIcalOnly([ICAL_PROVIDER, PLUGIN_PROVIDER])).toEqual(['test-event-1']);
+    }));
+  });
 });

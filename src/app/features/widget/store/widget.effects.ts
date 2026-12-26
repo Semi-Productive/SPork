@@ -14,7 +14,11 @@ import {
   switchMap,
   tap,
 } from 'rxjs/operators';
-import { IS_ANDROID_WEB_VIEW } from '../../../util/is-android-web-view';
+import {
+  IS_ANDROID_WEB_VIEW,
+  IS_ANDROID_WEB_VIEW_TOKEN,
+} from '../../../util/is-android-web-view';
+import { WidgetCalendarEventsService } from '../widget-calendar-events.service';
 import { IS_IOS_NATIVE } from '../../../util/is-native-platform';
 import { androidInterface } from '../../android/android-interface';
 import { iosInterface } from '../../ios/ios-interface';
@@ -255,6 +259,7 @@ export class WidgetEffects {
   private _store = inject(Store);
   private _injector = inject(Injector);
   private _widgetDataService = inject(WidgetDataService);
+  private _widgetCalendarEvents = inject(WidgetCalendarEventsService);
   private _trackingPresence = inject(TrackingPresenceService);
   private _taskService = inject(TaskService);
   private _snackService = inject(SnackService);
@@ -290,6 +295,22 @@ export class WidgetEffects {
     createEffect(
       () =>
         toObservable(this._trackingPresence.remoteSessionView, {
+          injector: this._injector,
+        }).pipe(
+          filter(() => !this._hydrationState.isApplyingRemoteOps()),
+          debounceTime(500),
+          tap(() => this._widgetDataService.pushCurrent()),
+        ),
+      { dispatch: false },
+    );
+
+  // Calendar events live in the holder's signal, not the store. Android only, as is
+  // the holder; the token rather than the constant lets the spec run it.
+  pushOnCalendarEventsChange$ =
+    inject(IS_ANDROID_WEB_VIEW_TOKEN) &&
+    createEffect(
+      () =>
+        toObservable(this._widgetCalendarEvents.visibleEvents, {
           injector: this._injector,
         }).pipe(
           filter(() => !this._hydrationState.isApplyingRemoteOps()),

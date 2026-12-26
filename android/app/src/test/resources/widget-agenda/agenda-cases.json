@@ -1,0 +1,516 @@
+[
+  {
+    "name": "timed tasks come first in time order, untimed ones keep the snapshot order",
+    "now": 1798185600000,
+    "validUntil": 1798243200000,
+    "currentTaskId": null,
+    "tasks": [
+      {
+        "id": "u2",
+        "title": "u2",
+        "isDone": false,
+        "isQuickAdd": false
+      },
+      {
+        "id": "late",
+        "title": "late",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798210800000
+      },
+      {
+        "id": "u1",
+        "title": "u1",
+        "isDone": false,
+        "isQuickAdd": false
+      },
+      {
+        "id": "early",
+        "title": "early",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798189200000
+      }
+    ],
+    "expect": {
+      "rows": [
+        {
+          "kind": "task",
+          "id": "early"
+        },
+        {
+          "kind": "task",
+          "id": "late"
+        },
+        {
+          "kind": "task",
+          "id": "u2"
+        },
+        {
+          "kind": "task",
+          "id": "u1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "ties go by start, then end, then title by code units, then id",
+    "now": 1798185600000,
+    "validUntil": 1798243200000,
+    "currentTaskId": null,
+    "tasks": [
+      {
+        "id": "e",
+        "title": "alpha",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798189200000
+      },
+      {
+        "id": "b",
+        "title": "alpha",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798189200000,
+        "durationMs": 3600000
+      },
+      {
+        "id": "d",
+        "title": "Zed",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798189200000
+      },
+      {
+        "id": "c",
+        "title": "alpha",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798189200000
+      },
+      {
+        "id": "f",
+        "title": "Éclair",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798189200000
+      },
+      {
+        "id": "a",
+        "title": "zzz",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798192800000
+      }
+    ],
+    "expect": {
+      "rows": [
+        {
+          "kind": "task",
+          "id": "d"
+        },
+        {
+          "kind": "task",
+          "id": "c"
+        },
+        {
+          "kind": "task",
+          "id": "e"
+        },
+        {
+          "kind": "task",
+          "id": "f"
+        },
+        {
+          "kind": "task",
+          "id": "b"
+        },
+        {
+          "kind": "task",
+          "id": "a"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a quick add has no time and keeps its place among the untimed tasks",
+    "now": 1798185600000,
+    "validUntil": 1798243200000,
+    "currentTaskId": null,
+    "tasks": [
+      {
+        "id": "quick",
+        "title": "quick",
+        "isDone": false,
+        "isQuickAdd": true
+      },
+      {
+        "id": "untimed",
+        "title": "untimed",
+        "isDone": false,
+        "isQuickAdd": false
+      },
+      {
+        "id": "timed",
+        "title": "timed",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798189200000
+      }
+    ],
+    "expect": {
+      "rows": [
+        {
+          "kind": "task",
+          "id": "timed"
+        },
+        {
+          "kind": "task",
+          "id": "quick"
+        },
+        {
+          "kind": "task",
+          "id": "untimed"
+        }
+      ]
+    }
+  },
+  {
+    "name": "late with and without an estimate, not inside its slot",
+    "now": 1798200000000,
+    "validUntil": 1798243200000,
+    "currentTaskId": null,
+    "tasks": [
+      {
+        "id": "noEstimate",
+        "title": "noEstimate",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798196400000
+      },
+      {
+        "id": "over",
+        "title": "over",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798192800000,
+        "durationMs": 3600000
+      },
+      {
+        "id": "inside",
+        "title": "inside",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798198200000,
+        "durationMs": 3600000
+      },
+      {
+        "id": "ahead",
+        "title": "ahead",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798203600000
+      }
+    ],
+    "expect": {
+      "rows": [
+        {
+          "kind": "task",
+          "id": "over",
+          "isLate": true
+        },
+        {
+          "kind": "task",
+          "id": "noEstimate",
+          "isLate": true
+        },
+        {
+          "kind": "task",
+          "id": "inside"
+        },
+        {
+          "kind": "task",
+          "id": "ahead"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a tracked or done task is never late",
+    "now": 1798200000000,
+    "validUntil": 1798243200000,
+    "currentTaskId": "tracked",
+    "tasks": [
+      {
+        "id": "tracked",
+        "title": "tracked",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798189200000
+      },
+      {
+        "id": "done",
+        "title": "done",
+        "isDone": true,
+        "isQuickAdd": false,
+        "startsAt": 1798192800000
+      },
+      {
+        "id": "open",
+        "title": "open",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798196400000
+      }
+    ],
+    "expect": {
+      "rows": [
+        {
+          "kind": "task",
+          "id": "tracked"
+        },
+        {
+          "kind": "task",
+          "id": "done"
+        },
+        {
+          "kind": "task",
+          "id": "open",
+          "isLate": true
+        }
+      ]
+    }
+  },
+  {
+    "name": "a timed subtask of a timed parent has its own row",
+    "now": 1798200000000,
+    "validUntil": 1798243200000,
+    "currentTaskId": null,
+    "tasks": [
+      {
+        "id": "parent",
+        "title": "parent",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798196400000,
+        "durationMs": 7200000
+      },
+      {
+        "id": "untimed",
+        "title": "untimed",
+        "isDone": false,
+        "isQuickAdd": false
+      }
+    ],
+    "timedSubTasks": [
+      {
+        "id": "sub",
+        "title": "sub",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798203600000
+      }
+    ],
+    "expect": {
+      "rows": [
+        {
+          "kind": "task",
+          "id": "parent"
+        },
+        {
+          "kind": "task",
+          "id": "sub"
+        },
+        {
+          "kind": "task",
+          "id": "untimed"
+        }
+      ]
+    }
+  },
+  {
+    "name": "main: all-day events, then events and timed tasks by time, then untimed; the ended event is gone",
+    "now": 1798200000000,
+    "validUntil": 1798243200000,
+    "currentTaskId": "tracked",
+    "tasks": [
+      {
+        "id": "u1",
+        "title": "u1",
+        "isDone": false,
+        "isQuickAdd": false
+      },
+      {
+        "id": "tracked",
+        "title": "tracked",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798199700000
+      },
+      {
+        "id": "inSlot",
+        "title": "inSlot",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798198200000,
+        "durationMs": 2700000
+      },
+      {
+        "id": "u2",
+        "title": "u2",
+        "isDone": false,
+        "isQuickAdd": false
+      },
+      {
+        "id": "late",
+        "title": "late",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798197300000
+      },
+      {
+        "id": "u3",
+        "title": "u3",
+        "isDone": false,
+        "isQuickAdd": false
+      }
+    ],
+    "events": [
+      {
+        "id": "cal:conference",
+        "title": "conference",
+        "startsAt": 1798156800000,
+        "durationMs": 86400000,
+        "isAllDay": true
+      },
+      {
+        "id": "cal:holiday",
+        "title": "holiday",
+        "startsAt": 1798156800000,
+        "durationMs": 86400000,
+        "isAllDay": true
+      },
+      {
+        "id": "cal:ended",
+        "title": "ended",
+        "startsAt": 1798192800000,
+        "durationMs": 3600000
+      },
+      {
+        "id": "cal:ongoing",
+        "title": "ongoing",
+        "startsAt": 1798198200000,
+        "durationMs": 3600000
+      },
+      {
+        "id": "cal:upcoming",
+        "title": "upcoming",
+        "startsAt": 1798207200000,
+        "durationMs": 1800000
+      }
+    ],
+    "expect": {
+      "rows": [
+        {
+          "kind": "event",
+          "id": "cal:conference"
+        },
+        {
+          "kind": "event",
+          "id": "cal:holiday"
+        },
+        {
+          "kind": "task",
+          "id": "late",
+          "isLate": true
+        },
+        {
+          "kind": "event",
+          "id": "cal:ongoing",
+          "isOngoing": true
+        },
+        {
+          "kind": "task",
+          "id": "inSlot"
+        },
+        {
+          "kind": "task",
+          "id": "tracked"
+        },
+        {
+          "kind": "event",
+          "id": "cal:upcoming"
+        },
+        {
+          "kind": "task",
+          "id": "u1"
+        },
+        {
+          "kind": "task",
+          "id": "u2"
+        },
+        {
+          "kind": "task",
+          "id": "u3"
+        }
+      ]
+    }
+  },
+  {
+    "name": "all-day events come first by start, also one that starts after the timed rows",
+    "now": 1798200000000,
+    "validUntil": 1798243200000,
+    "currentTaskId": null,
+    "tasks": [
+      {
+        "id": "timed",
+        "title": "timed",
+        "isDone": false,
+        "isQuickAdd": false,
+        "startsAt": 1798203600000
+      }
+    ],
+    "events": [
+      {
+        "id": "cal:trip",
+        "title": "trip",
+        "startsAt": 1798214400000,
+        "durationMs": 172800000,
+        "isAllDay": true
+      },
+      {
+        "id": "cal:holiday",
+        "title": "holiday",
+        "startsAt": 1798156800000,
+        "durationMs": 86400000,
+        "isAllDay": true
+      },
+      {
+        "id": "cal:meeting",
+        "title": "meeting",
+        "startsAt": 1798207200000,
+        "durationMs": 1800000
+      }
+    ],
+    "expect": {
+      "rows": [
+        {
+          "kind": "event",
+          "id": "cal:holiday"
+        },
+        {
+          "kind": "event",
+          "id": "cal:trip"
+        },
+        {
+          "kind": "task",
+          "id": "timed"
+        },
+        {
+          "kind": "event",
+          "id": "cal:meeting"
+        }
+      ]
+    }
+  }
+]

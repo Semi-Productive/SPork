@@ -36,6 +36,9 @@ import kotlinx.coroutines.launch
  * by Angular. Checkbox taps enqueue the task ID in [WidgetDoneQueue]; Angular
  * drains the queue (instantly via the local drain broadcast when alive, otherwise
  * on next resume/cold start).
+ *
+ * A Today widget also redraws by itself at its next boundary
+ * ([WidgetAgenda.nextRenderAt]) and after a clock or time zone change.
  */
 class TaskListWidgetProvider : AppWidgetProvider() {
 
@@ -66,9 +69,19 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         clearPendingProjectToOpen(context)
     }
 
+    /** The last widget is gone. */
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        scheduleBoundaryRefresh(context, null)
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == ACTION_DONE_GRACE_REFRESH) {
+        // Our own alarms, and the clock or the time zone being changed.
+        if (intent.action == ACTION_DONE_GRACE_REFRESH ||
+            intent.action == Intent.ACTION_TIME_CHANGED ||
+            intent.action == Intent.ACTION_TIMEZONE_CHANGED
+        ) {
             updateAsync { refreshAll(context) }
             return
         }
@@ -234,6 +247,14 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         private const val HABIT_GRACE_URI_PREFIX = "widget-habit-grace:"
         private const val ACTION_DONE_GRACE_REFRESH =
             "com.superproductivity.superproductivity.WIDGET_DONE_GRACE_REFRESH"
+        private const val BOUNDARY_URI_PREFIX = "widget-boundary:"
+        private const val BOUNDARY_WINDOW_MS = 10 * 60_000L
+
+        /** A boundary this close also gets an in-process timer. */
+        private const val BOUNDARY_TIMER_MAX_MS = 15 * 60_000L
+
+        /** The pending in-process timer; touched only in [scheduleBoundaryRefresh]. */
+        private var boundaryTimer: Runnable? = null
 
         // Excluded from backup and device transfer (backup_rules.xml,
         // data_extraction_rules.xml): widget ids are not preserved across a restore.
@@ -282,7 +303,9 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         private data class Snapshot(
             val json: String?,
             val todayHeader: CharSequence,
-            val currentTask: WidgetCurrentTask?
+            val currentTask: WidgetCurrentTask?,
+            /** The instant the header and the current task were judged at. */
+            val readAtMs: Long
         )
 
         /**
@@ -305,7 +328,12 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to read widget data for header", e)
                 // Unknown stamp: keep the pre-#9098 behaviour rather than cry stale.
-                return Snapshot(null, context.getString(R.string.widget_header_title), null)
+                return Snapshot(
+                    null,
+                    context.getString(R.string.widget_header_title),
+                    null,
+                    System.currentTimeMillis()
+                )
             }
             val nowMs = System.currentTimeMillis()
             val meta = WidgetData.parseMeta(json, nowMs)
@@ -324,7 +352,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                     )
                 } ?: context.getString(R.string.widget_header_outdated_unknown)
             }
-            return Snapshot(json, header, WidgetData.parseCurrentTask(json, nowMs))
+            return Snapshot(json, header, WidgetData.parseCurrentTask(json, nowMs), nowMs)
         }
 
         /**
@@ -449,13 +477,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             appWidgetIds: IntArray
         ) {
             val snapshot = readSnapshot(context)
-            val emptyText = context.getString(
-                if (snapshot.json != null && WidgetData.hasSnapshot(snapshot.json)) {
-                    R.string.widget_empty
-                } else {
-                    R.string.widget_not_loaded
-                }
-            )
+            val isLoaded = snapshot.json != null && WidgetData.hasSnapshot(snapshot.json)
             for (appWidgetId in appWidgetIds) {
                 // A selection can outlive its list (project deleted, archived or
                 // hidden, tag deleted, possibly on another device): header and list
@@ -468,7 +490,14 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                     appWidgetId,
                     header = selected?.second ?: snapshot.todayHeader,
                     source = selected?.first,
-                    emptyText = emptyText,
+                    emptyText = context.getString(
+                        when {
+                            !isLoaded -> R.string.widget_not_loaded
+                            // Null is Today, which lists a day rather than a list.
+                            selected == null -> R.string.spork_widget_empty_today
+                            else -> R.string.widget_empty
+                        }
+                    ),
                     currentTask = snapshot.currentTask?.takeIf {
                         WidgetData.fitsTrackingRow(
                             // MAX_HEIGHT is the height in portrait, MIN_HEIGHT in landscape.
@@ -483,6 +512,82 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             // when the adapter intent is unchanged (it always is — same widget id, same
             // Uri), so the rows would otherwise be whatever the adapter last built.
             appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.widget_task_list)
+            armBoundaryRefresh(context, appWidgetManager, snapshot)
+        }
+
+        /**
+         * Schedules the redraw at the Today widgets' next boundary, or cancels it
+         * when there is none. Looks at every widget, not only the ones just drawn.
+         */
+        private fun armBoundaryRefresh(
+            context: Context,
+            appWidgetManager: AppWidgetManager,
+            snapshot: Snapshot
+        ) {
+            try {
+                val hasTodayWidget = widgetIds(context, appWidgetManager)
+                    .any { selectedList(context, it, snapshot.json) == null }
+                val nextAtMs = snapshot.json?.takeIf { hasTodayWidget }?.let { json ->
+                    WidgetTodayRows.nextRenderAt(
+                        json,
+                        // Not now: a boundary passed since the header was judged
+                        // then fires at once.
+                        snapshot.readAtMs,
+                        WidgetDoneQueue.peek(context),
+                        WidgetDoneQueue.peekDoneTapTimes(context)
+                    )
+                }
+                scheduleBoundaryRefresh(context, nextAtMs)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to schedule the widget's next redraw", e)
+            }
+        }
+
+        /**
+         * One non-waking alarm, exact when allowed, else within ten minutes; null
+         * cancels. While the process lives a timer also covers a near boundary, so
+         * one may be drawn twice. Synchronized: updates come from several threads.
+         */
+        @Synchronized
+        private fun scheduleBoundaryRefresh(context: Context, atMs: Long?) {
+            val appContext = context.applicationContext
+            val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val pendingIntent =
+                doneGraceRefreshPendingIntent(appContext, BOUNDARY_URI_PREFIX, "next")
+            val handler = Handler(Looper.getMainLooper())
+            boundaryTimer?.let(handler::removeCallbacks)
+            boundaryTimer = null
+            if (atMs == null) {
+                alarmManager.cancel(pendingIntent)
+                return
+            }
+            val delayMs = (atMs - System.currentTimeMillis()).coerceAtLeast(0L)
+            if (delayMs < BOUNDARY_TIMER_MAX_MS) {
+                val timer = Runnable {
+                    // Off the main thread, like the broadcast updates (#12437).
+                    updateScope.launch {
+                        try {
+                            refreshAll(appContext)
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Failed to redraw widget at a boundary", e)
+                        }
+                    }
+                }
+                boundaryTimer = timer
+                handler.postDelayed(timer, delayMs)
+            }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                alarmManager.canScheduleExactAlarms()
+            ) {
+                try {
+                    alarmManager.setExact(AlarmManager.RTC, atMs, pendingIntent)
+                    return
+                } catch (e: SecurityException) {
+                    // Exact-alarm access was revoked between the check and the call.
+                    Log.w(TAG, "Exact widget redraw alarm refused", e)
+                }
+            }
+            alarmManager.setWindow(AlarmManager.RTC, atMs, BOUNDARY_WINDOW_MS, pendingIntent)
         }
 
         /**

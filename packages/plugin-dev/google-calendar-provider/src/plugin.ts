@@ -157,12 +157,18 @@ const mapEventToSearchResult = (
   const endDateTimeMs = event.end?.dateTime
     ? new Date(event.end.dateTime).getTime()
     : undefined;
+  // Exclusive: the midnight after the last day
+  const endDateMs = event.end?.date
+    ? new Date(event.end.date + 'T00:00:00').getTime()
+    : undefined;
   const isAllDay = !event.start?.dateTime && !!event.start?.date;
   const duration =
     startDateTimeMs && endDateTimeMs
       ? endDateTimeMs - startDateTimeMs
       : isAllDay
-        ? 24 * 60 * 60 * 1000
+        ? startDateMs && endDateMs
+          ? endDateMs - startDateMs
+          : 24 * 60 * 60 * 1000
         : 0;
   return {
     id: toCompoundId(calendarId, event.id),

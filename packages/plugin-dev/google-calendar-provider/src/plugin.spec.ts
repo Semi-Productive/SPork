@@ -425,6 +425,67 @@ describe('Google Calendar Plugin', () => {
       expect(results.some((r) => r.id.includes('spdeadbeef'))).toBe(false);
     });
 
+    // `end.date` is exclusive: a one-day event ends on the next day.
+    it.each([
+      ['one-day', '2026-05-15', 1],
+      ['three-day', '2026-05-17', 3],
+    ])(
+      'takes the length of a %s all-day event from end.date',
+      async (_name, endDate, days) => {
+        const mockHttp = {
+          get: vi.fn().mockResolvedValue({
+            items: [makeEvent({ start: { date: '2026-05-14' }, end: { date: endDate } })],
+          }),
+          post: vi.fn(),
+          put: vi.fn(),
+          patch: vi.fn(),
+          delete: vi.fn(),
+        };
+
+        const [result] = await definition.getNewIssuesForBacklog!(
+          { readCalendarIds: ['primary'] } as any,
+          mockHttp as any,
+        );
+
+        expect(result.isAllDay).toBe(true);
+        expect(result.duration).toBe(days * 24 * 60 * 60 * 1000);
+      },
+    );
+
+    it.each([
+      [
+        'gives an all-day event without end.date 24 hours',
+        { start: { date: '2026-05-14' }, end: {} },
+        true,
+        24,
+      ],
+      [
+        'takes the length of a timed event from its start and end',
+        {
+          start: { dateTime: '2026-05-14T15:00:00Z' },
+          end: { dateTime: '2026-05-14T16:00:00Z' },
+        },
+        false,
+        1,
+      ],
+    ])('%s', async (_name, times, isAllDay, hours) => {
+      const mockHttp = {
+        get: vi.fn().mockResolvedValue({ items: [makeEvent(times)] }),
+        post: vi.fn(),
+        put: vi.fn(),
+        patch: vi.fn(),
+        delete: vi.fn(),
+      };
+
+      const [result] = await definition.getNewIssuesForBacklog!(
+        { readCalendarIds: ['primary'] } as any,
+        mockHttp as any,
+      );
+
+      expect(result.isAllDay).toBe(isAllDay);
+      expect(result.duration).toBe(hours * 60 * 60 * 1000);
+    });
+
     it('keeps regular events that have unrelated extendedProperties', async () => {
       const mockHttp = {
         get: vi.fn().mockResolvedValue({

@@ -22,6 +22,7 @@ import {
   DEFAULT_TASK_REPEAT_CFG,
   TaskRepeatCfg,
 } from '../../task-repeat-cfg/task-repeat-cfg.model';
+import { WidgetNextDayPlan } from './widget-next-days.selectors';
 
 // Due every day since the 1st, last created on Friday 2026-07-17 (the specs' today).
 const repeatCfg = (id: string, partial: Partial<TaskRepeatCfg> = {}): TaskRepeatCfg => ({
@@ -255,7 +256,12 @@ describe('selectWidgetData', () => {
     const result = selectWidgetData.projector(
       ['t1', 't2', 't3'],
       {
-        t1: task('t1', { title: 'Task one', projectId: 'p1' }),
+        t1: task('t1', {
+          title: 'Task one',
+          projectId: 'p1',
+          dueWithTime: new Date(2026, 6, 17, 9).getTime(),
+          timeEstimate: 1800000,
+        }),
         t2: task('t2', { title: 'Task two', isDone: true }),
         t3: task('t3', { title: 'Task three' }),
       },
@@ -278,7 +284,8 @@ describe('selectWidgetData', () => {
     );
     expect(JSON.stringify(result)).toBe(
       `{"v":1,"dayStr":"${DAY}","validUntil":${VALID_UNTIL},"tasks":[` +
-        '{"id":"t1","title":"Task one","isDone":false,"projectId":"p1"},' +
+        '{"id":"t1","title":"Task one","isDone":false,"projectId":"p1",' +
+        `"startsAt":${new Date(2026, 6, 17, 9).getTime()},"durationMs":1800000},` +
         '{"id":"t3","title":"Task three","isDone":false},' +
         '{"id":"t2","title":"Task two","isDone":true}],' +
         '"projectColors":{"p1":"#ff0000"},"currentTask":null,"projects":[],' +
@@ -367,9 +374,9 @@ describe('selectWidgetData', () => {
     ]);
   });
 
-  // The native list renders 20 rows (MAX_TASKS); more would only grow every push.
+  // A Today widget renders 30 rows; more would only grow every push.
   it('should keep a next day to the rows the widget can show', () => {
-    const ids = Array.from({ length: 25 }, (_, i) => `t${i}`);
+    const ids = Array.from({ length: 35 }, (_, i) => `t${i}`);
     const result = selectWidgetData.projector(
       [],
       Object.fromEntries(ids.map((id) => [id, task(id)])),
@@ -384,13 +391,13 @@ describe('selectWidgetData', () => {
       [],
       [],
     );
-    expect(result.nextDays[0].tasks.length).toBe(20);
-    expect(result.nextDays[0].tasks[19].id).toBe('t19');
+    expect(result.nextDays[0].tasks.length).toBe(30);
+    expect(result.nextDays[0].tasks[29].id).toBe('t29');
     expect(result.nextDays[0].hasMore).toBe(true);
   });
 
   it('should keep open and recurring tasks ahead of completed tasks when a next day is full', () => {
-    const doneIds = Array.from({ length: 20 }, (_, i) => `done${i}`);
+    const doneIds = Array.from({ length: 30 }, (_, i) => `done${i}`);
     const result = selectWidgetData.projector(
       [],
       {
@@ -419,10 +426,253 @@ describe('selectWidgetData', () => {
     expect(result.nextDays[0].tasks.map((t) => t.id)).toEqual([
       'open',
       'rpt_r1_2026-07-18',
-      ...doneIds.reverse().slice(0, 18),
+      ...doneIds.reverse().slice(0, 28),
     ]);
     // Only done tasks were left out.
     expect('hasMore' in result.nextDays[0]).toBe(false);
+  });
+
+  // #12237: the Today widget orders its timed tasks itself
+  describe('timed tasks', () => {
+    const HOUR = 60 * 60 * 1000;
+    const at = (day: number, hours: number, minutes = 0): number =>
+      new Date(2026, 6, day, hours, minutes).getTime();
+
+    const run = (
+      tasks: Task[],
+      {
+        todayIds = tasks.map((t) => t.id),
+        offset = 0,
+        projects = [] as Project[],
+        nextDayPlans = [] as WidgetNextDayPlan[],
+        tags = [] as Tag[],
+        overdue = [] as Task[],
+      } = {},
+    ): ReturnType<typeof selectWidgetData.projector> =>
+      selectWidgetData.projector(
+        todayIds,
+        Object.fromEntries(tasks.map((t) => [t.id, t])),
+        projectState(projects),
+        projects,
+        DAY,
+        offset,
+        null,
+        [],
+        new Map(),
+        nextDayPlans,
+        tags,
+        overdue,
+      );
+
+    it('should send the own time and estimate of a timed task, done or not', () => {
+      const result = run([
+        task('a', { dueWithTime: at(17, 9), timeEstimate: HOUR }),
+        task('b', { dueWithTime: at(17, 10), timeEstimate: 0 }),
+        task('c', { dueWithTime: at(17, 8), isDone: true, doneOn: at(17, 9) }),
+        task('d', { timeEstimate: HOUR }),
+      ]);
+
+      expect(result.tasks).toEqual([
+        {
+          id: 'a',
+          title: 'Task a',
+          isDone: false,
+          startsAt: at(17, 9),
+          durationMs: HOUR,
+        },
+        { id: 'b', title: 'Task b', isDone: false, startsAt: at(17, 10) },
+        { id: 'd', title: 'Task d', isDone: false },
+        { id: 'c', title: 'Task c', isDone: true, startsAt: at(17, 8) },
+      ]);
+    });
+
+    it('should give no startsAt to a task timed on another day', () => {
+      const result = run([
+        task('yesterday', { dueWithTime: at(16, 23), timeEstimate: HOUR }),
+        task('tomorrow', { dueWithTime: at(18, 1), timeEstimate: HOUR }),
+      ]);
+
+      expect(result.tasks).toEqual([
+        { id: 'yesterday', title: 'Task yesterday', isDone: false },
+        { id: 'tomorrow', title: 'Task tomorrow', isDone: false },
+      ]);
+    });
+
+    it('should judge the day of a time with the start-of-next-day offset', () => {
+      const result = run(
+        [
+          task('before', { dueWithTime: at(17, 3) }),
+          task('after', { dueWithTime: at(18, 3) }),
+        ],
+        { offset: 4 * HOUR },
+      );
+
+      expect(result.tasks.map((t) => t.startsAt)).toEqual([undefined, at(18, 3)]);
+    });
+
+    it('should not fail on a corrupt time', () => {
+      const result = run([task('a', { dueWithTime: 9e15 })]);
+
+      expect(result.tasks).toEqual([{ id: 'a', title: 'Task a', isDone: false }]);
+    });
+
+    it("should keep the order and contents of Today's tasks", () => {
+      const result = run(
+        [
+          task('untimed'),
+          task('late', { dueWithTime: at(17, 15) }),
+          task('early', { dueWithTime: at(17, 7) }),
+        ],
+        { todayIds: ['untimed', 'late', 'early'] },
+      );
+
+      expect(result.tasks.map((t) => t.id)).toEqual(['untimed', 'late', 'early']);
+    });
+
+    it('should send no times on project, tag and overdue lists', () => {
+      const timed = task('a', {
+        projectId: 'p1',
+        dueWithTime: at(17, 9),
+        timeEstimate: HOUR,
+      });
+      const result = run([timed], {
+        projects: [project('p1', undefined, ['a'])],
+        tags: [{ id: 'tg1', title: 'Errands', taskIds: ['a'] } as Tag],
+        overdue: [timed],
+      });
+      const plain = { id: 'a', title: 'Task a', isDone: false, projectId: 'p1' };
+
+      expect(result.projects[0].tasks).toEqual([plain]);
+      expect(result.tags[0].tasks).toEqual([plain]);
+      expect(result.overdue).toEqual([plain]);
+    });
+
+    it('should send the times of a next day only for that day', () => {
+      const result = run(
+        [
+          task('a', { dueWithTime: at(18, 9), timeEstimate: HOUR }),
+          task('b', { dueWithTime: at(17, 9) }),
+          task('c', { dueWithTime: at(18, 8), isDone: true, doneOn: 1 }),
+        ],
+        {
+          todayIds: [],
+          nextDayPlans: [
+            { dayStr: '2026-07-18', taskIds: ['a', 'b', 'c'], repeatCfgs: [] },
+          ],
+        },
+      );
+
+      expect(result.nextDays[0].tasks).toEqual([
+        {
+          id: 'a',
+          title: 'Task a',
+          isDone: false,
+          startsAt: at(18, 9),
+          durationMs: HOUR,
+        },
+        { id: 'b', title: 'Task b', isDone: false },
+        { id: 'c', title: 'Task c', isDone: true, startsAt: at(18, 8) },
+      ]);
+    });
+
+    it('should cut next days at 30 and every other list at 20', () => {
+      const tasks = Array.from({ length: 35 }, (_, i) =>
+        task(`t${i}`, { projectId: 'p1' }),
+      );
+      const ids = tasks.map((t) => t.id);
+      const result = run(tasks, {
+        todayIds: [],
+        projects: [project('p1', undefined, ids)],
+        tags: [{ id: 'tg1', title: 'Errands', taskIds: ids } as Tag],
+        overdue: tasks,
+        nextDayPlans: [{ dayStr: '2026-07-18', taskIds: ids, repeatCfgs: [] }],
+      });
+
+      expect(result.nextDays[0].tasks.length).toBe(30);
+      expect(result.nextDays[0].hasMore).toBeTrue();
+      expect(result.projects[0].tasks.length).toBe(20);
+      expect(result.tags[0].tasks.length).toBe(20);
+      expect(result.overdue.length).toBe(20);
+    });
+
+    it("should give a pending recurring task the time of its repeat's start time", () => {
+      const result = run([], {
+        nextDayPlans: [
+          {
+            dayStr: '2026-07-18',
+            taskIds: [],
+            repeatCfgs: [
+              repeatCfg('timed', { startTime: '09:30' }),
+              repeatCfg('untimed'),
+              repeatCfg('broken', { startTime: 'soon' }),
+            ],
+          },
+        ],
+      });
+
+      expect(result.nextDays[0].tasks.map((t) => t.startsAt)).toEqual([
+        at(18, 9, 30),
+        undefined,
+        undefined,
+      ]);
+    });
+
+    it('should put a pending recurring task before the day start on the next calendar day', () => {
+      const result = run([], {
+        offset: 4 * HOUR,
+        nextDayPlans: [
+          {
+            dayStr: '2026-07-18',
+            taskIds: [],
+            repeatCfgs: [repeatCfg('night', { startTime: '01:00' })],
+          },
+        ],
+      });
+
+      expect(result.nextDays[0].tasks[0].startsAt).toBe(at(19, 1));
+    });
+
+    it('should name the row a timed subtask sits under, the middle task when nested', () => {
+      const result = run(
+        [
+          task('top', { subTaskIds: ['mid', 'deep'] }),
+          task('mid', { parentId: 'top', dueWithTime: at(17, 9) }),
+          task('deep', {
+            parentId: 'top',
+            nestedUnderId: 'mid',
+            dueWithTime: at(17, 10),
+          }),
+          task('untimed', { parentId: 'top' }),
+        ],
+        { todayIds: ['mid', 'deep', 'untimed'] },
+      );
+
+      expect(result.tasks.map((t) => t.parentTitle)).toEqual([
+        'Task top',
+        'Task mid',
+        undefined,
+      ]);
+    });
+
+    it("should give a pending recurring task its repeat's default estimate", () => {
+      const result = run([], {
+        nextDayPlans: [
+          {
+            dayStr: '2026-07-18',
+            taskIds: [],
+            repeatCfgs: [
+              repeatCfg('timed', { startTime: '09:30', defaultEstimate: HOUR }),
+              repeatCfg('untimed', { defaultEstimate: HOUR }),
+            ],
+          },
+        ],
+      });
+
+      expect(result.nextDays[0].tasks.map((t) => t.durationMs)).toEqual([
+        HOUR,
+        undefined,
+      ]);
+    });
   });
 
   // #9518: a widget instance can show one project instead of Today.

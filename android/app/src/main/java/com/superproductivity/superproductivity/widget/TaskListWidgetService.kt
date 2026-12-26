@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.text.format.DateUtils
 import android.util.Log
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
@@ -117,8 +118,9 @@ private class TaskListRemoteViewsFactory(
     )
 
     /**
-     * A Today widget's rows: quick adds, habits, overdue block, tasks. Habits and
-     * overdue are each their own try: an unreadable list must not hide the tasks.
+     * A Today widget's rows: quick adds, habits, overdue block, tasks. Habits,
+     * overdue and timed subtasks are each their own try: an unreadable list must
+     * not hide the tasks.
      */
     private fun composeToday(
         allTasks: List<WidgetTask>,
@@ -148,7 +150,33 @@ private class TaskListRemoteViewsFactory(
             Log.e(TAG, "Failed to read overdue tasks", e)
             emptyList<WidgetTask>() to false
         }
-        return WidgetTodayRows.compose(allTasks, habits, overdue, overdueHasMore, listCut)
+        val timedSubTasks = try {
+            WidgetTodayRows.timedSubTasks(
+                json,
+                nowMs,
+                WidgetDoneQueue.peek(context),
+                WidgetDoneQueue.peekDoneTapTimes(context)
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to read timed subtasks", e)
+            emptyList()
+        }
+        val agenda = try {
+            WidgetAgenda.agendaDay(JSONObject(json), timedSubTasks, nowMs)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to read the agenda day", e)
+            null
+        }
+        return WidgetTodayRows.compose(
+            allTasks,
+            habits,
+            overdue,
+            overdueHasMore,
+            listCut,
+            agenda,
+            nowMs,
+            WidgetTodayRows.currentTaskId(json, nowMs)
+        )
     }
 
     override fun onDestroy() {
@@ -159,8 +187,9 @@ private class TaskListRemoteViewsFactory(
 
     override fun getViewAt(position: Int): RemoteViews {
         return when (val row = rows.getOrNull(position)) {
-            is WidgetRow.Task -> taskRow(row.task)
+            is WidgetRow.Task -> taskRow(row)
             is WidgetRow.Habit -> habitRow(row.habit)
+            is WidgetRow.Event -> eventRow(row)
             WidgetRow.OverdueLabel -> moreRow(R.string.widget_overdue_title)
             WidgetRow.MoreOverdue -> moreRow(R.string.widget_more_overdue)
             WidgetRow.MoreTasks -> moreRow(R.string.widget_more)
@@ -189,6 +218,7 @@ private class TaskListRemoteViewsFactory(
         rv.setViewVisibility(R.id.widget_project_dot, android.view.View.GONE)
         rv.setImageViewResource(R.id.widget_done_checkbox, R.drawable.ic_widget_check_outline)
         rv.setContentDescription(R.id.widget_done_checkbox, "")
+        bindTimeLine(rv, "", null)
         return rv
     }
 
@@ -199,6 +229,7 @@ private class TaskListRemoteViewsFactory(
     private fun habitRow(habit: WidgetHabitRow): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_task_row)
         rv.setTextViewText(R.id.widget_task_title, habit.title)
+        bindTimeLine(rv, habit.title, null)
         rv.setTextColor(
             R.id.widget_task_title,
             context.getColor(if (habit.isDone) R.color.widget_ink_muted else R.color.widget_ink)
@@ -228,9 +259,81 @@ private class TaskListRemoteViewsFactory(
         return rv
     }
 
-    private fun taskRow(task: WidgetTask): RemoteViews {
+    /**
+     * The time under the title, the late mark, and the row spelled out for a screen
+     * reader. Without a time the line is hidden and the row has no description of
+     * its own. The edge is invisible, not gone, when not late: it is the row's start
+     * padding.
+     */
+    private fun bindTimeLine(rv: RemoteViews, title: String, timeAt: Long?, isLate: Boolean = false) {
+        val time = timeAt?.let(::formatTime)
+        rv.setTextViewText(
+            R.id.widget_task_time,
+            if (time != null && isLate) context.getString(R.string.spork_widget_time_late, time)
+            else time.orEmpty()
+        )
+        rv.setTextColor(
+            R.id.widget_task_time,
+            context.getColor(if (isLate) R.color.widget_late else R.color.widget_ink_muted)
+        )
+        rv.setViewVisibility(
+            R.id.widget_task_time,
+            if (time == null) android.view.View.GONE else android.view.View.VISIBLE
+        )
+        rv.setViewVisibility(
+            R.id.widget_late_edge,
+            if (isLate) android.view.View.VISIBLE else android.view.View.INVISIBLE
+        )
+        rv.setContentDescription(
+            R.id.widget_task_row,
+            time?.let {
+                context.getString(
+                    if (isLate) R.string.spork_widget_row_late else R.string.spork_widget_row_timed,
+                    title,
+                    it
+                )
+            }
+        )
+    }
+
+    /** A calendar event: its colour, title and time, without a checkbox. */
+    private fun eventRow(row: WidgetRow.Event): RemoteViews {
+        val event = row.event
+        val start = formatTime(event.startsAt)
+        val end = formatTime(event.endsAt)
+        val (time, description) = when {
+            event.isAllDay -> context.getString(R.string.spork_widget_event_all_day) to
+                context.getString(R.string.spork_widget_row_event_all_day, event.title)
+            row.isOngoing -> context.getString(R.string.spork_widget_event_ongoing, end) to
+                context.getString(R.string.spork_widget_row_event_ongoing, end, event.title)
+            else -> context.getString(R.string.spork_widget_event_time, start, end) to
+                context.getString(R.string.spork_widget_row_event, start, end, event.title)
+        }
+        val color = event.color?.let {
+            try {
+                Color.parseColor(it)
+            } catch (e: Exception) {
+                null
+            }
+        } ?: context.getColor(R.color.spork_widget_event_bar)
+        return RemoteViews(context.packageName, R.layout.widget_event_row).apply {
+            setTextViewText(R.id.widget_event_title, event.title)
+            setTextViewText(R.id.widget_event_time, time)
+            setInt(R.id.widget_event_bar, "setColorFilter", color)
+            setContentDescription(R.id.widget_event_row, description)
+            setOnClickFillInIntent(R.id.widget_event_row, openListIntent())
+        }
+    }
+
+    /** A time of day in the phone's 12 or 24-hour format. */
+    private fun formatTime(timeMs: Long): String =
+        DateUtils.formatDateTime(context, timeMs, DateUtils.FORMAT_SHOW_TIME)
+
+    private fun taskRow(row: WidgetRow.Task): RemoteViews {
+        val task = row.task
         val rv = RemoteViews(context.packageName, R.layout.widget_task_row)
-        rv.setTextViewText(R.id.widget_task_title, task.title)
+        rv.setTextViewText(R.id.widget_task_title, row.title)
+        bindTimeLine(rv, row.title, row.timeLineAt, row.isLate)
         rv.setTextColor(
             R.id.widget_task_title,
             context.getColor(if (task.isDone) R.color.widget_ink_muted else R.color.widget_ink)
@@ -295,7 +398,7 @@ private class TaskListRemoteViewsFactory(
                     WidgetCheckboxAction.MARK_UNDONE -> R.string.widget_task_mark_undone
                     WidgetCheckboxAction.OPEN_APP -> R.string.widget_task_open_pending
                 },
-                task.title
+                row.title
             )
         )
         rv.setOnClickFillInIntent(R.id.widget_task_row, openList)
@@ -313,8 +416,8 @@ private class TaskListRemoteViewsFactory(
 
     override fun getLoadingView(): RemoteViews? = null
 
-    // Task rows and the "more" row.
-    override fun getViewTypeCount(): Int = 2
+    // Task rows, event rows and the "more" row.
+    override fun getViewTypeCount(): Int = 3
     override fun getItemId(position: Int): Long = position.toLong()
     override fun hasStableIds(): Boolean = false
 

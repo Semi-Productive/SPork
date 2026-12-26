@@ -1,10 +1,16 @@
-import { inject, Injectable } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { firstValueFrom } from 'rxjs';
-import { IS_ANDROID_WEB_VIEW } from '../../util/is-android-web-view';
+import {
+  IS_ANDROID_WEB_VIEW,
+  IS_ANDROID_WEB_VIEW_TOKEN,
+} from '../../util/is-android-web-view';
+import { selectStartOfNextDayDiffMs } from '../../root-store/app-state/app-state.selectors';
+import { buildWidgetEvents } from './build-widget-events';
+import { WidgetCalendarEventsService } from './widget-calendar-events.service';
 import { androidInterface } from '../android/android-interface';
 import { WidgetBridge } from './widget-bridge';
-import { WIDGET_DATA_KEY, WidgetData } from './widget-data.model';
+import { WIDGET_DATA_KEY, WidgetData, WidgetEvent } from './widget-data.model';
 import { resolveRemoteCurrentTask } from './store/widget.selectors';
 import { selectWidgetPushData } from './store/widget-today-extras.selectors';
 import { selectTaskEntities } from '../tasks/store/task.selectors';
@@ -43,6 +49,21 @@ export class WidgetDataService {
   private _trackingPresence = inject(TrackingPresenceService);
   private _lastPushedJson: string | null = null;
   private _pushQueue = new WidgetPushQueue();
+  private _isAndroid = inject(IS_ANDROID_WEB_VIEW_TOKEN);
+  private _calendarEvents = inject(WidgetCalendarEventsService);
+
+  // computed, so that a push for anything else doesn't rebuild the event rows
+  private _dayStrs = signal('');
+  private _startOfNextDayDiffMs = signal(0);
+  private _eventsByDay = computed(() =>
+    buildWidgetEvents(
+      this._calendarEvents.visibleEvents(),
+      this._dayStrs()
+        .split(',')
+        .map((dayStr) => ({ dayStr })),
+      this._startOfNextDayDiffMs(),
+    ),
+  );
 
   pushCurrent(): Promise<boolean> {
     return this._pushQueue.enqueue(() => this._pushCurrentNow());
@@ -64,23 +85,50 @@ export class WidgetDataService {
           taskEntities,
         );
       }
-      const payload: WidgetData = { ...data, currentTask };
+      let payload: WidgetData = { ...data, currentTask };
+      // added here, not in the selector: events aren't in the store, and the iOS
+      // payload gets none
+      if (this._isAndroid) {
+        payload = await this._withCalendarEvents(payload);
+      }
       const json = JSON.stringify(payload);
       if (json === this._lastPushedJson) {
         return true;
       }
-      if (IS_ANDROID_WEB_VIEW) {
-        await androidInterface.saveToDbWrapped(WIDGET_DATA_KEY, json);
-        androidInterface.updateWidget?.();
-      } else {
-        await WidgetBridge.setWidgetData({ json });
-      }
+      await this._writeSnapshot(json);
       // only remember successful pushes, so a failed one is retried next trigger
       this._lastPushedJson = json;
       return true;
     } catch (e) {
       Log.err('Failed to push widget data', e);
       return false;
+    }
+  }
+
+  private async _withCalendarEvents(data: WidgetData): Promise<WidgetData> {
+    this._dayStrs.set([data, ...(data.nextDays ?? [])].map((d) => d.dayStr).join());
+    this._startOfNextDayDiffMs.set(
+      await firstValueFrom(this._store.select(selectStartOfNextDayDiffMs)),
+    );
+    const [today, ...next] = this._eventsByDay();
+    // no field for a day without events: native reads a missing one as none
+    const addTo = <D extends object>(day: D, events: WidgetEvent[]): D =>
+      events.length ? { ...day, events } : day;
+
+    return {
+      ...addTo(data, today),
+      ...(data.nextDays
+        ? { nextDays: data.nextDays.map((day, i) => addTo(day, next[i])) }
+        : {}),
+    };
+  }
+
+  private async _writeSnapshot(json: string): Promise<void> {
+    if (IS_ANDROID_WEB_VIEW) {
+      await androidInterface.saveToDbWrapped(WIDGET_DATA_KEY, json);
+      androidInterface.updateWidget?.();
+    } else {
+      await WidgetBridge.setWidgetData({ json });
     }
   }
 

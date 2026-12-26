@@ -233,6 +233,7 @@ describe('widget-today-extras selectors', () => {
         QUICK_ADD_INPUTS.localization,
         QUICK_ADD_INPUTS.reminder,
         QUICK_ADD_INPUTS.tasks,
+        0,
       ) as WidgetData;
 
     describe('quickAdd', () => {
@@ -251,6 +252,7 @@ describe('widget-today-extras selectors', () => {
             inputs.localization ?? QUICK_ADD_INPUTS.localization,
             inputs.reminder ?? QUICK_ADD_INPUTS.reminder,
             inputs.tasks ?? QUICK_ADD_INPUTS.tasks,
+            0,
           ) as WidgetData
         ).quickAdd;
       const withInbox = {
@@ -344,6 +346,44 @@ describe('widget-today-extras selectors', () => {
       expect('overdueHasMore' in result.nextDays[1]).toBe(false);
     });
 
+    // #12237: overdue rows carry no time, and keep the list cut at 20
+    it("should send next days' overdue rows without times, cut at 20", () => {
+      const ids = Array.from({ length: 21 }, (_, i) => `t${i}`);
+      const tasks = Object.fromEntries(
+        ids.map((id) => [
+          id,
+          {
+            id,
+            title: id,
+            isDone: false,
+            dueWithTime: new Date(2026, 6, 17, 9).getTime(),
+            timeEstimate: 60000,
+          } as Task,
+        ]),
+      );
+      const idsByDay = selectWidgetOverdueIdsByNextDay.projector(
+        ids.map((id) => ({ ...tasks[id], subTaskIds: [], tagIds: [] }) as never),
+        FRIDAY,
+        0,
+      );
+      const result = selectWidgetSnapshot.projector(
+        base,
+        null,
+        idsByDay,
+        tasks,
+        projectState,
+        [],
+        QUICK_ADD_INPUTS.localization,
+        QUICK_ADD_INPUTS.reminder,
+        QUICK_ADD_INPUTS.tasks,
+        0,
+      ) as WidgetData;
+
+      const overdue = result.nextDays[0].overdue!;
+      expect(overdue.length).toBe(20);
+      expect(overdue[0]).toEqual({ id: 't0', title: 't0', isDone: false });
+    });
+
     it("should add the colour of a next day's overdue task to projectColors", () => {
       expect(run(null).projectColors).toEqual({ p0: '#000000', p1: '#123456' });
     });
@@ -395,6 +435,7 @@ describe('widget-today-extras selectors', () => {
             QUICK_ADD_INPUTS.localization,
             QUICK_ADD_INPUTS.reminder,
             QUICK_ADD_INPUTS.tasks,
+            0,
           ) as WidgetData
         ).nextDays.map((day) => (day.overdue ?? []).map((task) => task.id));
 
@@ -426,6 +467,176 @@ describe('widget-today-extras selectors', () => {
         expect(
           overdueOf({ r: instance('r') }, [plan(SATURDAY, cfg(false)), plan(MONDAY)]),
         ).toEqual([['r'], ['r']]);
+      });
+    });
+
+    // #12237: Android lists a timed subtask as its own row under a listed parent
+    describe('timed subtasks', () => {
+      const HOUR = 60 * 60 * 1000;
+      const at = (day: number, hours: number): number =>
+        new Date(2026, 6, day, hours).getTime();
+      const sub = (id: string, partial: Partial<Task>): Task =>
+        ({
+          id,
+          title: id,
+          isDone: false,
+          parentId: 'top',
+          subTaskIds: [],
+          ...partial,
+        }) as Task;
+      const tasks: Dictionary<Task> = {
+        top: {
+          id: 'top',
+          title: 'Top',
+          isDone: false,
+          dueWithTime: at(17, 8),
+          subTaskIds: ['mid', 'deep', 'done', 'untimed', 'other-day', 'sat'],
+        } as unknown as Task,
+        mid: sub('mid', {
+          dueWithTime: at(17, 9),
+          timeEstimate: HOUR,
+          projectId: 'p1',
+        }),
+        deep: sub('deep', { nestedUnderId: 'mid', dueWithTime: at(17, 10) }),
+        done: sub('done', { isDone: true, dueWithTime: at(17, 7) }),
+        untimed: sub('untimed', {}),
+        ['other-day']: sub('other-day', { dueWithTime: at(19, 9) }),
+        sat: sub('sat', { dueWithTime: at(18, 9) }),
+        orphan: sub('orphan', { parentId: 'unlisted', dueWithTime: at(17, 11) }),
+        unlisted: {
+          id: 'unlisted',
+          title: 'Unlisted',
+          subTaskIds: ['orphan'],
+        } as unknown as Task,
+      };
+      const plans: WidgetNextDayPlan[] = [
+        { dayStr: SATURDAY, taskIds: ['top'], repeatCfgs: [] },
+      ];
+      const data = (
+        entityMap = tasks,
+        dayPlans = plans,
+        startOfNextDayDiffMs = 0,
+      ): WidgetData =>
+        selectWidgetData.projector(
+          ['top', 'orphan'],
+          entityMap,
+          projectState,
+          [],
+          FRIDAY,
+          startOfNextDayDiffMs,
+          null,
+          [],
+          new Map(),
+          dayPlans,
+          [],
+          [],
+        ) as WidgetData;
+      const snapshot = (
+        entityMap = tasks,
+        dayPlans = plans,
+        startOfNextDayDiffMs = 0,
+      ): WidgetData =>
+        selectWidgetSnapshot.projector(
+          data(entityMap, dayPlans, startOfNextDayDiffMs),
+          null,
+          {},
+          entityMap,
+          projectState,
+          dayPlans,
+          QUICK_ADD_INPUTS.localization,
+          QUICK_ADD_INPUTS.reminder,
+          QUICK_ADD_INPUTS.tasks,
+          startOfNextDayDiffMs,
+        ) as WidgetData;
+
+      it("should send each day's timed subtasks of listed parents, done ones too", () => {
+        const result = snapshot();
+
+        expect(result.timedSubTasks).toEqual([
+          {
+            id: 'mid',
+            title: 'mid',
+            isDone: false,
+            projectId: 'p1',
+            startsAt: at(17, 9),
+            durationMs: HOUR,
+            parentTitle: 'Top',
+          },
+          {
+            id: 'deep',
+            title: 'deep',
+            isDone: false,
+            startsAt: at(17, 10),
+            parentTitle: 'mid',
+          },
+          {
+            id: 'done',
+            title: 'done',
+            isDone: true,
+            startsAt: at(17, 7),
+            parentTitle: 'Top',
+          },
+        ]);
+        expect(result.nextDays[0].timedSubTasks).toEqual([
+          {
+            id: 'sat',
+            title: 'sat',
+            isDone: false,
+            startsAt: at(18, 9),
+            parentTitle: 'Top',
+          },
+        ]);
+        expect(result.projectColors).toEqual({ p1: '#123456' });
+      });
+
+      it('should put a subtask before the start of the next day on the day before', () => {
+        const withNight: Dictionary<Task> = {
+          ...tasks,
+          top: { ...tasks.top!, subTaskIds: ['night'] },
+          night: sub('night', { dueWithTime: at(18, 1) }),
+        };
+
+        const result = snapshot(withNight, plans, 4 * HOUR);
+
+        expect(result.timedSubTasks!.map((t) => t.id)).toEqual(['night']);
+        expect('timedSubTasks' in result.nextDays[0]).toBe(false);
+      });
+
+      it("should keep the timed subtask of a parent cut off a next day's list", () => {
+        const fillerIds = Array.from({ length: 30 }, (_, i) => `filler${i}`);
+        const withFillers: Dictionary<Task> = { ...tasks };
+        for (const id of fillerIds) {
+          withFillers[id] = { id, title: id, isDone: false, subTaskIds: [] } as never;
+        }
+
+        const day = snapshot(withFillers, [
+          { dayStr: SATURDAY, taskIds: [...fillerIds, 'top'], repeatCfgs: [] },
+        ]).nextDays[0];
+
+        expect(day.tasks.map((t) => t.id)).not.toContain('top');
+        expect(day.timedSubTasks!.map((t) => t.id)).toEqual(['sat']);
+      });
+
+      it('should keep a subtask whose parent is not listed in tasks', () => {
+        const result = snapshot();
+
+        expect(result.tasks.map((t) => [t.id, t.parentTitle])).toEqual([
+          ['top', undefined],
+          ['orphan', 'Unlisted'],
+        ]);
+        expect(result.timedSubTasks!.map((t) => t.id)).not.toContain('orphan');
+      });
+
+      it('should write no timedSubTasks field when there are none', () => {
+        expect('timedSubTasks' in run(null)).toBe(false);
+        expect('timedSubTasks' in run(null).nextDays[0]).toBe(false);
+      });
+
+      it('should give the iOS data no timedSubTasks', () => {
+        const result = data();
+
+        expect('timedSubTasks' in result).toBe(false);
+        expect('timedSubTasks' in result.nextDays[0]).toBe(false);
       });
     });
 
