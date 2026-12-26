@@ -8,6 +8,7 @@ import {
   first,
   ignoreElements,
   map,
+  mergeWith,
   shareReplay,
   switchMap,
   takeWhile,
@@ -216,7 +217,6 @@ export class CalendarIntegrationService {
       );
       this._pollIntervalMs = minInterval;
       return merge(
-        this._countVisibleTime$,
         // Emit from the raw cache immediately on subscription and provider changes.
         this._getFilteredCalProviderFromCache$(icalProviders, pluginCalProviders).pipe(
           first(),
@@ -230,6 +230,9 @@ export class CalendarIntegrationService {
         ),
       );
     }),
+    // Outside the switchMap: an enabled plugin that isn't registered leaves no
+    // provider to fetch, and the wait for it must still end.
+    mergeWith(this._countVisibleTime$),
     shareReplay({ bufferSize: 1, refCount: true }),
   );
 

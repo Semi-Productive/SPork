@@ -3146,6 +3146,19 @@ END:VCALENDAR`;
       discardPeriodicTasks();
     }));
 
+    it('stops waiting for a plugin that never registers', fakeAsync(() => {
+      spyOnProperty(document, 'visibilityState').and.returnValue('visible');
+      setStamps({ [PLUGIN.id]: 1000 });
+      setProviders([], [PLUGIN]);
+      const s = createService();
+      loadData();
+      poll(s);
+      expect(s.haveExpectedProvidersDelivered()).toBeFalse();
+      tick(2 * 60 * 1000);
+      expect(s.haveExpectedProvidersDelivered()).toBeTrue();
+      discardPeriodicTasks();
+    }));
+
     it('reports the interval the poll uses', fakeAsync(() => {
       const threeMinutes = 3 * 60 * 1000;
       registerPlugin(() => Promise.resolve([]), threeMinutes);
