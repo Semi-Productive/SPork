@@ -55,7 +55,8 @@ object WidgetBoundaryRefresh {
             }
             schedule(context, nextAtMs)
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to schedule the widget's next redraw", e)
+            // The class only: a parse error quotes the snapshot, titles included.
+            Log.e(TAG, "Failed to schedule the widget's next redraw: ${e.javaClass.simpleName}")
         }
     }
 
@@ -90,7 +91,10 @@ object WidgetBoundaryRefresh {
                     try {
                         TaskListWidgetProvider.refreshAll(appContext)
                     } catch (e: Exception) {
-                        Log.e(TAG, "Failed to redraw widget at a boundary", e)
+                        Log.e(
+                            TAG,
+                            "Failed to redraw widget at a boundary: ${e.javaClass.simpleName}"
+                        )
                     }
                 }
             }

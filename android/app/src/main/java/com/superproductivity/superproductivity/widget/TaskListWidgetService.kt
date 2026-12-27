@@ -162,13 +162,15 @@ private class TaskListRemoteViewsFactory(
                 WidgetDoneQueue.peekDoneTapTimes(context)
             )
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to read timed subtasks", e)
+            // The class only: a parse error quotes the snapshot, titles included.
+            Log.e(TAG, "Failed to read timed subtasks: ${e.javaClass.simpleName}")
             emptyList()
         }
         val agenda = try {
             WidgetAgenda.agendaDay(JSONObject(json), timedSubTasks, nowMs)
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to read the agenda day", e)
+            // The class only: a parse error quotes the snapshot, titles included.
+            Log.e(TAG, "Failed to read the agenda day: ${e.javaClass.simpleName}")
             null
         }
         eventDay = agenda?.dayStr

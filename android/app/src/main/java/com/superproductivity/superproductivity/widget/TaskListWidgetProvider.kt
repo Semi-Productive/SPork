@@ -366,7 +366,8 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             val asOfMs = try {
                 WidgetTodayRows.staleEventsAsOf(json, nowMs)
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to read the events' age", e)
+                // The class only: a parse error quotes the snapshot, titles included.
+                Log.e(TAG, "Failed to read the events' age: ${e.javaClass.simpleName}")
                 null
             } ?: return null
             val weekday = if (DateUtils.isToday(asOfMs)) {
