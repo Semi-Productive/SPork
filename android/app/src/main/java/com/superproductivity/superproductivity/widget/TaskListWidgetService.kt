@@ -335,14 +335,14 @@ private class TaskListRemoteViewsFactory(
      * receiver can't tell which one was tapped: this widget's choice is read here.
      */
     private fun eventTapIntent(event: WidgetEvent): Intent {
-        val pref = TaskListWidgetProvider.eventTapPref(context, appWidgetId)
+        val pref = WidgetEventTap.pref(context, appWidgetId)
         return Intent()
             .putExtra(
-                TaskListWidgetProvider.EXTRA_EVENT_ACTION,
+                WidgetEventTap.EXTRA_ACTION,
                 WidgetAgenda.eventTapAction(pref, event.url).name
             )
-            .putExtra(TaskListWidgetProvider.EXTRA_EVENT_URL, event.url)
-            .putExtra(TaskListWidgetProvider.EXTRA_EVENT_DAY, eventDay)
+            .putExtra(WidgetEventTap.EXTRA_URL, event.url)
+            .putExtra(WidgetEventTap.EXTRA_DAY, eventDay)
     }
 
     /** A time of day in the phone's 12 or 24-hour format. */

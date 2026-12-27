@@ -76,7 +76,7 @@ class TaskListWidgetConfigureActivity : AppCompatActivity() {
                 // Only a Today widget (no source) lists events.
                 if (source == null) {
                     dialog?.dismiss()
-                    val pref = TaskListWidgetProvider.eventTapPref(this, appWidgetId)
+                    val pref = WidgetEventTap.pref(this, appWidgetId)
                     showEventTapStep(appWidgetId, WidgetAgenda.eventTapChoice(pref))
                 } else {
                     finish()
@@ -104,7 +104,7 @@ class TaskListWidgetConfigureActivity : AppCompatActivity() {
             .setSingleChoiceItems(labels, checked) { _, which -> eventTapChoice = which }
             .setPositiveButton(R.string.spork_widget_tap_done) { _, _ ->
                 eventTapChoice?.let {
-                    TaskListWidgetProvider.setEventTapPref(
+                    WidgetEventTap.setPref(
                         this,
                         appWidgetId,
                         WidgetAgenda.EVENT_TAP_CHOICES[it]

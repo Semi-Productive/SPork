@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
  * on next resume/cold start).
  *
  * A Today widget also redraws by itself at its next boundary
- * ([WidgetAgenda.nextRenderAt]) and after a clock or time zone change.
+ * ([WidgetBoundaryRefresh]) and after a clock or time zone change.
  */
 class TaskListWidgetProvider : AppWidgetProvider() {
 
@@ -65,7 +65,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         prefs(context).edit().apply {
             appWidgetIds.forEach {
                 remove(selectionKey(it))
-                remove(eventTapKey(it))
+                remove(WidgetEventTap.prefKey(it))
             }
             apply()
         }
@@ -75,7 +75,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
     /** The last widget is gone. */
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        scheduleBoundaryRefresh(context, null)
+        WidgetBoundaryRefresh.cancel(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -128,7 +128,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                 }
             }
 
-            intent.hasExtra(EXTRA_EVENT_ACTION) -> onEventTap(context, intent)
+            intent.hasExtra(WidgetEventTap.EXTRA_ACTION) -> WidgetEventTap.onTap(context, intent)
 
             intent.getBooleanExtra(EXTRA_OPEN_APP, false) -> {
                 // Queued before the launch: a blocked background launch is silent
@@ -200,65 +200,6 @@ class TaskListWidgetProvider : AppWidgetProvider() {
     }
 
     /**
-     * A tap on an event row, whose fill-in names the [EventTapAction]. Started
-     * from here, not from the update thread, while the tap still allows a launch.
-     * No URL is logged.
-     */
-    private fun onEventTap(context: Context, intent: Intent) {
-        val action = intent.getStringExtra(EXTRA_EVENT_ACTION)
-        if (action == EventTapAction.OPEN_URL.name) {
-            val url = intent.getStringExtra(EXTRA_EVENT_URL)
-            // Checked again: the click template is mutable.
-            if (url != null &&
-                WidgetAgenda.eventTapAction(null, url) == EventTapAction.OPEN_URL &&
-                openLink(context, url)
-            ) {
-                return
-            }
-        }
-        try {
-            context.startActivity(
-                if (action == EventTapAction.OPEN_SCHEDULE.name) {
-                    openScheduleIntent(context, intent.getStringExtra(EXTRA_EVENT_DAY))
-                } else {
-                    openTodayIntent(context)
-                }
-            )
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to open app from widget event tap", e)
-        }
-    }
-
-    /**
-     * Opens an event's page, on API 30+ in an app made for it (the calendar) rather
-     * than a browser where there is one. False when nothing opened it.
-     */
-    private fun openLink(context: Context, url: String): Boolean {
-        // Android matches intent schemes case-sensitively.
-        val view = Intent(Intent.ACTION_VIEW, Uri.parse(url).normalizeScheme())
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            try {
-                context.startActivity(
-                    Intent(view).addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER)
-                )
-                return true
-            } catch (_: Exception) {
-                // Only a browser opens it, or the app for it won't let us start it:
-                // the plain view below.
-            }
-        }
-        return try {
-            context.startActivity(view)
-            true
-        } catch (e: Exception) {
-            // The class only: the message would carry the URL.
-            Log.w(TAG, "Failed to open an event link: ${e.javaClass.simpleName}")
-            false
-        }
-    }
-
-    /**
      * Pushes widget updates from a background thread (#12437): the binder call to
      * the widget service can stall in system_server, and on the main thread that
      * was a broadcast ANR in Play vitals. goAsync() keeps the process alive while
@@ -292,7 +233,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         // older snapshot cannot push it after a later one. Direct refreshAll
         // callers (app push, row tap) are not queued here; a rare stale header
         // from that race is redrawn by the next refresh.
-        private val updateScope = CoroutineScope(
+        internal val updateScope = CoroutineScope(
             Executors.newSingleThreadExecutor().asCoroutineDispatcher() + SupervisorJob()
         )
         const val ACTION_CLICK = "com.superproductivity.superproductivity.WIDGET_CLICK"
@@ -305,24 +246,12 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         const val EXTRA_HABIT_ID = "WIDGET_HABIT_ID"
         const val EXTRA_HABIT_DAY = "WIDGET_HABIT_DAY"
         const val EXTRA_OPEN_APP = "WIDGET_OPEN_APP"
-        /** An [EventTapAction] name, with the event's link and day. */
-        const val EXTRA_EVENT_ACTION = "WIDGET_EVENT_ACTION"
-        const val EXTRA_EVENT_URL = "WIDGET_EVENT_URL"
-        const val EXTRA_EVENT_DAY = "WIDGET_EVENT_DAY"
         /** A project id or tag key ([WidgetSource.openKey]); the name predates tags. */
         const val EXTRA_OPEN_PROJECT_ID = "WIDGET_OPEN_PROJECT_ID"
         private const val TASK_GRACE_URI_PREFIX = "widget-done-grace:"
         private const val HABIT_GRACE_URI_PREFIX = "widget-habit-grace:"
         private const val ACTION_DONE_GRACE_REFRESH =
             "com.superproductivity.superproductivity.WIDGET_DONE_GRACE_REFRESH"
-        private const val BOUNDARY_URI_PREFIX = "widget-boundary:"
-        private const val BOUNDARY_WINDOW_MS = 10 * 60_000L
-
-        /** A boundary this close also gets an in-process timer. */
-        private const val BOUNDARY_TIMER_MAX_MS = 15 * 60_000L
-
-        /** The pending in-process timer; touched only in [scheduleBoundaryRefresh]. */
-        private var boundaryTimer: Runnable? = null
 
         // Excluded from backup and device transfer (backup_rules.xml,
         // data_extraction_rules.xml): widget ids are not preserved across a restore.
@@ -336,9 +265,8 @@ class TaskListWidgetProvider : AppWidgetProvider() {
          * host is declared and parsed).
          */
         private const val TODAY_URI = "com.super-productivity.app://today"
-        private const val SCHEDULE_URI = "com.super-productivity.app://schedule"
 
-        private fun openAppIntent(context: Context): Intent =
+        internal fun openAppIntent(context: Context): Intent =
             Intent(context, CapacitorMainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
@@ -348,20 +276,10 @@ class TaskListWidgetProvider : AppWidgetProvider() {
          * page can be another view (#11961). A recents relaunch drops the URL
          * (CapacitorMainActivity.onNewIntent), so it is not replayed.
          */
-        private fun openTodayIntent(context: Context): Intent =
+        internal fun openTodayIntent(context: Context): Intent =
             openAppIntent(context).apply {
                 action = Intent.ACTION_VIEW
                 data = Uri.parse(TODAY_URI)
-            }
-
-        /** Opens the app's Schedule, or Today where the scheduler is off. */
-        private fun openScheduleIntent(context: Context, day: String?): Intent =
-            openAppIntent(context).apply {
-                action = Intent.ACTION_VIEW
-                data = Uri.parse(
-                    if (day == null) SCHEDULE_URI
-                    else "com.super-productivity.app://schedule?day=${Uri.encode(day)}"
-                )
             }
 
         private fun widgetIds(context: Context, appWidgetManager: AppWidgetManager): IntArray =
@@ -369,20 +287,10 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                 ComponentName(context, TaskListWidgetProvider::class.java)
             )
 
-        private fun prefs(context: Context) =
+        internal fun prefs(context: Context) =
             context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
         private fun selectionKey(appWidgetId: Int): String = "project_$appWidgetId"
-
-        private fun eventTapKey(appWidgetId: Int): String = "event_tap_$appWidgetId"
-
-        /** This widget's event tap choice; null is the default ([WidgetAgenda.eventTapAction]). */
-        fun eventTapPref(context: Context, appWidgetId: Int): String? =
-            prefs(context).getString(eventTapKey(appWidgetId), null)
-
-        fun setEventTapPref(context: Context, appWidgetId: Int, pref: String) {
-            prefs(context).edit().putString(eventTapKey(appWidgetId), pref).apply()
-        }
 
         /**
          * One read of the blob per refresh, shared by every widget id: the Today
@@ -569,7 +477,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             )
         }
 
-        private fun doneGraceRefreshPendingIntent(
+        internal fun doneGraceRefreshPendingIntent(
             context: Context,
             uriPrefix: String,
             key: String
@@ -633,82 +541,10 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             // when the adapter intent is unchanged (it always is — same widget id, same
             // Uri), so the rows would otherwise be whatever the adapter last built.
             appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.widget_task_list)
-            armBoundaryRefresh(context, appWidgetManager, snapshot)
-        }
-
-        /**
-         * Schedules the redraw at the Today widgets' next boundary, or cancels it
-         * when there is none. Looks at every widget, not only the ones just drawn.
-         */
-        private fun armBoundaryRefresh(
-            context: Context,
-            appWidgetManager: AppWidgetManager,
-            snapshot: Snapshot
-        ) {
-            try {
-                val hasTodayWidget = widgetIds(context, appWidgetManager)
+            WidgetBoundaryRefresh.arm(context, snapshot.json, snapshot.readAtMs) {
+                widgetIds(context, appWidgetManager)
                     .any { selectedList(context, it, snapshot.json) == null }
-                val nextAtMs = snapshot.json?.takeIf { hasTodayWidget }?.let { json ->
-                    WidgetTodayRows.nextRenderAt(
-                        json,
-                        // Not now: a boundary passed since the header was judged
-                        // then fires at once.
-                        snapshot.readAtMs,
-                        WidgetDoneQueue.peek(context),
-                        WidgetDoneQueue.peekDoneTapTimes(context)
-                    )
-                }
-                scheduleBoundaryRefresh(context, nextAtMs)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to schedule the widget's next redraw", e)
             }
-        }
-
-        /**
-         * One non-waking alarm, exact when allowed, else within ten minutes; null
-         * cancels. While the process lives a timer also covers a near boundary, so
-         * one may be drawn twice. Synchronized: updates come from several threads.
-         */
-        @Synchronized
-        private fun scheduleBoundaryRefresh(context: Context, atMs: Long?) {
-            val appContext = context.applicationContext
-            val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val pendingIntent =
-                doneGraceRefreshPendingIntent(appContext, BOUNDARY_URI_PREFIX, "next")
-            val handler = Handler(Looper.getMainLooper())
-            boundaryTimer?.let(handler::removeCallbacks)
-            boundaryTimer = null
-            if (atMs == null) {
-                alarmManager.cancel(pendingIntent)
-                return
-            }
-            val delayMs = (atMs - System.currentTimeMillis()).coerceAtLeast(0L)
-            if (delayMs < BOUNDARY_TIMER_MAX_MS) {
-                val timer = Runnable {
-                    // Off the main thread, like the broadcast updates (#12437).
-                    updateScope.launch {
-                        try {
-                            refreshAll(appContext)
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Failed to redraw widget at a boundary", e)
-                        }
-                    }
-                }
-                boundaryTimer = timer
-                handler.postDelayed(timer, delayMs)
-            }
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                alarmManager.canScheduleExactAlarms()
-            ) {
-                try {
-                    alarmManager.setExact(AlarmManager.RTC, atMs, pendingIntent)
-                    return
-                } catch (e: SecurityException) {
-                    // Exact-alarm access was revoked between the check and the call.
-                    Log.w(TAG, "Exact widget redraw alarm refused", e)
-                }
-            }
-            alarmManager.setWindow(AlarmManager.RTC, atMs, BOUNDARY_WINDOW_MS, pendingIntent)
         }
 
         /**
