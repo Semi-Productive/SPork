@@ -39,10 +39,14 @@ private class TaskListRemoteViewsFactory(
     /** The list this widget shows, or null for Today; also what a row tap opens. */
     private var source: WidgetSource? = null
 
+    /** The day of a Today widget's events, for the Schedule link; null without one. */
+    private var eventDay: String? = null
+
     override fun onCreate() {}
 
     override fun onDataSetChanged() {
         source = null
+        eventDay = null
         val nowMs = System.currentTimeMillis()
         // Separate try: an unreadable inbox must not hide the snapshot's tasks.
         val captures = try {
@@ -167,6 +171,7 @@ private class TaskListRemoteViewsFactory(
             Log.e(TAG, "Failed to read the agenda day", e)
             null
         }
+        eventDay = agenda?.dayStr
         return WidgetTodayRows.compose(
             allTasks,
             habits,
@@ -321,8 +326,23 @@ private class TaskListRemoteViewsFactory(
             setTextViewText(R.id.widget_event_time, time)
             setInt(R.id.widget_event_bar, "setColorFilter", color)
             setContentDescription(R.id.widget_event_row, description)
-            setOnClickFillInIntent(R.id.widget_event_row, openListIntent())
+            setOnClickFillInIntent(R.id.widget_event_row, eventTapIntent(event))
         }
+    }
+
+    /**
+     * Fill-in for an event tap. Every widget shares one click template, so the
+     * receiver can't tell which one was tapped: this widget's choice is read here.
+     */
+    private fun eventTapIntent(event: WidgetEvent): Intent {
+        val pref = TaskListWidgetProvider.eventTapPref(context, appWidgetId)
+        return Intent()
+            .putExtra(
+                TaskListWidgetProvider.EXTRA_EVENT_ACTION,
+                WidgetAgenda.eventTapAction(pref, event.url).name
+            )
+            .putExtra(TaskListWidgetProvider.EXTRA_EVENT_URL, event.url)
+            .putExtra(TaskListWidgetProvider.EXTRA_EVENT_DAY, eventDay)
     }
 
     /** A time of day in the phone's 12 or 24-hour format. */

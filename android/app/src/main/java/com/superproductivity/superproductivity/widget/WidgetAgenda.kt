@@ -11,7 +11,9 @@ data class WidgetEvent(
     /** Listed for the whole logical day; its times are not drawn. */
     val isAllDay: Boolean,
     /** "#rrggbb", parsed when the row is bound. */
-    val color: String?
+    val color: String?,
+    /** The event's page, as the app sent it; a tap may open it ([WidgetAgenda.eventTapAction]). */
+    val url: String? = null
 ) {
     val endsAt: Long get() = startsAt + durationMs
 }
@@ -23,8 +25,13 @@ data class WidgetEvent(
 data class AgendaDay(
     val validUntil: Long,
     val timedSubTasks: List<WidgetTask>,
-    val events: List<WidgetEvent> = emptyList()
+    val events: List<WidgetEvent> = emptyList(),
+    /** The day's `dayStr`, for the Schedule link of an event tap. */
+    val dayStr: String? = null
 )
+
+/** What a tap on an event row does. */
+enum class EventTapAction { OPEN_URL, OPEN_TODAY, OPEN_SCHEDULE }
 
 /**
  * The agenda part of a Today widget: the order of its tasks and events. Pure, so it is
@@ -54,7 +61,9 @@ object WidgetAgenda {
                 durationMs = event.optLong("durationMs"),
                 isAllDay = event.optBoolean("isAllDay"),
                 color = if (event.isNull("color")) null
-                else event.optString("color").takeIf { it.isNotEmpty() }
+                else event.optString("color").takeIf { it.isNotEmpty() },
+                url = if (event.isNull("url")) null
+                else event.optString("url").takeIf { it.isNotEmpty() }
             )
         }
     }
@@ -68,7 +77,12 @@ object WidgetAgenda {
         val day = WidgetData.activeDay(root, nowMs)
         val validUntil = day.optLong("validUntil", 0L).takeIf { it > 0L } ?: Long.MAX_VALUE
         return if (nowMs < validUntil) {
-            AgendaDay(validUntil, timedSubTasks, parseEvents(day))
+            AgendaDay(
+                validUntil,
+                timedSubTasks,
+                parseEvents(day),
+                day.optString("dayStr").takeIf { it.isNotEmpty() }
+            )
         } else {
             null
         }
@@ -179,6 +193,20 @@ object WidgetAgenda {
      */
     fun isEventsAsOfStale(eventsAsOf: Long?, nowMs: Long): Boolean =
         eventsAsOf != null && nowMs >= eventsAsOf + EVENTS_STALE_AFTER_MS
+
+    /**
+     * What an event tap does under a widget's stored choice [pref]: `today`,
+     * `schedule`, or (also when nothing is stored) the event's own page, falling
+     * back to Today when [url] is no http(s) link. Plain string tests, so that
+     * this stays free of `android.net.Uri`.
+     */
+    fun eventTapAction(pref: String?, url: String?): EventTapAction = when {
+        pref == "today" -> EventTapAction.OPEN_TODAY
+        pref == "schedule" -> EventTapAction.OPEN_SCHEDULE
+        url != null && (url.startsWith("https://", ignoreCase = true) ||
+            url.startsWith("http://", ignoreCase = true)) -> EventTapAction.OPEN_URL
+        else -> EventTapAction.OPEN_TODAY
+    }
 
     private fun lateAt(task: WidgetTask): Long? =
         task.startsAt?.let { it + (task.durationMs ?: 0L) }

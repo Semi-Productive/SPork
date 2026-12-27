@@ -79,6 +79,14 @@ tap's background activity launch without reporting it; the entry must not make
 a much later app start jump into the project. Reopening the app from recents, or
 the relaunch after a package update, does not repeat the navigation.
 
+A tap on an event opens its page (the event's `url`, http or https only) in the
+calendar app where one takes it, else in the browser, and opens Today for an
+event without a link or when no app opens it. A widget can instead open Today or
+Schedule for every event: the choice is stored per widget as
+`event_tap_<appWidgetId>` in `task_list_widget` (`event`, `today` or `schedule`;
+`event` when missing), outside sync and backup. Schedule opens on today, or Today
+where the scheduler is off.
+
 The widget's events are the app's last push. Opening the app fetches them again
 when a poll is overdue. After a cold start the app keeps the last pushed events
 of each day until the calendars have answered, or for at most two minutes in the
@@ -245,11 +253,11 @@ The line is gone once the snapshot has expired, and without a calendar.
   `nextDays` entry): that day's calendar events as the app shows them, so hiding
   a calendar in Schedule's legend also hides it on the widget, on this device.
   Each has `id`, `title`, `startsAt` (epoch ms) and `durationMs`, and optionally
-  `isAllDay` and `color` (`#rrggbb`); the app sends at most 50 a day. An event
+  `isAllDay`, `color` (`#rrggbb`) and `url`; the app sends at most 50 a day. An event
   row has the calendar colour as a bar, no checkbox, and "All day", "09:00–09:30"
   or "Now · until 09:30". All-day events come first; the others are merged with
   timed tasks by start, events first at the same start. An event leaves at its
-  end. A tap opens Today. An expired snapshot lists no events. They are as fresh
+  end. A tap follows the widget's choice (below). An expired snapshot lists no events. They are as fresh
   as the app's last push.
 - A timed task is late after its start plus `durationMs`, or at its start without
   one. A late row's time line reads "09:00 · late" in the warning colour, and the

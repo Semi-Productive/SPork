@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -63,7 +64,10 @@ class TaskListWidgetProvider : AppWidgetProvider() {
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
         prefs(context).edit().apply {
-            appWidgetIds.forEach { remove(selectionKey(it)) }
+            appWidgetIds.forEach {
+                remove(selectionKey(it))
+                remove(eventTapKey(it))
+            }
             apply()
         }
         clearPendingProjectToOpen(context)
@@ -88,8 +92,8 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         if (intent.action != ACTION_CLICK) {
             return
         }
-        // A collection view has a single PendingIntent template, so both row
-        // outcomes arrive here; the fill-in extras decide which one was tapped.
+        // A collection view has a single PendingIntent template, so every row
+        // outcome arrives here; the fill-in extras decide which one was tapped.
         val taskId = intent.getStringExtra(EXTRA_TASK_ID)
         val habitId = intent.getStringExtra(EXTRA_HABIT_ID)
         when {
@@ -124,6 +128,8 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                     dismissReminderNotificationsForTask(context, taskId)
                 }
             }
+
+            intent.hasExtra(EXTRA_EVENT_ACTION) -> onEventTap(context, intent)
 
             intent.getBooleanExtra(EXTRA_OPEN_APP, false) -> {
                 // Queued before the launch: a blocked background launch is silent
@@ -195,6 +201,64 @@ class TaskListWidgetProvider : AppWidgetProvider() {
     }
 
     /**
+     * A tap on an event row, whose fill-in names the [EventTapAction]. Started
+     * from here, not from the update thread, while the tap still allows a launch.
+     * No URL is logged.
+     */
+    private fun onEventTap(context: Context, intent: Intent) {
+        val action = intent.getStringExtra(EXTRA_EVENT_ACTION)
+        if (action == EventTapAction.OPEN_URL.name) {
+            val url = intent.getStringExtra(EXTRA_EVENT_URL)
+            // Checked again: the click template is mutable.
+            if (url != null &&
+                WidgetAgenda.eventTapAction(null, url) == EventTapAction.OPEN_URL &&
+                openLink(context, url)
+            ) {
+                return
+            }
+        }
+        try {
+            context.startActivity(
+                if (action == EventTapAction.OPEN_SCHEDULE.name) {
+                    openScheduleIntent(context, intent.getStringExtra(EXTRA_EVENT_DAY))
+                } else {
+                    openTodayIntent(context)
+                }
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to open app from widget event tap", e)
+        }
+    }
+
+    /**
+     * Opens an event's page, on API 30+ in an app made for it (the calendar) rather
+     * than a browser where there is one. False when nothing opened it.
+     */
+    private fun openLink(context: Context, url: String): Boolean {
+        // Android matches intent schemes case-sensitively.
+        val view = Intent(Intent.ACTION_VIEW, Uri.parse(url).normalizeScheme())
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                context.startActivity(
+                    Intent(view).addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER)
+                )
+                return true
+            } catch (e: ActivityNotFoundException) {
+                // Only a browser opens it: the plain view below.
+            }
+        }
+        return try {
+            context.startActivity(view)
+            true
+        } catch (e: Exception) {
+            // The class only: the message would carry the URL.
+            Log.w(TAG, "Failed to open an event link: ${e.javaClass.simpleName}")
+            false
+        }
+    }
+
+    /**
      * Pushes widget updates from a background thread (#12437): the binder call to
      * the widget service can stall in system_server, and on the main thread that
      * was a broadcast ANR in Play vitals. goAsync() keeps the process alive while
@@ -241,6 +305,10 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         const val EXTRA_HABIT_ID = "WIDGET_HABIT_ID"
         const val EXTRA_HABIT_DAY = "WIDGET_HABIT_DAY"
         const val EXTRA_OPEN_APP = "WIDGET_OPEN_APP"
+        /** An [EventTapAction] name, with the event's link and day. */
+        const val EXTRA_EVENT_ACTION = "WIDGET_EVENT_ACTION"
+        const val EXTRA_EVENT_URL = "WIDGET_EVENT_URL"
+        const val EXTRA_EVENT_DAY = "WIDGET_EVENT_DAY"
         /** A project id or tag key ([WidgetSource.openKey]); the name predates tags. */
         const val EXTRA_OPEN_PROJECT_ID = "WIDGET_OPEN_PROJECT_ID"
         private const val TASK_GRACE_URI_PREFIX = "widget-done-grace:"
@@ -268,6 +336,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
          * host is declared and parsed).
          */
         private const val TODAY_URI = "com.super-productivity.app://today"
+        private const val SCHEDULE_URI = "com.super-productivity.app://schedule"
 
         private fun openAppIntent(context: Context): Intent =
             Intent(context, CapacitorMainActivity::class.java).apply {
@@ -285,6 +354,16 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                 data = Uri.parse(TODAY_URI)
             }
 
+        /** Opens the app's Schedule, or Today where the scheduler is off. */
+        private fun openScheduleIntent(context: Context, day: String?): Intent =
+            openAppIntent(context).apply {
+                action = Intent.ACTION_VIEW
+                data = Uri.parse(
+                    if (day == null) SCHEDULE_URI
+                    else "com.super-productivity.app://schedule?day=${Uri.encode(day)}"
+                )
+            }
+
         private fun widgetIds(context: Context, appWidgetManager: AppWidgetManager): IntArray =
             appWidgetManager.getAppWidgetIds(
                 ComponentName(context, TaskListWidgetProvider::class.java)
@@ -294,6 +373,12 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
         private fun selectionKey(appWidgetId: Int): String = "project_$appWidgetId"
+
+        private fun eventTapKey(appWidgetId: Int): String = "event_tap_$appWidgetId"
+
+        /** This widget's event tap choice; null is the default ([WidgetAgenda.eventTapAction]). */
+        fun eventTapPref(context: Context, appWidgetId: Int): String? =
+            prefs(context).getString(eventTapKey(appWidgetId), null)
 
         /**
          * One read of the blob per refresh, shared by every widget id: the Today

@@ -107,24 +107,73 @@ class WidgetAgendaTest {
         assertEquals(true, rows.all { it is WidgetRow.Task && !it.isLate })
     }
 
+    // --- event taps ---
+
+    @Test
+    fun theAgendaDayNamesTheDayOfItsEvents() {
+        val root = JSONObject(
+            """{"dayStr":"2026-01-01","validUntil":10,
+                "nextDays":[{"dayStr":"2026-01-02","validUntil":20}]}"""
+        )
+        assertEquals("2026-01-01", WidgetAgenda.agendaDay(root, emptyList(), 9L)?.dayStr)
+        assertEquals("2026-01-02", WidgetAgenda.agendaDay(root, emptyList(), 10L)?.dayStr)
+        assertNull(WidgetAgenda.agendaDay(JSONObject("{}"), emptyList(), 10L)?.dayStr)
+    }
+
+    private val link = "https://example.org/e"
+
+    private fun tap(pref: String?, url: String?) = WidgetAgenda.eventTapAction(pref, url)
+
+    @Test
+    fun aTapOpensTheEventByDefaultAndTodayWithoutALink() {
+        for (pref in listOf("event", null, "something else")) {
+            assertEquals(EventTapAction.OPEN_URL, tap(pref, link))
+            assertEquals(EventTapAction.OPEN_TODAY, tap(pref, null))
+        }
+    }
+
+    @Test
+    fun theOtherChoicesIgnoreTheLink() {
+        for (url in listOf(link, null)) {
+            assertEquals(EventTapAction.OPEN_TODAY, tap("today", url))
+            assertEquals(EventTapAction.OPEN_SCHEDULE, tap("schedule", url))
+        }
+    }
+
+    @Test
+    fun onlyHttpLinksAreOpenedWhateverTheCaseOfTheScheme() {
+        assertEquals(EventTapAction.OPEN_URL, tap("event", "http://example.org"))
+        assertEquals(EventTapAction.OPEN_URL, tap("event", "HTTPS://example.org"))
+        for (url in listOf(
+            "",
+            "javascript:alert(1)",
+            "intent://x/#Intent;S.browser_fallback_url=https://evil.example;end",
+            "file:///sdcard/a",
+            "https:example.org",
+            " https://example.org"
+        )) {
+            assertEquals(url, EventTapAction.OPEN_TODAY, tap("event", url))
+        }
+    }
+
     // --- events ---
 
     private fun event(id: String, startsAt: Long, durationMs: Long, isAllDay: Boolean = false) =
-        WidgetEvent(id, id, startsAt, durationMs, isAllDay, null)
+        WidgetEvent(id, id, startsAt, durationMs, isAllDay, null, null)
 
     @Test
     fun parsesEventsAndKeepsTheColourAsAString() {
         val events = WidgetAgenda.parseEvents(
             JSONObject(
                 """{"events":[
-                    {"id":"a","title":"A","startsAt":100,"durationMs":50,"color":"#aabbcc"},
-                    {"id":"b","title":"B","startsAt":100,"durationMs":50,"isAllDay":true,"color":null}]}"""
+                    {"id":"a","title":"A","startsAt":100,"durationMs":50,"color":"#aabbcc","url":"https://example.org/e"},
+                    {"id":"b","title":"B","startsAt":100,"durationMs":50,"isAllDay":true,"color":null,"url":null}]}"""
             )
         )
         assertEquals(
             listOf(
-                WidgetEvent("a", "A", 100L, 50L, false, "#aabbcc"),
-                WidgetEvent("b", "B", 100L, 50L, true, null)
+                WidgetEvent("a", "A", 100L, 50L, false, "#aabbcc", "https://example.org/e"),
+                WidgetEvent("b", "B", 100L, 50L, true, null, null)
             ),
             events
         )
