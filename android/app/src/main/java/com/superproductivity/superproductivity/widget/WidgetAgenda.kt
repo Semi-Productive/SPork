@@ -45,8 +45,12 @@ object WidgetAgenda {
     /** How old the oldest calendar's last fetch gets before the widget says so. */
     private const val EVENTS_STALE_AFTER_MS = 12 * 60 * 60_000L
 
-    /** Up to this age a weekday can't be read as today's or a week before's. */
-    private const val EVENTS_AS_OF_WEEKDAY_MAX_MS = 6 * 24 * 60 * 60_000L
+    /**
+     * Up to this age a weekday can't be read as today's or a week before's. An hour
+     * short of six days, as a week with a spring-forward clock change is an hour
+     * short; a date shown early is never ambiguous.
+     */
+    private const val EVENTS_AS_OF_WEEKDAY_MAX_MS = (6 * 24 - 1) * 60 * 60_000L
 
     /**
      * The `events` of a snapshot's day; none when it has no such field (a snapshot
