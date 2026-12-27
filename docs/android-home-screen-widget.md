@@ -98,10 +98,11 @@ of each day until the calendars have answered, or for at most two minutes in the
 foreground. A fetch that changes nothing doesn't rewrite the snapshot.
 
 A Today widget says "Events as of 18:40" under its header once its calendar
-events are more than 12 hours old, with the weekday when that wasn't today. The
-age is that of the calendar whose last successful fetch is the oldest
-(`eventsAsOf` in the snapshot). Tapping the line opens the app, which refreshes.
-The line is gone once the snapshot has expired, and without a calendar.
+events are more than 12 hours old, with the weekday when that wasn't today, or
+the date once they are six days old or more. The age is that of the calendar
+whose last successful fetch is the oldest (`eventsAsOf` in the snapshot).
+Tapping the line opens the app, which refreshes. The line is gone once the
+snapshot has expired, and without a calendar.
 
 ## Contract and ownership
 

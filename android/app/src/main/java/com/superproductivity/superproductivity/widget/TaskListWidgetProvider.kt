@@ -361,7 +361,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             )
         }
 
-        /** "Events as of 18:40", with the weekday when that wasn't today. */
+        /** "Events as of 18:40", with the weekday or the date when that wasn't today. */
         private fun eventsAsOfLine(context: Context, json: String, nowMs: Long): CharSequence? {
             val asOfMs = try {
                 WidgetTodayRows.staleEventsAsOf(json, nowMs)
@@ -370,14 +370,18 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                 Log.e(TAG, "Failed to read the events' age: ${e.javaClass.simpleName}")
                 null
             } ?: return null
-            val weekday = if (DateUtils.isToday(asOfMs)) {
-                0
-            } else {
-                DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY
+            val day = when (
+                WidgetAgenda.eventsAsOfStyle(asOfMs, nowMs, DateUtils.isToday(asOfMs))
+            ) {
+                EventsAsOfStyle.TIME -> 0
+                EventsAsOfStyle.WEEKDAY ->
+                    DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY
+                EventsAsOfStyle.DATE ->
+                    DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH
             }
             return context.getString(
                 R.string.spork_widget_events_as_of,
-                DateUtils.formatDateTime(context, asOfMs, DateUtils.FORMAT_SHOW_TIME or weekday)
+                DateUtils.formatDateTime(context, asOfMs, DateUtils.FORMAT_SHOW_TIME or day)
             )
         }
 

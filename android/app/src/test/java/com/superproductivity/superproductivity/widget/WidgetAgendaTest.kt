@@ -522,6 +522,19 @@ class WidgetAgendaTest {
     }
 
     @Test
+    fun theAsOfLineNamesTheTimeTheWeekdayOrTheDate() {
+        val day = 24 * 60 * 60_000L
+        fun style(ageMs: Long, isToday: Boolean = false) =
+            WidgetAgenda.eventsAsOfStyle(1_000L, 1_000L + ageMs, isToday)
+        assertEquals(EventsAsOfStyle.TIME, style(staleAfter, isToday = true))
+        assertEquals(EventsAsOfStyle.WEEKDAY, style(staleAfter))
+        assertEquals(EventsAsOfStyle.WEEKDAY, style(6 * day - 1))
+        // A weekday a week back would read as today's.
+        assertEquals(EventsAsOfStyle.DATE, style(6 * day))
+        assertEquals(EventsAsOfStyle.DATE, style(30 * day))
+    }
+
+    @Test
     fun theEventsTurningStaleIsABoundary() {
         val end = 3 * staleAfter
         fun next(now: Long) = nextRenderAt(now, validUntil = end, eventsAsOf = 100L)

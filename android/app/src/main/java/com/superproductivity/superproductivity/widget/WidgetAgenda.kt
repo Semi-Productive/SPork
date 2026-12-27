@@ -33,6 +33,9 @@ data class AgendaDay(
 /** What a tap on an event row does. */
 enum class EventTapAction { OPEN_URL, OPEN_TODAY, OPEN_SCHEDULE }
 
+/** How the "Events as of" line names the fetch: its time, with a weekday or a date. */
+enum class EventsAsOfStyle { TIME, WEEKDAY, DATE }
+
 /**
  * The agenda part of a Today widget: the order of its tasks and events. Pure, so it is
  * tested on the JVM; [WidgetTodayRows] places the rows and caps them.
@@ -41,6 +44,9 @@ object WidgetAgenda {
 
     /** How old the oldest calendar's last fetch gets before the widget says so. */
     private const val EVENTS_STALE_AFTER_MS = 12 * 60 * 60_000L
+
+    /** Up to this age a weekday can't be read as today's or a week before's. */
+    private const val EVENTS_AS_OF_WEEKDAY_MAX_MS = 6 * 24 * 60 * 60_000L
 
     /**
      * The `events` of a snapshot's day; none when it has no such field (a snapshot
@@ -193,6 +199,18 @@ object WidgetAgenda {
      */
     fun isEventsAsOfStale(eventsAsOf: Long?, nowMs: Long): Boolean =
         eventsAsOf != null && nowMs >= eventsAsOf + EVENTS_STALE_AFTER_MS
+
+    /**
+     * The time alone for a fetch from today ([isToday], the phone's calendar day),
+     * the weekday too for one under six days old, else the date: a calendar that
+     * keeps failing would otherwise show a weeks-old time as last Monday's.
+     */
+    fun eventsAsOfStyle(eventsAsOf: Long, nowMs: Long, isToday: Boolean): EventsAsOfStyle =
+        when {
+            isToday -> EventsAsOfStyle.TIME
+            nowMs - eventsAsOf < EVENTS_AS_OF_WEEKDAY_MAX_MS -> EventsAsOfStyle.WEEKDAY
+            else -> EventsAsOfStyle.DATE
+        }
 
     /**
      * The values a widget can store for event taps, in the order its setup lists
