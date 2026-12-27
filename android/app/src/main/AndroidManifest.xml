@@ -188,7 +188,7 @@
       <!-- URL Scheme actions, same scheme and trust model as the OAuth
            callbacks above. Task actions (create-task / complete-task) are
            parsed by parse-app-uri-task-action.ts, UI actions (add-task /
-           today / inbox) by parse-app-uri-quick-action.ts, both via
+           today / inbox / schedule) by parse-app-uri-quick-action.ts, both via
            Capacitor's appUrlOpen. Android routes per declared host, so a host
            missing here never reaches the app; tools/verify-android-url-hosts
            .test.js checks this list against both parsers. Docs:
@@ -212,6 +212,9 @@
         <data
           android:scheme="com.super-productivity.app"
           android:host="inbox" />
+        <data
+          android:scheme="com.super-productivity.app"
+          android:host="schedule" />
       </intent-filter>
     </activity>
 

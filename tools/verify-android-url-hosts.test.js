@@ -93,7 +93,10 @@ const kotlinSources = (dir) =>
           : [],
     );
 const NATIVE_HOSTS = kotlinSources(KOTLIN_DIR).flatMap((source) =>
-  [...source.matchAll(/"com\.super-productivity\.app:\/\/([a-z-]+)"/g)].map((m) => m[1]),
+  // A `?` may follow the host, as in the widget's `schedule?day=` link.
+  [...source.matchAll(/"com\.super-productivity\.app:\/\/([a-z-]+)["?]/g)].map(
+    (m) => m[1],
+  ),
 );
 
 test('every app URL opened from native code is declared and parsed', () => {

@@ -17,6 +17,7 @@ import { NavigateToTaskService } from '../navigate-to-task/navigate-to-task.serv
 import { selectTaskEntities } from '../../features/tasks/store/task.selectors';
 import { setSelectedTask } from '../../features/tasks/store/task.actions';
 import { TaskDetailTargetPanel } from '../../features/tasks/task.model';
+import { selectAppFeaturesConfig } from '../../features/config/store/global-config.reducer';
 
 /**
  * Composed from the work-context consts the same way ShortcutService,
@@ -53,7 +54,8 @@ interface OpenTaskAction {
 
 /**
  * Handles the UI-only actions on the app's custom URL scheme — `add-task`
- * (open the quick-add bar), the `today`/`inbox` navigation actions and, on
+ * (open the quick-add bar), the `today`/`inbox` navigation actions, `schedule`
+ * (falls back to Today when the feature is off) and, on
  * desktop, `open-task?id=` (jump to a task and open its detail panel). On iOS
  * and Android these are what the launcher shortcuts (long-press the app icon)
  * resolve to: each iOS `UIApplicationShortcutItem` and Android
@@ -84,6 +86,7 @@ export class AppUriQuickActionsService implements OnDestroy {
   private _navigateToTaskService = inject(NavigateToTaskService);
   private _store = inject(Store);
   private _taskEntities = this._store.selectSignal(selectTaskEntities);
+  private _appFeatures = this._store.selectSignal(selectAppFeaturesConfig);
 
   private _subs = new Subscription();
 
@@ -122,6 +125,13 @@ export class AppUriQuickActionsService implements OnDestroy {
 
     if (action.type === 'open-task') {
       void this._openTask(action.taskId);
+      return;
+    }
+
+    if (action.type === 'schedule') {
+      void this._router.navigateByUrl(
+        this._appFeatures().isSchedulerEnabled ? '/schedule' : NAVIGATE_ROUTES.today,
+      );
       return;
     }
 
