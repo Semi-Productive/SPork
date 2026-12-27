@@ -192,15 +192,24 @@ object WidgetData {
     // and the tracking row's two lines of text (14sp + 12sp), which scale.
     private const val TRACKING_FIXED_HEIGHT_DP = 117f
     private const val TRACKING_TEXT_HEIGHT_SP = 35f
+    // The "Events as of" line: its padding, and one line of 12sp text.
+    private const val AS_OF_FIXED_HEIGHT_DP = 4f
+    private const val AS_OF_TEXT_HEIGHT_SP = 16f
 
     /**
      * Whether a widget [heightDp] high has room for the tracking row and at least one
      * whole task row. Below that the tasks win: they are what the widget is for.
      * 0 means that the launcher has not reported a height; the row then shows.
      */
-    fun fitsTrackingRow(heightDp: Int, fontScale: Float): Boolean =
-        heightDp <= 0 ||
-            heightDp >= TRACKING_FIXED_HEIGHT_DP + TRACKING_TEXT_HEIGHT_SP * fontScale
+    fun fitsTrackingRow(
+        heightDp: Int,
+        fontScale: Float,
+        hasAsOfLine: Boolean = false
+    ): Boolean {
+        val fixedDp = TRACKING_FIXED_HEIGHT_DP + if (hasAsOfLine) AS_OF_FIXED_HEIGHT_DP else 0f
+        val textSp = TRACKING_TEXT_HEIGHT_SP + if (hasAsOfLine) AS_OF_TEXT_HEIGHT_SP else 0f
+        return heightDp <= 0 || heightDp >= fixedDp + textSp * fontScale
+    }
 
     /**
      * Whether [json] is a snapshot this version can read. Without one (the app has

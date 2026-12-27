@@ -32,6 +32,9 @@ data class AgendaDay(
  */
 object WidgetAgenda {
 
+    /** How old the oldest calendar's last fetch gets before the widget says so. */
+    private const val EVENTS_STALE_AFTER_MS = 12 * 60 * 60_000L
+
     /**
      * The `events` of a snapshot's day; none when it has no such field (a snapshot
      * from an older app). An entry without an id, title or start is skipped.
@@ -145,13 +148,15 @@ object WidgetAgenda {
 
     /**
      * The earliest instant after [nowMs] at which a Today widget would draw
-     * something else: an event starts or ends, a timed task turns late, the [day]
-     * ends or the tracking row expires. Null when there is none, or without a [day] (an expired snapshot).
+     * something else: an event starts or ends, a timed task turns late, the events
+     * turn stale ([isEventsAsOfStale]), the [day] ends or the tracking row expires.
+     * Null when there is none, or without a [day] (an expired snapshot).
      */
     fun nextRenderAt(
         day: AgendaDay?,
         tasks: List<WidgetTask>,
         nowMs: Long,
+        eventsAsOf: Long?,
         currentTaskExpiresAt: Long?
     ): Long? {
         if (day == null) {
@@ -162,10 +167,18 @@ object WidgetAgenda {
             .flatMap { listOf(it.startsAt, it.endsAt) }
         // MAX_VALUE stands for a snapshot without a stamp: that day never ends.
         val dayEnd = day.validUntil.takeIf { it != Long.MAX_VALUE }
-        return (lateAts + eventTimes + listOfNotNull(dayEnd, currentTaskExpiresAt))
+        val staleAt = eventsAsOf?.plus(EVENTS_STALE_AFTER_MS)
+        return (lateAts + eventTimes + listOfNotNull(staleAt, dayEnd, currentTaskExpiresAt))
             .filter { it > nowMs }
             .minOrNull()
     }
+
+    /**
+     * Whether the widget says how old its events are. [eventsAsOf] is null without
+     * a calendar.
+     */
+    fun isEventsAsOfStale(eventsAsOf: Long?, nowMs: Long): Boolean =
+        eventsAsOf != null && nowMs >= eventsAsOf + EVENTS_STALE_AFTER_MS
 
     private fun lateAt(task: WidgetTask): Long? =
         task.startsAt?.let { it + (task.durationMs ?: 0L) }

@@ -143,9 +143,25 @@ object WidgetTodayRows {
             WidgetAgenda.agendaDay(root, subTasks, nowMs),
             tasks,
             nowMs,
+            eventsAsOf(root),
             currentTaskExpiresAt
         )
     }
+
+    /**
+     * The stamp a Today widget's "Events as of" line shows, or null when it has no
+     * line: the events are recent, there is no calendar, or the snapshot has expired.
+     */
+    fun staleEventsAsOf(json: String, nowMs: Long): Long? {
+        val root = JSONObject(json).takeIf { it.optInt("v", -1) == WidgetData.SUPPORTED_VERSION }
+            ?: return null
+        WidgetAgenda.agendaDay(root, emptyList(), nowMs) ?: return null
+        return eventsAsOf(root)?.takeIf { WidgetAgenda.isEventsAsOfStale(it, nowMs) }
+    }
+
+    /** The snapshot's `eventsAsOf`; it stands for all its days. */
+    private fun eventsAsOf(root: JSONObject): Long? =
+        root.optLong("eventsAsOf", 0L).takeIf { it > 0L }
 
     /** The id of the tracked task ([WidgetData.parseCurrentTask]), or null. */
     fun currentTaskId(json: String, nowMs: Long): String? {

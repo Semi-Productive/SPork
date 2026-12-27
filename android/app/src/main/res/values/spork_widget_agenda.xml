@@ -18,6 +18,9 @@
   <string name="spork_widget_row_event_all_day">Event, all day, %1$s</string>
   <string name="spork_widget_row_event_ongoing">Event, now until %1$s, %2$s</string>
 
+  <!-- Under the header of a Today widget whose events are old. -->
+  <string name="spork_widget_events_as_of">Events as of %s</string>
+
   <!-- A Today widget with nothing to list. -->
   <string name="spork_widget_empty_today">Nothing left today</string>
 

@@ -79,6 +79,17 @@ tap's background activity launch without reporting it; the entry must not make
 a much later app start jump into the project. Reopening the app from recents, or
 the relaunch after a package update, does not repeat the navigation.
 
+The widget's events are the app's last push. Opening the app fetches them again
+when a poll is overdue. After a cold start the app keeps the last pushed events
+of each day until the calendars have answered, or for at most two minutes in the
+foreground. A fetch that changes nothing doesn't rewrite the snapshot.
+
+A Today widget says "Events as of 18:40" under its header once its calendar
+events are more than 12 hours old, with the weekday when that wasn't today. The
+age is that of the calendar whose last successful fetch is the oldest
+(`eventsAsOf` in the snapshot). Tapping the line opens the app, which refreshes.
+The line is gone once the snapshot has expired, and without a calendar.
+
 ## Contract and ownership
 
 - Angular's `WidgetDataService` is the only writer of the `widget_data` JSON
@@ -248,7 +259,8 @@ the relaunch after a package update, does not repeat the navigation.
   widget redraws.
 - While a Today widget exists, the provider redraws at its next boundary without
   the app (`WidgetAgenda.nextRenderAt`): an event starting or ending, a timed
-  task turning late, the end of
+  task turning late, the events
+  turning 12 hours old, the end of
   the logical day, or the tracking row's `expiresAt`. It keeps one non-waking
   `RTC` alarm, re-armed after every redraw: exact when exact alarms are allowed,
   otherwise within a 10-minute window. While the app process lives, a timer also

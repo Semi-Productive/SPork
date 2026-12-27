@@ -1235,6 +1235,16 @@ class WidgetDataTest {
     }
 
     @Test
+    fun theAsOfLineTakesRoomFromTheTrackingRow() {
+        assertTrue(WidgetData.fitsTrackingRow(180, 1f, hasAsOfLine = true))
+        assertTrue(WidgetData.fitsTrackingRow(172, 1f, hasAsOfLine = true))
+        assertFalse(WidgetData.fitsTrackingRow(171, 1f, hasAsOfLine = true))
+        assertFalse(WidgetData.fitsTrackingRow(187, 1.3f, hasAsOfLine = true))
+        assertTrue(WidgetData.fitsTrackingRow(188, 1.3f, hasAsOfLine = true))
+        assertTrue(WidgetData.fitsTrackingRow(0, 1f, hasAsOfLine = true))
+    }
+
+    @Test
     fun trackingRowShowsWhenTheLauncherReportsNoHeight() {
         assertTrue(WidgetData.fitsTrackingRow(0, 1f))
     }

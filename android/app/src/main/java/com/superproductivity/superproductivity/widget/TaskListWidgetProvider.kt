@@ -304,6 +304,8 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             val json: String?,
             val todayHeader: CharSequence,
             val currentTask: WidgetCurrentTask?,
+            /** Today widgets' "Events as of" line; null when there is none. */
+            val eventsAsOfLine: CharSequence?,
             /** The instant the header and the current task were judged at. */
             val readAtMs: Long
         )
@@ -332,6 +334,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                     null,
                     context.getString(R.string.widget_header_title),
                     null,
+                    null,
                     System.currentTimeMillis()
                 )
             }
@@ -352,7 +355,32 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                     )
                 } ?: context.getString(R.string.widget_header_outdated_unknown)
             }
-            return Snapshot(json, header, WidgetData.parseCurrentTask(json, nowMs), nowMs)
+            return Snapshot(
+                json,
+                header,
+                WidgetData.parseCurrentTask(json, nowMs),
+                eventsAsOfLine(context, json, nowMs),
+                nowMs
+            )
+        }
+
+        /** "Events as of 18:40", with the weekday when that wasn't today. */
+        private fun eventsAsOfLine(context: Context, json: String, nowMs: Long): CharSequence? {
+            val asOfMs = try {
+                WidgetTodayRows.staleEventsAsOf(json, nowMs)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to read the events' age", e)
+                null
+            } ?: return null
+            val weekday = if (DateUtils.isToday(asOfMs)) {
+                0
+            } else {
+                DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY
+            }
+            return context.getString(
+                R.string.spork_widget_events_as_of,
+                DateUtils.formatDateTime(context, asOfMs, DateUtils.FORMAT_SHOW_TIME or weekday)
+            )
         }
 
         /**
@@ -484,6 +512,8 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                 // then both fall back to Today, and the selection is kept so
                 // un-hiding restores it.
                 val selected = selectedList(context, appWidgetId, snapshot.json)
+                // Only a Today widget lists events.
+                val eventsAsOfLine = snapshot.eventsAsOfLine.takeIf { selected == null }
                 updateWidget(
                     context,
                     appWidgetManager,
@@ -503,9 +533,11 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                             // MAX_HEIGHT is the height in portrait, MIN_HEIGHT in landscape.
                             appWidgetManager.getAppWidgetOptions(appWidgetId)
                                 .getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT),
-                            context.resources.configuration.fontScale
+                            context.resources.configuration.fontScale,
+                            hasAsOfLine = eventsAsOfLine != null
                         )
-                    }
+                    },
+                    eventsAsOfLine = eventsAsOfLine
                 )
             }
             // setRemoteAdapter alone does not re-invoke the factory's onDataSetChanged()
@@ -626,12 +658,20 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             header: CharSequence,
             source: WidgetSource?,
             emptyText: CharSequence,
-            currentTask: WidgetCurrentTask?
+            currentTask: WidgetCurrentTask?,
+            eventsAsOfLine: CharSequence?
         ) {
             val views = RemoteViews(context.packageName, R.layout.widget_task_list)
 
             views.setTextViewText(R.id.widget_header_title, header)
             views.setTextViewText(R.id.widget_empty, emptyText)
+
+            if (eventsAsOfLine != null) {
+                views.setTextViewText(R.id.widget_events_as_of, eventsAsOfLine)
+                views.setViewVisibility(R.id.widget_events_as_of, View.VISIBLE)
+            } else {
+                views.setViewVisibility(R.id.widget_events_as_of, View.GONE)
+            }
 
             if (currentTask != null) {
                 views.setViewVisibility(R.id.widget_tracking_row, View.VISIBLE)
@@ -695,6 +735,9 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_header, openSourcePendingIntent)
             views.setOnClickPendingIntent(R.id.widget_empty, openSourcePendingIntent)
             views.setOnClickPendingIntent(R.id.widget_tracking_row, openAppPendingIntent)
+            // Only shown on a Today widget: opening the app refreshes the events. An
+            // activity PendingIntent, as row taps (broadcasts) can be blocked.
+            views.setOnClickPendingIntent(R.id.widget_events_as_of, openTodayPendingIntent)
 
             // "+" → the quick add sheet; the app itself stays closed. The sheet starts
             // from this widget's list (WidgetSource.encode; absent for Today) and the

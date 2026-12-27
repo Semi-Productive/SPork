@@ -3,6 +3,8 @@ package com.superproductivity.superproductivity.widget
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -178,7 +180,7 @@ class WidgetAgendaTest {
             emptyList(),
             listOf(event("e", 100L, 50L), event("a", 20L, 10L, isAllDay = true))
         )
-        fun next(now: Long) = WidgetAgenda.nextRenderAt(day, emptyList(), now, null)
+        fun next(now: Long) = WidgetAgenda.nextRenderAt(day, emptyList(), now, null, null)
         assertEquals(100L, next(0L))
         assertEquals(150L, next(100L))
         assertEquals(dayEnd, next(150L))
@@ -373,8 +375,15 @@ class WidgetAgendaTest {
         tasks: List<WidgetTask> = emptyList(),
         subTasks: List<WidgetTask> = emptyList(),
         currentTaskExpiresAt: Long? = null,
-        validUntil: Long = dayEnd
-    ) = WidgetAgenda.nextRenderAt(AgendaDay(validUntil, subTasks), tasks, now, currentTaskExpiresAt)
+        validUntil: Long = dayEnd,
+        eventsAsOf: Long? = null
+    ) = WidgetAgenda.nextRenderAt(
+        AgendaDay(validUntil, subTasks),
+        tasks,
+        now,
+        eventsAsOf,
+        currentTaskExpiresAt
+    )
 
     @Test
     fun aTaskTurningLateIsABoundary() {
@@ -410,7 +419,7 @@ class WidgetAgendaTest {
     fun thereIsNoBoundaryWithNothingAheadOrAnExpiredSnapshot() {
         // A snapshot without a stamp never ends.
         assertNull(nextRenderAt(200L, listOf(timed("t", "t", 100L)), validUntil = Long.MAX_VALUE))
-        assertNull(WidgetAgenda.nextRenderAt(null, listOf(timed("t", "t", 100L)), 0L, 500L))
+        assertNull(WidgetAgenda.nextRenderAt(null, listOf(timed("t", "t", 100L)), 0L, 100L, 500L))
     }
 
     @Test
@@ -431,6 +440,46 @@ class WidgetAgendaTest {
         assertEquals(2100L, next(1500L))
         assertEquals(3000L, next(2100L))
         assertNull(next(3000L))
+    }
+
+    // --- "Events as of" ---
+
+    private val staleAfter = 12 * 60 * 60_000L
+
+    @Test
+    fun eventsAreStaleTwelveHoursAfterTheOldestFetch() {
+        assertFalse(WidgetAgenda.isEventsAsOfStale(1_000L, 1_000L + staleAfter - 1))
+        assertTrue(WidgetAgenda.isEventsAsOfStale(1_000L, 1_000L + staleAfter))
+        // No calendar, or a snapshot from an older app.
+        assertFalse(WidgetAgenda.isEventsAsOfStale(null, Long.MAX_VALUE))
+    }
+
+    @Test
+    fun theEventsTurningStaleIsABoundary() {
+        val end = 3 * staleAfter
+        fun next(now: Long) = nextRenderAt(now, validUntil = end, eventsAsOf = 100L)
+        assertEquals(100L + staleAfter, next(0L))
+        assertEquals(end, next(100L + staleAfter))
+    }
+
+    @Test
+    fun theAsOfLineShowsOnlyForStaleEventsOfAnUnexpiredSnapshot() {
+        val end = 2 * staleAfter
+        val json = """{"v":1,"validUntil":$end,"eventsAsOf":100,"tasks":[]}"""
+        fun stamp(json: String, now: Long) = WidgetTodayRows.staleEventsAsOf(json, now)
+        assertNull(stamp(json, staleAfter))
+        assertEquals(100L, stamp(json, 100L + staleAfter))
+        assertNull(stamp(json, end))
+        assertNull(stamp("""{"v":1,"validUntil":$end,"tasks":[]}""", end - 1))
+        assertNull(stamp("""{"v":2,"eventsAsOf":100}""", end - 1))
+        // The stamp is the snapshot's own, also on a later day it covers.
+        val days = """{"v":1,"validUntil":10,"eventsAsOf":100,
+            "nextDays":[{"validUntil":$end}]}"""
+        assertEquals(100L, stamp(days, 100L + staleAfter))
+        assertEquals(
+            100L + staleAfter,
+            WidgetTodayRows.nextRenderAt(days, 20L, emptyMap(), emptyMap())
+        )
     }
 
     @Test
