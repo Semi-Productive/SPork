@@ -16,7 +16,7 @@
         android:layout_width="3dp"
         android:layout_height="match_parent"
         android:layout_marginEnd="3dp"
-        android:background="@color/widget_late"
+        android:background="@color/spork_widget_late"
         android:visibility="invisible"
         android:contentDescription="@null" />
 

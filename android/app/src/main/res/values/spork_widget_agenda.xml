@@ -42,6 +42,6 @@
   <!-- The bar of an event whose calendar has no colour. -->
   <color name="spork_widget_event_bar">#757575</color>
 
-  <color name="widget_late">#B3261E</color>
+  <color name="spork_widget_late">#B3261E</color>
 
 </resources>

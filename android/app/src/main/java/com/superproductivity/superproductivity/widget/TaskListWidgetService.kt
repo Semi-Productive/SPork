@@ -281,7 +281,7 @@ private class TaskListRemoteViewsFactory(
         )
         rv.setTextColor(
             R.id.widget_task_time,
-            context.getColor(if (isLate) R.color.widget_late else R.color.widget_ink_muted)
+            context.getColor(if (isLate) R.color.spork_widget_late else R.color.widget_ink_muted)
         )
         rv.setViewVisibility(
             R.id.widget_task_time,
