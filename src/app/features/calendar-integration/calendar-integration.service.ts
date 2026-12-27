@@ -4,14 +4,10 @@ import { HttpClient } from '@angular/common/http';
 import {
   catchError,
   distinctUntilChanged,
-  filter,
   first,
-  ignoreElements,
   map,
-  mergeWith,
   shareReplay,
   switchMap,
-  takeWhile,
   tap,
   withLatestFrom,
 } from 'rxjs/operators';
@@ -22,7 +18,6 @@ import {
   defer,
   forkJoin,
   from,
-  interval,
   merge,
   Observable,
   of,
@@ -84,8 +79,6 @@ import { DataInitStateService } from '../../core/data-init/data-init-state.servi
 const ONE_MONTHS = 60 * 60 * 1000 * 24 * 31;
 const ONE_WEEK = 60 * 60 * 1000 * 24 * 7;
 const PLUGIN_CALENDAR_POLL_INTERVAL = 5 * 60 * 1000; // 5 minutes
-// How long the app is visible before it stops waiting for providers to deliver.
-const MAX_VISIBLE_WAIT_SECONDS = 2 * 60;
 
 @Injectable({
   providedIn: 'root',
@@ -112,14 +105,6 @@ export class CalendarIntegrationService {
     inject(DataInitStateService).isAllDataLoadedInitially$,
     { initialValue: false },
   );
-  private _visibleSeconds = signal(0);
-  // Counts across re-subscriptions, and only the seconds the app is on screen.
-  private _countVisibleTime$: Observable<never> = interval(1000).pipe(
-    filter(() => document.visibilityState === 'visible'),
-    tap(() => this._visibleSeconds.update((seconds) => seconds + 1)),
-    takeWhile(() => this._visibleSeconds() < MAX_VISIBLE_WAIT_SECONDS),
-    ignoreElements(),
-  );
   private _pollIntervalMs?: number;
 
   /** The oldest of the enabled providers' last successful fetches. */
@@ -131,12 +116,9 @@ export class CalendarIntegrationService {
 
   /**
    * Whether every enabled provider that has succeeded on this device before has
-   * done so again this session. Gives up after 2 minutes on screen.
+   * done so again this session. It may never be: the widget bounds its wait.
    */
   readonly haveExpectedProvidersDelivered = computed(() => {
-    if (this._visibleSeconds() >= MAX_VISIBLE_WAIT_SECONDS) {
-      return true;
-    }
     const fetchedAt = this._fetchedAt();
     const succeededIds = this._succeededProviderIds();
     // Before the data is loaded, the store has no providers to expect.
@@ -230,9 +212,6 @@ export class CalendarIntegrationService {
         ),
       );
     }),
-    // Outside the switchMap: an enabled plugin that isn't registered leaves no
-    // provider to fetch, and the wait for it must still end.
-    mergeWith(this._countVisibleTime$),
     shareReplay({ bufferSize: 1, refCount: true }),
   );
 

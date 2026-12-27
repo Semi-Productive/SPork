@@ -3151,43 +3151,6 @@ END:VCALENDAR`;
       expect(s.haveExpectedProvidersDelivered()).toBeTrue();
     });
 
-    it('stops waiting once the app has been visible for 2 minutes', fakeAsync(() => {
-      const visibility = spyOnProperty(document, 'visibilityState').and.returnValue(
-        'visible',
-      );
-      setStamps({ [ICAL.id]: 1000 });
-      setProviders([ICAL]);
-      const s = createService();
-      loadData();
-      poll(s);
-      httpMock.expectOne(ICAL.icalUrl).error(new ProgressEvent('error'));
-
-      tick(60 * 1000);
-      visibility.and.returnValue('hidden');
-      tick(10 * 60 * 1000);
-      expect(s.haveExpectedProvidersDelivered()).toBeFalse();
-
-      visibility.and.returnValue('visible');
-      tick(59 * 1000);
-      expect(s.haveExpectedProvidersDelivered()).toBeFalse();
-      tick(1000);
-      expect(s.haveExpectedProvidersDelivered()).toBeTrue();
-      discardPeriodicTasks();
-    }));
-
-    it('stops waiting for a plugin that never registers', fakeAsync(() => {
-      spyOnProperty(document, 'visibilityState').and.returnValue('visible');
-      setStamps({ [PLUGIN.id]: 1000 });
-      setProviders([], [PLUGIN]);
-      const s = createService();
-      loadData();
-      poll(s);
-      expect(s.haveExpectedProvidersDelivered()).toBeFalse();
-      tick(2 * 60 * 1000);
-      expect(s.haveExpectedProvidersDelivered()).toBeTrue();
-      discardPeriodicTasks();
-    }));
-
     it('reports the interval the poll uses', fakeAsync(() => {
       const threeMinutes = 3 * 60 * 1000;
       registerPlugin(() => Promise.resolve([]), threeMinutes);

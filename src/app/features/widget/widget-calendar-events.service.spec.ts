@@ -174,6 +174,53 @@ describe('WidgetCalendarEventsService', () => {
     });
   });
 
+  describe('the wait for the calendars that answered before', () => {
+    let visibility: jasmine.Spy;
+    const SECOND = 1000;
+
+    beforeEach(() => {
+      visibility = spyOnProperty(document, 'visibilityState').and.returnValue('visible');
+    });
+
+    it('ends after 2 minutes on screen, adding up the visits', () => {
+      const service = setup(true);
+      service.start();
+
+      jasmine.clock().tick(60 * SECOND);
+      visibility.and.returnValue('hidden');
+      jasmine.clock().tick(10 * MINUTE);
+      expect(service.haveExpectedProvidersDelivered()).toBeFalse();
+
+      visibility.and.returnValue('visible');
+      jasmine.clock().tick(59 * SECOND);
+      expect(service.haveExpectedProvidersDelivered()).toBeFalse();
+      jasmine.clock().tick(SECOND);
+      expect(service.haveExpectedProvidersDelivered()).toBeTrue();
+    });
+
+    it('ends sooner once the calendars have answered', () => {
+      const service = setup(true);
+      service.start();
+      jasmine.clock().tick(10 * SECOND);
+      expect(service.haveExpectedProvidersDelivered()).toBeFalse();
+
+      isDelivered.set(true);
+      expect(service.haveExpectedProvidersDelivered()).toBeTrue();
+    });
+
+    it('counts nothing before the start, nor off Android', () => {
+      const unstarted = setup(true);
+      jasmine.clock().tick(3 * MINUTE);
+      expect(unstarted.haveExpectedProvidersDelivered()).toBeFalse();
+
+      TestBed.resetTestingModule();
+      const offAndroid = setup(false);
+      offAndroid.start();
+      jasmine.clock().tick(3 * MINUTE);
+      expect(offAndroid.haveExpectedProvidersDelivered()).toBeFalse();
+    });
+  });
+
   it('does nothing off Android', () => {
     const service = setup(false);
     service.start();

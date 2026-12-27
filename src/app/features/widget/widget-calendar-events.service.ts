@@ -8,8 +8,8 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Observable } from 'rxjs';
-import { filter } from 'rxjs/operators';
+import { interval, Observable } from 'rxjs';
+import { filter, takeWhile } from 'rxjs/operators';
 import { Log } from '../../core/log';
 import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../util/is-android-web-view';
 import { androidInterface } from '../android/android-interface';
@@ -23,6 +23,10 @@ export const ANDROID_RESUME$ = new InjectionToken<Observable<void>>('ANDROID_RES
   providedIn: 'root',
   factory: () => androidInterface.onResume$,
 });
+
+// How long the app is on screen before the widget stops waiting for the calendars
+// that answered before to answer again.
+const MAX_VISIBLE_WAIT_SECONDS = 2 * 60;
 
 // each poll returns new objects, so only the content tells whether anything changed
 const isSameContent = (
@@ -43,12 +47,18 @@ export class WidgetCalendarEventsService {
   private _hiddenCalendarProviders = inject(HiddenCalendarProvidersService);
   private _events = signal<CalendarIntegrationEvent[]>([], { equal: isSameContent });
   private _calendar = signal<CalendarIntegrationService | undefined>(undefined);
+  private _visibleSeconds = signal(0);
 
   /** The oldest of the calendars' last successful fetches; none without a calendar. */
   readonly eventsAsOf = computed(() => this._calendar()?.oldestSuccessfulFetchAt());
-  /** False until the calendars that worked before have answered again. */
+  /**
+   * False until the calendars that worked before have answered again, or for at
+   * most 2 minutes on screen.
+   */
   readonly haveExpectedProvidersDelivered = computed(
-    () => this._calendar()?.haveExpectedProvidersDelivered() ?? false,
+    () =>
+      this._visibleSeconds() >= MAX_VISIBLE_WAIT_SECONDS ||
+      (this._calendar()?.haveExpectedProvidersDelivered() ?? false),
   );
 
   readonly visibleEvents = computed(
@@ -73,6 +83,19 @@ export class WidgetCalendarEventsService {
     // after the subscription, so that cached events are there first
     this._calendar.set(calendar);
     this._refreshOnResume(calendar);
+    this._countVisibleTime();
+  }
+
+  // Seconds on screen add up across visits. Independent of the events stream, so
+  // the wait also ends when no calendar can be fetched (a plugin not registered).
+  private _countVisibleTime(): void {
+    interval(1000)
+      .pipe(
+        filter(() => document.visibilityState === 'visible'),
+        takeWhile(() => this._visibleSeconds() < MAX_VISIBLE_WAIT_SECONDS),
+        takeUntilDestroyed(this._destroyRef),
+      )
+      .subscribe(() => this._visibleSeconds.update((seconds) => seconds + 1));
   }
 
   private _refreshOnResume(calendar: CalendarIntegrationService): void {
