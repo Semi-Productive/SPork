@@ -21,6 +21,11 @@ snapshot, so the picker can show only Today until the app has been opened once.
 A selection is one string per widget (`WidgetSource`): a bare id is a project,
 as stored before tags existed, `tag:<id>` a tag, `view:overdue` Overdue.
 
+A Today widget's setup has a second step, "Tapping an event": open the event (the
+default), Today or Schedule (see the event taps below). Leaving the step keeps
+what the widget had. Other sources save and close on the first tap, and
+reconfiguring shows both steps again.
+
 Selections are device-local and excluded from Android backup and device
 transfer because launcher widget IDs are not stable across restoration. A
 widget whose selected project is deleted, archived, or hidden falls back to
@@ -257,8 +262,8 @@ The line is gone once the snapshot has expired, and without a calendar.
   row has the calendar colour as a bar, no checkbox, and "All day", "09:00–09:30"
   or "Now · until 09:30". All-day events come first; the others are merged with
   timed tasks by start, events first at the same start. An event leaves at its
-  end. A tap follows the widget's choice (below). An expired snapshot lists no events. They are as fresh
-  as the app's last push.
+  end. A tap follows the widget's choice (above). An expired snapshot lists no
+  events. They are as fresh as the app's last push.
 - A timed task is late after its start plus `durationMs`, or at its start without
   one. A late row's time line reads "09:00 · late" in the warning colour, and the
   row has an edge on its left (`WidgetAgenda.isLate`). Done tasks and the tracked

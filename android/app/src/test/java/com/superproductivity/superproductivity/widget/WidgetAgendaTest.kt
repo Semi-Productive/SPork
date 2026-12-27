@@ -156,6 +156,24 @@ class WidgetAgendaTest {
         }
     }
 
+    @Test
+    fun theSetupChoicesAreListedInTheOrderOfTheirActions() {
+        assertEquals(
+            listOf(EventTapAction.OPEN_URL, EventTapAction.OPEN_TODAY, EventTapAction.OPEN_SCHEDULE),
+            WidgetAgenda.EVENT_TAP_CHOICES.map { tap(it, link) }
+        )
+    }
+
+    @Test
+    fun setupChecksTheStoredChoiceAndTheDefaultWithoutOne() {
+        WidgetAgenda.EVENT_TAP_CHOICES.forEachIndexed { i, pref ->
+            assertEquals(i, WidgetAgenda.eventTapChoice(pref))
+        }
+        for (pref in listOf(null, "something else")) {
+            assertEquals(0, WidgetAgenda.eventTapChoice(pref))
+        }
+    }
+
     // --- events ---
 
     private fun event(id: String, startsAt: Long, durationMs: Long, isAllDay: Boolean = false) =

@@ -4,7 +4,6 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
-import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -244,8 +243,9 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                     Intent(view).addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER)
                 )
                 return true
-            } catch (e: ActivityNotFoundException) {
-                // Only a browser opens it: the plain view below.
+            } catch (_: Exception) {
+                // Only a browser opens it, or the app for it won't let us start it:
+                // the plain view below.
             }
         }
         return try {
@@ -379,6 +379,10 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         /** This widget's event tap choice; null is the default ([WidgetAgenda.eventTapAction]). */
         fun eventTapPref(context: Context, appWidgetId: Int): String? =
             prefs(context).getString(eventTapKey(appWidgetId), null)
+
+        fun setEventTapPref(context: Context, appWidgetId: Int, pref: String) {
+            prefs(context).edit().putString(eventTapKey(appWidgetId), pref).apply()
+        }
 
         /**
          * One read of the blob per refresh, shared by every widget id: the Today

@@ -9,9 +9,15 @@ import androidx.appcompat.app.AppCompatActivity
 import com.superproductivity.superproductivity.App
 import com.superproductivity.superproductivity.R
 
-/** Minimal per-instance list picker (Today, Overdue, a project or a tag) for the task widget. */
+/**
+ * Per-instance setup of the task widget: the list it shows (Today, Overdue, a
+ * project or a tag) and, for Today, what tapping an event does.
+ */
 class TaskListWidgetConfigureActivity : AppCompatActivity() {
     private var dialog: AlertDialog? = null
+
+    /** The choice checked in the "Tapping an event" step; null before that step. */
+    private var eventTapChoice: Int? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -28,6 +34,13 @@ class TaskListWidgetConfigureActivity : AppCompatActivity() {
                 ComponentName(this, TaskListWidgetProvider::class.java)
         ) {
             finish()
+            return
+        }
+
+        // Recreated (a rotation) in the second step: the source is saved already.
+        if (savedInstanceState?.containsKey(STATE_EVENT_TAP_CHOICE) == true) {
+            setConfigured(appWidgetId)
+            showEventTapStep(appWidgetId, savedInstanceState.getInt(STATE_EVENT_TAP_CHOICE))
             return
         }
 
@@ -56,25 +69,67 @@ class TaskListWidgetConfigureActivity : AppCompatActivity() {
         dialog = AlertDialog.Builder(this)
             .setTitle(R.string.widget_configure_title)
             .setSingleChoiceItems(labels.toTypedArray(), checkedItem) { _, which ->
-                TaskListWidgetProvider.setSelectedSource(
-                    this,
-                    appWidgetId,
-                    sources.getOrNull(which)?.first
-                )
+                val source = sources.getOrNull(which)?.first
+                TaskListWidgetProvider.setSelectedSource(this, appWidgetId, source)
                 TaskListWidgetProvider.refresh(this, appWidgetId)
-                setResult(
-                    RESULT_OK,
-                    Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-                )
+                setConfigured(appWidgetId)
+                // Only a Today widget (no source) lists events.
+                if (source == null) {
+                    dialog?.dismiss()
+                    val pref = TaskListWidgetProvider.eventTapPref(this, appWidgetId)
+                    showEventTapStep(appWidgetId, WidgetAgenda.eventTapChoice(pref))
+                } else {
+                    finish()
+                }
+            }
+            .setOnCancelListener { finish() }
+            .show()
+    }
+
+    private fun setConfigured(appWidgetId: Int) {
+        setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
+    }
+
+    /** Stored on "Done" only, so leaving the step keeps what the widget had. */
+    private fun showEventTapStep(appWidgetId: Int, checked: Int) {
+        eventTapChoice = checked
+        val labels = arrayOf(
+            // In the order of WidgetAgenda.EVENT_TAP_CHOICES.
+            getString(R.string.spork_widget_tap_event),
+            getString(R.string.spork_widget_tap_today),
+            getString(R.string.spork_widget_tap_schedule)
+        )
+        dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.spork_widget_tap_title)
+            .setSingleChoiceItems(labels, checked) { _, which -> eventTapChoice = which }
+            .setPositiveButton(R.string.spork_widget_tap_done) { _, _ ->
+                eventTapChoice?.let {
+                    TaskListWidgetProvider.setEventTapPref(
+                        this,
+                        appWidgetId,
+                        WidgetAgenda.EVENT_TAP_CHOICES[it]
+                    )
+                }
+                // Event rows carry the choice: draw them again.
+                TaskListWidgetProvider.refresh(this, appWidgetId)
                 finish()
             }
             .setOnCancelListener { finish() }
             .show()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        eventTapChoice?.let { outState.putInt(STATE_EVENT_TAP_CHOICE, it) }
+    }
+
     override fun onDestroy() {
         dialog?.dismiss()
         dialog = null
         super.onDestroy()
+    }
+
+    private companion object {
+        const val STATE_EVENT_TAP_CHOICE = "event_tap_choice"
     }
 }

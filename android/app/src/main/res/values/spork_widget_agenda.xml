@@ -24,6 +24,21 @@
   <!-- A Today widget with nothing to list. -->
   <string name="spork_widget_empty_today">Nothing left today</string>
 
+  <!-- The second setup step of a Today widget. -->
+  <string name="spork_widget_tap_title">Tapping an event</string>
+  <string name="spork_widget_tap_event">Opens the event</string>
+  <string name="spork_widget_tap_today">Opens Today</string>
+  <string name="spork_widget_tap_schedule">Opens Schedule</string>
+  <string name="spork_widget_tap_done">Done</string>
+
+  <!-- Sample rows of the widget picker's preview. -->
+  <string name="spork_widget_preview_all_day">Team offsite</string>
+  <string name="spork_widget_preview_event">Stand-up</string>
+  <string name="spork_widget_preview_event_time">09:00–09:30</string>
+  <string name="spork_widget_preview_task">Call Anna</string>
+  <string name="spork_widget_preview_task_time">10:00</string>
+  <string name="spork_widget_preview_untimed">Plan sprint</string>
+
   <!-- The bar of an event whose calendar has no colour. -->
   <color name="spork_widget_event_bar">#757575</color>
 

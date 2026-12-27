@@ -195,6 +195,15 @@ object WidgetAgenda {
         eventsAsOf != null && nowMs >= eventsAsOf + EVENTS_STALE_AFTER_MS
 
     /**
+     * The values a widget can store for event taps, in the order its setup lists
+     * them; the first is the default.
+     */
+    val EVENT_TAP_CHOICES = listOf("event", "today", "schedule")
+
+    /** The entry of [EVENT_TAP_CHOICES] that setup checks for a stored [pref]. */
+    fun eventTapChoice(pref: String?): Int = EVENT_TAP_CHOICES.indexOf(pref).coerceAtLeast(0)
+
+    /**
      * What an event tap does under a widget's stored choice [pref]: `today`,
      * `schedule`, or (also when nothing is stored) the event's own page, falling
      * back to Today when [url] is no http(s) link. Plain string tests, so that
