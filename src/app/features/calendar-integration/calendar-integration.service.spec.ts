@@ -2676,6 +2676,7 @@ END:VCALENDAR`;
           dueWithTime: 1701700000000,
           duration: 3600000,
           color: '#fbe983',
+          url: 'https://example.com/evt-with-time',
         },
         {
           id: 'evt-without-time',
@@ -2743,6 +2744,8 @@ END:VCALENDAR`;
         jasmine.objectContaining({ color: '#fbe983', calendarColor: '#fbe983' }),
       );
       expect(allDay.calendarColor).toBeUndefined();
+      expect(timed.url).toBe('https://example.com/evt-with-time');
+      expect('url' in allDay).toBe(false);
     });
   });
 

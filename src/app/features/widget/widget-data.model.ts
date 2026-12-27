@@ -66,6 +66,8 @@ export interface WidgetEvent {
   isAllDay?: true;
   /** #rrggbb; omitted when the calendar's colour has no such form. */
   color?: string;
+  /** SPork. The event's http(s) link, opened on a row tap. */
+  url?: string;
 }
 
 /** One habit as a widget lists it. */

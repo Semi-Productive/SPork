@@ -179,6 +179,7 @@ const mapEventToSearchResult = (
     duration,
     isAllDay,
     description: event.description,
+    url: event.htmlLink,
   };
 };
 

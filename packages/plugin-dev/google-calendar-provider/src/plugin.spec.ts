@@ -486,6 +486,25 @@ describe('Google Calendar Plugin', () => {
       expect(result.duration).toBe(hours * 60 * 60 * 1000);
     });
 
+    // The Android widget opens this link on an event tap.
+    it('maps htmlLink to url', async () => {
+      const htmlLink = 'https://www.google.com/calendar/event?eid=abc';
+      const mockHttp = {
+        get: vi.fn().mockResolvedValue({ items: [makeEvent({ htmlLink })] }),
+        post: vi.fn(),
+        put: vi.fn(),
+        patch: vi.fn(),
+        delete: vi.fn(),
+      };
+
+      const [result] = await definition.getNewIssuesForBacklog!(
+        { readCalendarIds: ['primary'] } as any,
+        mockHttp as any,
+      );
+
+      expect(result.url).toBe(htmlLink);
+    });
+
     it('keeps regular events that have unrelated extendedProperties', async () => {
       const mockHttp = {
         get: vi.fn().mockResolvedValue({

@@ -51,20 +51,45 @@ describe('buildWidgetEvents()', () => {
     expect(first.map((e) => e.title)).toEqual(['B', 'a']);
   });
 
-  it('should send the model fields only, without description and url', () => {
+  it('should send the model fields only, without description', () => {
     const [first] = build([
       ev({
         id: 'e1',
         title: 'Lunch',
         start: at(10, 12),
         description: 'secret',
-        url: 'https://example.com/e1',
       }),
     ]);
 
     expect(first).toEqual([
       { id: 'p:e1', title: 'Lunch', startsAt: at(10, 12), durationMs: H },
     ]);
+  });
+
+  it('should keep a url only when it is http or https', () => {
+    const urls = [
+      'https://example.com/a',
+      'HTTP://example.com/b',
+      'javascript:alert(1)',
+      'file:///etc/hosts',
+      'intent://example.com/#Intent;end',
+      'example.com/c',
+      '',
+    ];
+    const [first] = build(
+      urls.map((url, i) => ev({ id: `${i}`, start: at(10, 9 + i), url })),
+    );
+
+    expect(first.map((e) => e.url)).toEqual([
+      'https://example.com/a',
+      'HTTP://example.com/b',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect('url' in first[2]).toBe(false);
   });
 
   it('should mark all-day events and timed events of 24h or more as all-day', () => {

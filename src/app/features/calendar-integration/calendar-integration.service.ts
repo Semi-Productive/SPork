@@ -485,6 +485,7 @@ export class CalendarIntegrationService {
         dueWithTime: r.dueWithTime,
         color: getCalendarProviderColor(pluginProvider, r.color),
         ...(typeof r.color === 'string' ? { calendarColor: r.color } : {}),
+        ...(typeof r.url === 'string' ? { url: r.url } : {}),
       }));
   }
 

@@ -57,6 +57,8 @@ export const buildWidgetEvents = (
           durationMs: ev.duration,
           ...(isAllDayCalendarEvent(ev) ? { isAllDay: true as const } : {}),
           ...(color ? { color } : {}),
+          // the same allowlist as iCal's URL property (getSafeVEventUrl)
+          ...(ev.url && /^https?:\/\//i.test(ev.url) ? { url: ev.url } : {}),
         };
       })
       .sort(compareWidgetEvents)
