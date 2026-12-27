@@ -280,8 +280,8 @@ snapshot has expired, and without a calendar.
   otherwise within a 10-minute window. While the app process lives, a timer also
   covers a boundary less than 15 minutes away. A clock or time zone change
   redraws and re-arms too.
-- Quick adds, habits, overdue rows, events and tasks share a cap of 30 rows on a Today
-  widget. The "Overdue" label and the "more" rows do not count.
+- Quick adds, habits, overdue rows, events and tasks share a cap of 30 rows on a
+  Today widget. The "Overdue" label and the "more" rows do not count.
 - The overdue block is an "Overdue" label, up to three overdue tasks of the
   active day (the same per-day list an Overdue widget reads, so a task left open
   at midnight shows up with the app closed) and, when more are open, "More
@@ -388,8 +388,15 @@ re-renders.
   re-arms it; otherwise `updatePeriodMillis` bounds the gap at 30 minutes.
 - A parent whose subtask is tracked can show late: the snapshot has no parent
   ids, so only the tracked task itself is spared.
-- A Today widget renders at most 30 rows, other widgets 20 tasks. The row for left-out tasks gives no count.
+- A Today widget renders at most 30 rows, other widgets 20 tasks. The row for
+  left-out tasks gives no count.
 - Only the first 50 events of a day, by start, reach the widget.
+- A calendar that keeps failing, or whose plugin is switched off, keeps its last
+  successful fetch as the oldest, so "Events as of" stays on although the other
+  calendars are fresh. The line doesn't say which calendar it is.
+- The boundary redraw runs only while a Today widget exists. With only project,
+  tag or Overdue widgets, a tracking row from another device can stay past its
+  expiry until the next update, at most 30 minutes.
 - After more than seven days without the app running, a Today widget shows the
   last snapshot's list labelled outdated.
 - A reminder notification's "Done" (`ReminderDoneQueue`) is not shown on the
