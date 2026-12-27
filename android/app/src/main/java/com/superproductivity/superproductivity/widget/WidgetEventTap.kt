@@ -11,7 +11,7 @@ import android.util.Log
  * ([WidgetAgenda.eventTapAction]). SPork's own file, so that upstream changes to
  * [TaskListWidgetProvider], whose receiver hands event taps here, merge cleanly.
  */
-internal object WidgetEventTap {
+object WidgetEventTap {
     private const val TAG = "TaskListWidget"
 
     /** An [EventTapAction] name, with the event's link and day. */

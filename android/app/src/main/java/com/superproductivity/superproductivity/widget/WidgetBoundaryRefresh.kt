@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.launch
 
 /**
@@ -14,7 +15,7 @@ import kotlinx.coroutines.launch
  * boundary. SPork's own file, so that upstream changes to [TaskListWidgetProvider],
  * which arms it after each redraw, merge cleanly.
  */
-internal object WidgetBoundaryRefresh {
+object WidgetBoundaryRefresh {
     private const val TAG = "TaskListWidget"
     private const val URI_PREFIX = "widget-boundary:"
     private const val WINDOW_MS = 10 * 60_000L
@@ -22,8 +23,18 @@ internal object WidgetBoundaryRefresh {
     /** A boundary this close also gets an in-process timer. */
     private const val TIMER_MAX_MS = 15 * 60_000L
 
+    /**
+     * Every timer is posted and removed through this one Handler: `removeCallbacks`
+     * only removes what the same Handler posted, so a Handler per call would never
+     * cancel the last timer, and a session of edits would redraw once per edit.
+     */
+    @VisibleForTesting
+    val handler = Handler(Looper.getMainLooper())
+
     /** The pending in-process timer; touched only in [schedule]. */
-    private var timer: Runnable? = null
+    @VisibleForTesting
+    var timer: Runnable? = null
+        private set
 
     /**
      * Schedules the redraw at the Today widgets' next boundary, or cancels it when
@@ -59,12 +70,12 @@ internal object WidgetBoundaryRefresh {
      * one may be drawn twice. Synchronized: updates come from several threads.
      */
     @Synchronized
-    private fun schedule(context: Context, atMs: Long?) {
+    @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
+    fun schedule(context: Context, atMs: Long?) {
         val appContext = context.applicationContext
         val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pendingIntent =
             TaskListWidgetProvider.doneGraceRefreshPendingIntent(appContext, URI_PREFIX, "next")
-        val handler = Handler(Looper.getMainLooper())
         timer?.let(handler::removeCallbacks)
         timer = null
         if (atMs == null) {
