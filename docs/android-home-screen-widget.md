@@ -345,6 +345,9 @@ it does not ring.
   last snapshot's list labelled outdated.
 - A reminder notification's "Done" (`ReminderDoneQueue`) is not shown on the
   widget until the app has applied it.
+- Only a picked time rings before the import: native does not parse the title,
+  so a time typed there (`@10:44pm`) rings only once the app has imported the
+  task (YouTrack SPORK-8).
 - A quick add's early reminder only opens the app and shows the raw title. It
   rings at the picked time even when typed syntax moves the time, and the import
   then cancels it. With a repeat it is cancelled at import, and the app arms the
