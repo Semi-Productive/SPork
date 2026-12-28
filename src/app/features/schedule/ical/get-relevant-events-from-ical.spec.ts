@@ -165,6 +165,28 @@ END:VCALENDAR`;
       });
     });
 
+    it('should give a recurring event without SUMMARY an empty title', async () => {
+      const icalData = `BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Test//Test//EN
+BEGIN:VEVENT
+UID:recurring-no-summary
+DTSTART:20250115T100000Z
+DTEND:20250115T110000Z
+RRULE:FREQ=DAILY;COUNT=2
+END:VEVENT
+END:VCALENDAR`;
+
+      const events = await getRelevantEventsForCalendarIntegrationFromIcal(
+        icalData,
+        calProviderId,
+        startTimestamp,
+        endTimestamp,
+      );
+
+      expect(events.map((ev) => ev.title)).toEqual(['', '']);
+    });
+
     it('should keep descriptions for recurring events', async () => {
       const icalData = `BEGIN:VCALENDAR
 VERSION:2.0
