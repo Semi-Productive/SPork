@@ -1235,6 +1235,17 @@ class WidgetDataTest {
     }
 
     @Test
+    fun theAsOfLineShowsOnlyNextToAtLeastOneWholeTaskRow() {
+        assertTrue(WidgetData.fitsAsOfLine(180, 1f))
+        assertFalse(WidgetData.fitsAsOfLine(110, 1f))
+        assertTrue(WidgetData.fitsAsOfLine(129, 1f))
+        assertFalse(WidgetData.fitsAsOfLine(128, 1f))
+        assertTrue(WidgetData.fitsAsOfLine(134, 1.3f))
+        assertFalse(WidgetData.fitsAsOfLine(133, 1.3f))
+        assertTrue(WidgetData.fitsAsOfLine(0, 1f))
+    }
+
+    @Test
     fun theAsOfLineTakesRoomFromTheTrackingRow() {
         assertTrue(WidgetData.fitsTrackingRow(180, 1f, hasAsOfLine = true))
         assertTrue(WidgetData.fitsTrackingRow(172, 1f, hasAsOfLine = true))

@@ -167,7 +167,7 @@ private class TaskListRemoteViewsFactory(
             emptyList()
         }
         val agenda = try {
-            WidgetAgenda.agendaDay(JSONObject(json), timedSubTasks, nowMs)
+            WidgetTodayRows.agendaDay(json, timedSubTasks, nowMs)
         } catch (e: Exception) {
             // The class only: a parse error quotes the snapshot, titles included.
             Log.e(TAG, "Failed to read the agenda day: ${e.javaClass.simpleName}")
@@ -313,6 +313,9 @@ private class TaskListRemoteViewsFactory(
                 context.getString(R.string.spork_widget_row_event_all_day, event.title)
             row.isOngoing -> context.getString(R.string.spork_widget_event_ongoing, end) to
                 context.getString(R.string.spork_widget_row_event_ongoing, end, event.title)
+            // An iCal event may have no end; "09:00–09:00" would read as a mistake.
+            event.durationMs <= 0L -> start to
+                context.getString(R.string.spork_widget_row_event_no_end, start, event.title)
             else -> context.getString(R.string.spork_widget_event_time, start, end) to
                 context.getString(R.string.spork_widget_row_event, start, end, event.title)
         }

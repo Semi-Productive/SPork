@@ -196,6 +196,17 @@ object WidgetData {
     private const val AS_OF_FIXED_HEIGHT_DP = 4f
     private const val AS_OF_TEXT_HEIGHT_SP = 16f
 
+    // Everything around the list (61) plus one task row (48).
+    private const val ONE_ROW_HEIGHT_DP = 109f
+
+    /**
+     * Whether a widget [heightDp] high has room for the "Events as of" line and at
+     * least one whole task row; the tasks win, as in [fitsTrackingRow].
+     */
+    fun fitsAsOfLine(heightDp: Int, fontScale: Float): Boolean =
+        heightDp <= 0 ||
+            heightDp >= ONE_ROW_HEIGHT_DP + AS_OF_FIXED_HEIGHT_DP + AS_OF_TEXT_HEIGHT_SP * fontScale
+
     /**
      * Whether a widget [heightDp] high has room for the tracking row and at least one
      * whole task row. Below that the tasks win: they are what the widget is for.

@@ -2,6 +2,7 @@ package com.superproductivity.superproductivity.widget
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -413,10 +414,12 @@ class WidgetTodayRowsTest {
 
     @Test
     fun onlyTodayHasTheLargerBudget() {
-        assertEquals(30, WidgetTodayRows.TODAY_ROW_CAP)
-        assertEquals(20, WidgetData.MAX_TASKS)
-        val list = (1..21).map { task("$it") }
-        assertTrue(WidgetData.hasMoreTasks(list, "{}"))
+        val json = """{"v":1,"tasks":[],"projects":[{"id":"p","title":"P","tasks":[]}]}"""
+        fun projectHasMore(open: Int) = WidgetData.hasMoreTasks(
+            (1..open).map { task("$it") }, json, WidgetSource.Project("p"), now
+        )
+        assertFalse(projectHasMore(20))
+        assertTrue(projectHasMore(21))
     }
 
     // --- compose: events ---

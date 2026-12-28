@@ -89,20 +89,24 @@ calendar app where one takes it, else in the browser, and opens Today for an
 event without a link or when no app opens it. A widget can instead open Today or
 Schedule for every event: the choice is stored per widget as
 `event_tap_<appWidgetId>` in `task_list_widget` (`event`, `today` or `schedule`;
-`event` when missing), outside sync and backup. Schedule opens on today, or Today
-where the scheduler is off.
+`event` when missing), outside sync and backup. Schedule opens on today, or stays
+on the day it shows when it is already open. Where the scheduler is off, Today
+opens instead.
 
 The widget's events are the app's last push. Opening the app fetches them again
-when a poll is overdue. After a cold start the app keeps the last pushed events
-of each day until the calendars have answered, or for at most two minutes in the
-foreground. A fetch that changes nothing doesn't rewrite the snapshot.
+when a poll is overdue. After a cold start the app keeps a calendar's last pushed
+events of each day until that calendar's first fetch has come back, or for at most
+two minutes in the foreground. When the fetch fails, the widget lists the events
+the app has cached for that calendar, as the app itself does. A fetch that changes
+nothing doesn't rewrite the snapshot.
 
 A Today widget says "Events as of 18:40" under its header once its calendar
 events are more than 12 hours old, with the weekday when that wasn't today, or
-the date once they are six days old or more. The age is that of the calendar
-whose last successful fetch is the oldest (`eventsAsOf` in the snapshot).
-Tapping the line opens the app, which refreshes. The line is gone once the
-snapshot has expired, and without a calendar.
+the date from an hour short of six days on (a week with a clock change can be an
+hour short). A widget too low for the line and one whole task row leaves the line
+out. The age is that of the calendar whose last successful fetch is the oldest
+(`eventsAsOf` in the snapshot). Tapping the line opens the app, which refreshes.
+The line is gone once the snapshot has expired, and without a calendar.
 
 ## Contract and ownership
 
@@ -115,8 +119,8 @@ snapshot has expired, and without a calendar.
   Unknown versions fail closed to an empty list. Until there is a snapshot it can
   read, the widget asks to open the app instead of saying "No tasks".
 - Angular cuts every list except the snapshot's own Today to 20 open tasks (30
-  for a next day's Today list) and then sets `hasMore` on it (`overdueHasMore`
-  for Overdue). Native cannot derive
+  for a next day's Today list, its timed tasks kept first) and then sets `hasMore`
+  on it (`overdueHasMore` for Overdue). Native cannot derive
   this from the length: tasks checked while the app is closed shorten the list.
 - Native checkbox taps write only to `WidgetDoneQueue`. The renderer overlays
   queued target states immediately; Angular later drains, deduplicates, and
@@ -243,6 +247,8 @@ snapshot has expired, and without a calendar.
   day shows no habit rows.
 - A timed task carries `startsAt` (epoch ms) and, when it has a time estimate,
   `durationMs`; both are optional, and a snapshot from an older app has neither.
+  A parent's `durationMs` is the sum of its subtasks' estimates, done ones
+  included, as its own estimate is only the work they have left.
   A Today widget lists timed tasks by start, then end (the start without a
   duration), then title, then id, and keeps the snapshot's order for the others
   (`WidgetAgenda.agendaRows`). Only these timed rows show a time, on a second
@@ -261,8 +267,9 @@ snapshot has expired, and without a calendar.
   Each has `id`, `title`, `startsAt` (epoch ms) and `durationMs`, and optionally
   `isAllDay`, `color` (`#rrggbb`) and `url`; the app sends at most 50 a day. An event
   row has the calendar colour as a bar, no checkbox, and "All day", "09:00–09:30"
-  or "Now · until 09:30". All-day events come first; the others are merged with
-  timed tasks by start, events first at the same start. An event leaves at its
+  ("09:00" for one without a length) or "Now · until 09:30". All-day events come
+  first; the others are merged with timed tasks by start, events first at the
+  same start. An event leaves at its
   end. A tap follows the widget's choice (above). An expired snapshot lists no
   events. They are as fresh as the app's last push.
 - A timed task is late after its start plus `durationMs`, or at its start without
@@ -273,10 +280,9 @@ snapshot has expired, and without a calendar.
   widget redraws.
 - While a Today widget exists, the provider redraws at its next boundary without
   the app (`WidgetAgenda.nextRenderAt`): an event starting or ending, a timed
-  task turning late, the events
-  turning 12 hours old, the end of
-  the logical day, or the tracking row's `expiresAt`. It keeps one non-waking
-  `RTC` alarm, re-armed after every redraw: exact when exact alarms are allowed,
+  task turning late, the "Events as of" line appearing or getting its weekday or
+  date, the end of the logical day, or the tracking row's `expiresAt`. It keeps one
+  non-waking `RTC` alarm, re-armed after every redraw: exact when exact alarms are allowed,
   otherwise within a 10-minute window. While the app process lives, a timer also
   covers a boundary less than 15 minutes away. A clock or time zone change
   redraws and re-arms too.

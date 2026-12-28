@@ -15,6 +15,7 @@
   <string name="spork_widget_event_time">%1$s–%2$s</string>
   <string name="spork_widget_event_ongoing">Now · until %1$s</string>
   <string name="spork_widget_row_event">Event, %1$s to %2$s, %3$s</string>
+  <string name="spork_widget_row_event_no_end">Event, %1$s, %2$s</string>
   <string name="spork_widget_row_event_all_day">Event, all day, %1$s</string>
   <string name="spork_widget_row_event_ongoing">Event, now until %1$s, %2$s</string>
 

@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.util.TimeZone
 
 /**
  * The cases in `widget-agenda/agenda-cases.json` are one JSON array, shared with the
@@ -449,7 +450,8 @@ class WidgetAgendaTest {
         tasks,
         now,
         eventsAsOf,
-        currentTaskExpiresAt
+        currentTaskExpiresAt,
+        TimeZone.getTimeZone("UTC")
     )
 
     @Test
@@ -500,8 +502,9 @@ class WidgetAgendaTest {
         fun next(now: Long, pending: Map<String, Boolean> = emptyMap()) =
             WidgetTodayRows.nextRenderAt(json, now, pending, pending.mapValues { now })
         assertEquals(700L, next(0L))
-        // A tick still in the done queue ends the task's late boundary.
-        assertEquals(800L, next(0L, mapOf("a" to true)))
+        // A row ticked just now is still listed, but no longer turns late. Not at 0:
+        // a tap time of 0 means no tap.
+        assertEquals(800L, next(1L, mapOf("a" to true)))
         assertEquals(1000L, next(800L))
         assertEquals(1500L, next(1000L))
         assertEquals(2100L, next(1500L))
@@ -536,11 +539,22 @@ class WidgetAgendaTest {
     }
 
     @Test
-    fun theEventsTurningStaleIsABoundary() {
-        val end = 3 * staleAfter
-        fun next(now: Long) = nextRenderAt(now, validUntil = end, eventsAsOf = 100L)
-        assertEquals(100L + staleAfter, next(0L))
-        assertEquals(end, next(100L + staleAfter))
+    fun theAsOfLineAppearingOrChangingIsABoundary() {
+        val hour = 60 * 60_000L
+        val day = 24 * hour
+        val end = 30 * day
+        fun next(now: Long, asOf: Long) = nextRenderAt(now, validUntil = end, eventsAsOf = asOf)
+        // Fetched at 09:00: the line comes at 21:00, gets its weekday at midnight and
+        // its date an hour short of six days after the fetch.
+        val morning = 9 * hour
+        assertEquals(21 * hour, next(0L, morning))
+        assertEquals(day, next(21 * hour, morning))
+        assertEquals(morning + 6 * day - hour, next(day, morning))
+        assertEquals(end, next(morning + 6 * day - hour, morning))
+        // Fetched at 18:00: midnight has passed when the line comes.
+        val evening = 18 * hour
+        assertEquals(30 * hour, next(evening, evening))
+        assertEquals(evening + 6 * day - hour, next(30 * hour, evening))
     }
 
     @Test
@@ -566,5 +580,17 @@ class WidgetAgendaTest {
     @Test
     fun anUnreadableVersionHasNoNextRedraw() {
         assertNull(WidgetTodayRows.nextRenderAt("""{"v":2,"validUntil":1000}""", 0L, emptyMap(), emptyMap()))
+    }
+
+    @Test
+    fun anUnreadableVersionHasNoAgendaDay() {
+        fun day(version: Int) = WidgetTodayRows.agendaDay(
+            """{"v":$version,"validUntil":1000,
+                "events":[{"id":"e","title":"E","startsAt":100,"durationMs":50}]}""",
+            emptyList(),
+            0L
+        )
+        assertEquals(listOf("e"), day(1)?.events?.map { it.id })
+        assertNull(day(2))
     }
 }

@@ -119,6 +119,14 @@ object WidgetTodayRows {
     }
 
     /**
+     * [WidgetAgenda.agendaDay] read from the snapshot; also null for one of a version
+     * this app doesn't know.
+     */
+    fun agendaDay(json: String, timedSubTasks: List<WidgetTask>, nowMs: Long): AgendaDay? =
+        JSONObject(json).takeIf { it.optInt("v", -1) == WidgetData.SUPPORTED_VERSION }
+            ?.let { WidgetAgenda.agendaDay(it, timedSubTasks, nowMs) }
+
+    /**
      * [WidgetAgenda.nextRenderAt] read from the snapshot, with the done overlay of
      * task rows.
      */

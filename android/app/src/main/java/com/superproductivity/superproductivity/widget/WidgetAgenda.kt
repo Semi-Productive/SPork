@@ -1,6 +1,10 @@
 package com.superproductivity.superproductivity.widget
 
 import org.json.JSONObject
+import java.util.Calendar
+import java.util.GregorianCalendar
+import java.util.Locale
+import java.util.TimeZone
 
 /** A calendar event of the day, as the app sent it. */
 data class WidgetEvent(
@@ -173,15 +177,18 @@ object WidgetAgenda {
     /**
      * The earliest instant after [nowMs] at which a Today widget would draw
      * something else: an event starts or ends, a timed task turns late, the events
-     * turn stale ([isEventsAsOfStale]), the [day] ends or the tracking row expires.
-     * Null when there is none, or without a [day] (an expired snapshot).
+     * turn stale ([isEventsAsOfStale]) or their line names the fetch differently
+     * ([eventsAsOfStyle], [timeZone] being the phone's), the [day] ends or the
+     * tracking row expires. Null when there is none, or without a [day] (an expired
+     * snapshot).
      */
     fun nextRenderAt(
         day: AgendaDay?,
         tasks: List<WidgetTask>,
         nowMs: Long,
         eventsAsOf: Long?,
-        currentTaskExpiresAt: Long?
+        currentTaskExpiresAt: Long?,
+        timeZone: TimeZone = TimeZone.getDefault()
     ): Long? {
         if (day == null) {
             return null
@@ -191,11 +198,30 @@ object WidgetAgenda {
             .flatMap { listOf(it.startsAt, it.endsAt) }
         // MAX_VALUE stands for a snapshot without a stamp: that day never ends.
         val dayEnd = day.validUntil.takeIf { it != Long.MAX_VALUE }
-        val staleAt = eventsAsOf?.plus(EVENTS_STALE_AFTER_MS)
-        return (lateAts + eventTimes + listOfNotNull(staleAt, dayEnd, currentTaskExpiresAt))
+        val asOfLineAts = eventsAsOf?.let {
+            val staleAt = it + EVENTS_STALE_AFTER_MS
+            // No line before staleAt, so a midnight before it changes nothing.
+            listOf(
+                staleAt,
+                maxOf(staleAt, nextMidnight(it, timeZone)),
+                it + EVENTS_AS_OF_WEEKDAY_MAX_MS
+            )
+        }.orEmpty()
+        return (lateAts + eventTimes + asOfLineAts + listOfNotNull(dayEnd, currentTaskExpiresAt))
             .filter { it > nowMs }
             .minOrNull()
     }
+
+    /** The end of the calendar day [atMs] is on, whatever hour the app's day starts. */
+    private fun nextMidnight(atMs: Long, timeZone: TimeZone): Long =
+        GregorianCalendar(timeZone, Locale.ROOT).apply {
+            timeInMillis = atMs
+            add(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
 
     /**
      * Whether the widget says how old its events are. [eventsAsOf] is null without

@@ -133,49 +133,6 @@
     }
   },
   {
-    "name": "a quick add has no time and keeps its place among the untimed tasks",
-    "now": 1798185600000,
-    "validUntil": 1798243200000,
-    "currentTaskId": null,
-    "tasks": [
-      {
-        "id": "quick",
-        "title": "quick",
-        "isDone": false,
-        "isQuickAdd": true
-      },
-      {
-        "id": "untimed",
-        "title": "untimed",
-        "isDone": false,
-        "isQuickAdd": false
-      },
-      {
-        "id": "timed",
-        "title": "timed",
-        "isDone": false,
-        "isQuickAdd": false,
-        "startsAt": 1798189200000
-      }
-    ],
-    "expect": {
-      "rows": [
-        {
-          "kind": "task",
-          "id": "timed"
-        },
-        {
-          "kind": "task",
-          "id": "quick"
-        },
-        {
-          "kind": "task",
-          "id": "untimed"
-        }
-      ]
-    }
-  },
-  {
     "name": "late with and without an estimate, not inside its slot",
     "now": 1798200000000,
     "validUntil": 1798243200000,

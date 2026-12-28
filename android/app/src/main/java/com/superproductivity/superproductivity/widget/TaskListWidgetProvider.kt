@@ -514,8 +514,14 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                 // then both fall back to Today, and the selection is kept so
                 // un-hiding restores it.
                 val selected = selectedList(context, appWidgetId, snapshot.json)
+                // MAX_HEIGHT is the height in portrait, MIN_HEIGHT in landscape.
+                val heightDp = appWidgetManager.getAppWidgetOptions(appWidgetId)
+                    .getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+                val fontScale = context.resources.configuration.fontScale
                 // Only a Today widget lists events.
-                val eventsAsOfLine = snapshot.eventsAsOfLine.takeIf { selected == null }
+                val eventsAsOfLine = snapshot.eventsAsOfLine.takeIf {
+                    selected == null && WidgetData.fitsAsOfLine(heightDp, fontScale)
+                }
                 updateWidget(
                     context,
                     appWidgetManager,
@@ -532,10 +538,8 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                     ),
                     currentTask = snapshot.currentTask?.takeIf {
                         WidgetData.fitsTrackingRow(
-                            // MAX_HEIGHT is the height in portrait, MIN_HEIGHT in landscape.
-                            appWidgetManager.getAppWidgetOptions(appWidgetId)
-                                .getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT),
-                            context.resources.configuration.fontScale,
+                            heightDp,
+                            fontScale,
                             hasAsOfLine = eventsAsOfLine != null
                         )
                     },
