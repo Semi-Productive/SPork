@@ -30,13 +30,14 @@ export interface WidgetTask {
   isPending?: true;
   /**
    * Epoch ms: the task's own `dueWithTime`, set only when it falls on this list's
-   * day. Only on Today's `tasks` and each next day's `tasks`; native treats a row
-   * without it as untimed.
+   * day. Only on the `tasks` and `timedSubTasks` of Today and of each next day;
+   * native treats a row without it as untimed.
    */
   startsAt?: number;
   /**
    * The time estimate in ms, when set; only next to `startsAt`. Native uses it to
-   * tell when a timed row is late. A pending row sends its repeat's default estimate.
+   * tell when a timed row is late. A parent sends the sum of its subtasks' estimates,
+   * done ones included, a pending row its repeat's default estimate.
    */
   durationMs?: number;
   /**

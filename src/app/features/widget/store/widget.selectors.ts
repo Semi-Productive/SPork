@@ -261,6 +261,16 @@ export const getDueSortKey = (task: Pick<Task, 'dueDay' | 'dueWithTime'>): numbe
 };
 
 /**
+ * How long a task's slot is. A parent's own `timeEstimate` is only the work its
+ * subtasks have left (sumSubTaskTimeLeft), so it shrinks as they are worked on.
+ */
+const getSlotDuration = (task: Task, taskEntities: Dictionary<Task>): number =>
+  (task.subTaskIds ?? []).reduce(
+    (sum, id) => sum + (taskEntities[id]?.timeEstimate ?? 0),
+    0,
+  ) || task.timeEstimate;
+
+/**
  * The fields a Today list adds to a timed task's row (#12237): its own time when that
  * is on the list's day, its estimate, and for a subtask the title of the row it sits
  * under. Undefined for an untimed row. The `> 0` test keeps a corrupt time from
@@ -272,7 +282,7 @@ export const getTimedRowFields = (
   startOfNextDayDiffMs: number,
   taskEntities: Dictionary<Task>,
 ): Pick<WidgetTask, 'startsAt' | 'durationMs' | 'parentTitle'> | undefined => {
-  const { dueWithTime, timeEstimate, parentId } = task;
+  const { dueWithTime, parentId } = task;
   if (
     !dueWithTime ||
     !(new Date(dueWithTime).getTime() > 0) ||
@@ -282,9 +292,10 @@ export const getTimedRowFields = (
   }
   const rowAboveId = parentId && (getNestTarget(task, taskEntities) ?? parentId);
   const parentTitle = rowAboveId ? taskEntities[rowAboveId]?.title : undefined;
+  const durationMs = getSlotDuration(task, taskEntities);
   return {
     startsAt: dueWithTime,
-    ...(timeEstimate > 0 && { durationMs: timeEstimate }),
+    ...(durationMs > 0 && { durationMs }),
     ...(parentTitle !== undefined && { parentTitle }),
   };
 };
@@ -437,8 +448,11 @@ export const selectWidgetData = createSelector(
         dayStr: plan.dayStr,
         validUntil: getWidgetValidUntil(plan.dayStr, startOfNextDayDiffMs),
         tasks: [
-          // As on Today, open tasks (including upcoming repeats) get the first rows.
-          ...open,
+          // As on Today, open tasks (including upcoming repeats) get the first rows,
+          // the timed ones before the others: native lists them on top, so the cut
+          // must not take them first.
+          ...open.filter((task) => task.startsAt !== undefined),
+          ...open.filter((task) => task.startsAt === undefined),
           ...sortDoneTasksByDoneDate(dayTasks.filter((task) => task.isDone)).map(
             toPlanDayTask,
           ),

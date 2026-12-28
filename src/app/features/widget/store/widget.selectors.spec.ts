@@ -486,6 +486,28 @@ describe('selectWidgetData', () => {
       ]);
     });
 
+    it("should give a timed parent its subtasks' whole estimates, not the work left", () => {
+      const result = run(
+        [
+          task('parent', {
+            subTaskIds: ['done', 'open'],
+            dueWithTime: at(17, 9),
+            // what the reducer keeps on a parent: only the open subtask's
+            timeEstimate: HOUR / 4,
+          }),
+          task('done', { parentId: 'parent', isDone: true, timeEstimate: HOUR / 2 }),
+          task('open', {
+            parentId: 'parent',
+            timeEstimate: HOUR / 2,
+            timeSpent: HOUR / 4,
+          }),
+        ],
+        { todayIds: ['parent'] },
+      );
+
+      expect(result.tasks.map((t) => t.durationMs)).toEqual([HOUR]);
+    });
+
     it('should give no startsAt to a task timed on another day', () => {
       const result = run([
         task('yesterday', { dueWithTime: at(16, 23), timeEstimate: HOUR }),
@@ -593,6 +615,26 @@ describe('selectWidgetData', () => {
       expect(result.projects[0].tasks.length).toBe(20);
       expect(result.tags[0].tasks.length).toBe(20);
       expect(result.overdue.length).toBe(20);
+    });
+
+    it('should keep the timed tasks of a next day that is cut', () => {
+      const untimed = Array.from({ length: 31 }, (_, i) => task(`t${i}`));
+      const result = run([...untimed, task('nine', { dueWithTime: at(18, 9) })], {
+        todayIds: [],
+        nextDayPlans: [
+          {
+            dayStr: '2026-07-18',
+            // the plan lists the untimed tasks first
+            taskIds: [...untimed.map((t) => t.id), 'nine'],
+            repeatCfgs: [repeatCfg('r1', { startTime: '08:00' })],
+          },
+        ],
+      });
+
+      const ids = result.nextDays[0].tasks.map((t) => t.id);
+      expect(ids.length).toBe(30);
+      expect(ids.slice(0, 3)).toEqual(['nine', 'rpt_r1_2026-07-18', 't0']);
+      expect(result.nextDays[0].hasMore).toBeTrue();
     });
 
     it("should give a pending recurring task the time of its repeat's start time", () => {
