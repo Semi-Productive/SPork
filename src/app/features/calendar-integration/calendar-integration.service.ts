@@ -97,7 +97,7 @@ export class CalendarIntegrationService {
   private _fetchedAt = signal(
     lsGetJSON<Record<string, number>>(LS.CAL_EVENTS_FETCHED_AT) ?? {},
   );
-  private _succeededProviderIds = signal<ReadonlySet<string>>(new Set());
+  private _answeredProviderIds = signal<ReadonlySet<string>>(new Set());
   private _enabledProviders = toSignal(this._store.select(selectEnabledIssueProviders), {
     initialValue: [],
   });
@@ -115,19 +115,21 @@ export class CalendarIntegrationService {
   });
 
   /**
-   * Whether every enabled provider that has succeeded on this device before has
-   * done so again this session. It may never be: the widget bounds its wait.
+   * The enabled providers that have succeeded on this device before and whose first
+   * fetch this session hasn't come back. A failed fetch counts as an answer: the
+   * provider's cached events stand in for it. Undefined before the data is loaded,
+   * when the store has no providers to expect. An id may stay (offline, a plugin that
+   * is switched off): the widget bounds its wait.
    */
-  readonly haveExpectedProvidersDelivered = computed(() => {
+  readonly unansweredProviderIds = computed<string[] | undefined>(() => {
+    if (!this._isDataLoaded()) {
+      return undefined;
+    }
     const fetchedAt = this._fetchedAt();
-    const succeededIds = this._succeededProviderIds();
-    // Before the data is loaded, the store has no providers to expect.
-    return (
-      this._isDataLoaded() &&
-      this._enabledProviders().every(
-        ({ id }) => fetchedAt[id] === undefined || succeededIds.has(id),
-      )
-    );
+    const answeredIds = this._answeredProviderIds();
+    return this._enabledProviders()
+      .map(({ id }) => id)
+      .filter((id) => fetchedAt[id] !== undefined && !answeredIds.has(id));
   });
 
   /**
@@ -310,37 +312,41 @@ export class CalendarIntegrationService {
           .filter(({ id }) => !fetchedIds.has(id) && cachedByProviderId.has(id))
           .map(({ id }) => ({ items: cachedByProviderId.get(id)! }));
         saveToRealLs(LS.CAL_EVENTS_CACHE, [...unfilteredEntries, ...notFetchedEntries]);
-        let succeededIds = resultForProviders
-          .filter(({ isFetched, didError }) => isFetched && !didError)
-          .map(({ providerId }) => providerId);
+        let answers = resultForProviders.filter(({ isFetched }) => isFetched);
 
-        // Stamped as the events come out, not before: whoever reads the stamp or
-        // "delivered" must already hold the events they describe.
+        // Recorded as the events come out, not before: whoever reads the stamp or
+        // "unanswered" must already hold the events they describe.
         return this._getViewFilteredCalendarEntries$(
           unfilteredEntries,
           icalProviders,
           pluginCalProviders,
         ).pipe(
           tap(() => {
-            this._recordSuccessfulFetches(succeededIds);
-            succeededIds = [];
+            this._recordAnswers(answers);
+            answers = [];
           }),
         );
       }),
     );
   }
 
-  private _recordSuccessfulFetches(providerIds: string[]): void {
-    if (!providerIds.length) {
+  /** Every answer ends the wait for its provider; only a success gets a stamp. */
+  private _recordAnswers(answers: { providerId: string; didError: boolean }[]): void {
+    if (!answers.length) {
       return;
     }
-    const now = Date.now();
-    this._fetchedAt.update((fetchedAt) => ({
-      ...fetchedAt,
-      ...Object.fromEntries(providerIds.map((id) => [id, now])),
-    }));
-    lsSetJSON(LS.CAL_EVENTS_FETCHED_AT, this._fetchedAt());
-    this._succeededProviderIds.update((ids) => new Set([...ids, ...providerIds]));
+    const succeeded = answers.filter(({ didError }) => !didError);
+    if (succeeded.length) {
+      const now = Date.now();
+      this._fetchedAt.update((fetchedAt) => ({
+        ...fetchedAt,
+        ...Object.fromEntries(succeeded.map(({ providerId }) => [providerId, now])),
+      }));
+      lsSetJSON(LS.CAL_EVENTS_FETCHED_AT, this._fetchedAt());
+    }
+    this._answeredProviderIds.update(
+      (ids) => new Set([...ids, ...answers.map(({ providerId }) => providerId)]),
+    );
   }
 
   private _getFilteredCalProviderFromCache$(

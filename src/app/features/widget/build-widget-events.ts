@@ -15,6 +15,22 @@ const compareWidgetEvents = (a: WidgetEvent, b: WidgetEvent): number =>
   compareStr(a.id, b.id);
 
 /**
+ * One day's events while some calendars haven't answered yet: theirs from the app's
+ * last run, those of the others as they are now.
+ */
+export const mergeLastRunEvents = (
+  live: WidgetEvent[],
+  lastRun: WidgetEvent[],
+  awaitedProviderIds: readonly string[],
+): WidgetEvent[] => {
+  const isAwaited = (ev: WidgetEvent): boolean =>
+    awaitedProviderIds.some((providerId) => ev.id.startsWith(`${providerId}:`));
+  return [...lastRun.filter(isAwaited), ...live.filter((ev) => !isAwaited(ev))]
+    .sort(compareWidgetEvents)
+    .slice(0, MAX_WIDGET_EVENTS_PER_DAY);
+};
+
+/**
  * Android can't parse the app's `hsl()` provider colours, so the canvas rewrites any
  * CSS colour. It keeps its old value on an invalid one, hence the two starting
  * values; a colour with transparency comes back as `rgba()` and is dropped.

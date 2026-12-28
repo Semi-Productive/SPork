@@ -29,10 +29,8 @@ export const ANDROID_RESUME$ = new InjectionToken<Observable<void>>('ANDROID_RES
 const MAX_VISIBLE_WAIT_SECONDS = 2 * 60;
 
 // each poll returns new objects, so only the content tells whether anything changed
-const isSameContent = (
-  a: CalendarIntegrationEvent[],
-  b: CalendarIntegrationEvent[],
-): boolean => JSON.stringify(a) === JSON.stringify(b);
+const isSameContent = (a: unknown, b: unknown): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * The calendar events the Android widget lists: those of every calendar the app
@@ -52,13 +50,20 @@ export class WidgetCalendarEventsService {
   /** The oldest of the calendars' last successful fetches; none without a calendar. */
   readonly eventsAsOf = computed(() => this._calendar()?.oldestSuccessfulFetchAt());
   /**
-   * False until the calendars that worked before have answered again, or for at
-   * most 2 minutes on screen.
+   * The shown calendars that worked before and haven't answered yet this session;
+   * none after 2 minutes on screen. Undefined while the calendars aren't known.
    */
-  readonly haveExpectedProvidersDelivered = computed(
-    () =>
-      this._visibleSeconds() >= MAX_VISIBLE_WAIT_SECONDS ||
-      (this._calendar()?.haveExpectedProvidersDelivered() ?? false),
+  readonly awaitedProviderIds = computed<string[] | undefined>(
+    () => {
+      if (this._visibleSeconds() >= MAX_VISIBLE_WAIT_SECONDS) {
+        return [];
+      }
+      const hiddenIds = this._hiddenCalendarProviders.hiddenProviderIds();
+      return this._calendar()
+        ?.unansweredProviderIds()
+        ?.filter((id) => !hiddenIds.includes(id));
+    },
+    { equal: isSameContent },
   );
 
   readonly visibleEvents = computed(

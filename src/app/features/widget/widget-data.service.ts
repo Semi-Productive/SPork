@@ -6,7 +6,7 @@ import {
   IS_ANDROID_WEB_VIEW_TOKEN,
 } from '../../util/is-android-web-view';
 import { selectStartOfNextDayDiffMs } from '../../root-store/app-state/app-state.selectors';
-import { buildWidgetEvents } from './build-widget-events';
+import { buildWidgetEvents, mergeLastRunEvents } from './build-widget-events';
 import { WidgetCalendarEventsService } from './widget-calendar-events.service';
 import { androidInterface } from '../android/android-interface';
 import { WidgetBridge } from './widget-bridge';
@@ -30,7 +30,7 @@ export class WidgetPushQueue {
   }
 }
 
-/** The events the app's last run wrote, listed until the calendars have answered. */
+/** The events the app's last run wrote; a calendar's are listed until it has answered. */
 interface LastRunEvents {
   eventsByDay: Map<string, WidgetEvent[]>;
   eventsAsOf?: number;
@@ -125,10 +125,18 @@ export class WidgetDataService {
       await firstValueFrom(this._store.select(selectStartOfNextDayDiffMs)),
     );
     const lastRun = await this._eventsToReuse();
+    const awaitedIds = this._calendarEvents.awaitedProviderIds();
+    const live = this._eventsByDay();
     const [today, ...next] = lastRun
-      ? days.map((d) => lastRun.eventsByDay.get(d.dayStr) ?? [])
-      : this._eventsByDay();
-    const eventsAsOf = lastRun ? lastRun.eventsAsOf : this._calendarEvents.eventsAsOf();
+      ? days.map(({ dayStr }, i) => {
+          const lastRunEvents = lastRun.eventsByDay.get(dayStr) ?? [];
+          return awaitedIds
+            ? mergeLastRunEvents(live[i], lastRunEvents, awaitedIds)
+            : lastRunEvents;
+        })
+      : live;
+    const eventsAsOf =
+      lastRun && !awaitedIds ? lastRun.eventsAsOf : this._calendarEvents.eventsAsOf();
     // no field for a day without events: native reads a missing one as none
     const addTo = <D extends object>(day: D, events: WidgetEvent[]): D =>
       events.length ? { ...day, events } : day;
@@ -145,13 +153,13 @@ export class WidgetDataService {
   /**
    * On a cold start the calendars haven't answered yet, and "not known yet" must not
    * become "no events". Read inside the push queue, so no push overwrites the last
-   * snapshot before it is read. Once they have answered it is never used again.
+   * snapshot before it is read. Once all have answered it is never used again.
    */
   private async _eventsToReuse(): Promise<LastRunEvents | null> {
     if (this._lastRunEvents === undefined) {
       this._lastRunEvents = await this._readLastRunEvents();
     }
-    if (this._calendarEvents.haveExpectedProvidersDelivered()) {
+    if (this._calendarEvents.awaitedProviderIds()?.length === 0) {
       this._lastRunEvents = null;
     }
     return this._lastRunEvents;

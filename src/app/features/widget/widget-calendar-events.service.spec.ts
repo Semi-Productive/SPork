@@ -31,7 +31,7 @@ describe('WidgetCalendarEventsService', () => {
 
   let resume$: ReplaySubject<void>;
   let oldestSuccessfulFetchAt: ReturnType<typeof signal<number | undefined>>;
-  let isDelivered: ReturnType<typeof signal<boolean>>;
+  let unansweredProviderIds: ReturnType<typeof signal<string[] | undefined>>;
   let pollIntervalMs: number;
   let triggerRefresh: jasmine.Spy;
 
@@ -42,7 +42,7 @@ describe('WidgetCalendarEventsService', () => {
   beforeEach(() => {
     resume$ = new ReplaySubject<void>(1);
     oldestSuccessfulFetchAt = signal<number | undefined>(undefined);
-    isDelivered = signal(false);
+    unansweredProviderIds = signal<string[] | undefined>(['p1', 'p2']);
     pollIntervalMs = MINUTE;
     triggerRefresh = jasmine.createSpy('triggerRefresh');
     jasmine.clock().install();
@@ -62,7 +62,7 @@ describe('WidgetCalendarEventsService', () => {
           useValue: {
             calendarEvents$,
             oldestSuccessfulFetchAt,
-            haveExpectedProvidersDelivered: isDelivered,
+            unansweredProviderIds,
             pollIntervalMs: () => pollIntervalMs,
             triggerRefresh,
           },
@@ -79,15 +79,15 @@ describe('WidgetCalendarEventsService', () => {
 
   it('passes on the freshness of the calendars once started', () => {
     oldestSuccessfulFetchAt.set(NOW);
-    isDelivered.set(true);
+    unansweredProviderIds.set(['p1']);
     const service = setup(true);
     expect(service.eventsAsOf()).toBeUndefined();
-    expect(service.haveExpectedProvidersDelivered()).toBeFalse();
+    expect(service.awaitedProviderIds()).toBeUndefined();
 
     service.start();
 
     expect(service.eventsAsOf()).toBe(NOW);
-    expect(service.haveExpectedProvidersDelivered()).toBeTrue();
+    expect(service.awaitedProviderIds()).toEqual(['p1']);
   });
 
   it('holds the events of every calendar once started', () => {
@@ -189,35 +189,45 @@ describe('WidgetCalendarEventsService', () => {
       jasmine.clock().tick(60 * SECOND);
       visibility.and.returnValue('hidden');
       jasmine.clock().tick(10 * MINUTE);
-      expect(service.haveExpectedProvidersDelivered()).toBeFalse();
+      expect(service.awaitedProviderIds()).toEqual(['p1', 'p2']);
 
       visibility.and.returnValue('visible');
       jasmine.clock().tick(59 * SECOND);
-      expect(service.haveExpectedProvidersDelivered()).toBeFalse();
+      expect(service.awaitedProviderIds()).toEqual(['p1', 'p2']);
       jasmine.clock().tick(SECOND);
-      expect(service.haveExpectedProvidersDelivered()).toBeTrue();
+      expect(service.awaitedProviderIds()).toEqual([]);
     });
 
-    it('ends sooner once the calendars have answered', () => {
+    it('ends sooner for each calendar that has answered', () => {
       const service = setup(true);
       service.start();
       jasmine.clock().tick(10 * SECOND);
-      expect(service.haveExpectedProvidersDelivered()).toBeFalse();
 
-      isDelivered.set(true);
-      expect(service.haveExpectedProvidersDelivered()).toBeTrue();
+      unansweredProviderIds.set(['p2']);
+      expect(service.awaitedProviderIds()).toEqual(['p2']);
+
+      unansweredProviderIds.set([]);
+      expect(service.awaitedProviderIds()).toEqual([]);
+    });
+
+    it('leaves out a calendar hidden during the wait', () => {
+      const service = setup(true);
+      service.start();
+
+      hiddenProviderIds.set(['p2']);
+      expect(service.awaitedProviderIds()).toEqual(['p1']);
     });
 
     it('counts nothing before the start, nor off Android', () => {
       const unstarted = setup(true);
       jasmine.clock().tick(3 * MINUTE);
-      expect(unstarted.haveExpectedProvidersDelivered()).toBeFalse();
+      expect(unstarted.awaitedProviderIds()).toBeUndefined();
 
       TestBed.resetTestingModule();
       const offAndroid = setup(false);
       offAndroid.start();
       jasmine.clock().tick(3 * MINUTE);
-      expect(offAndroid.haveExpectedProvidersDelivered()).toBeFalse();
+      expect(offAndroid.awaitedProviderIds()).toBeUndefined();
     });
   });
 

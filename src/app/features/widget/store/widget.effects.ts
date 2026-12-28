@@ -305,8 +305,8 @@ export class WidgetEffects {
     );
 
   // Calendar events live in the holder's signal, not the store. Android only, as is
-  // the holder; the token rather than the constant lets the spec run it. The end of
-  // the cold-start wait pushes too: until then pushes list the last run's events.
+  // the holder; the token rather than the constant lets the spec run it. A calendar
+  // leaving the cold-start wait pushes too: until then its last run's events are listed.
   pushOnCalendarEventsChange$ =
     inject(IS_ANDROID_WEB_VIEW_TOKEN) &&
     createEffect(
@@ -315,9 +315,9 @@ export class WidgetEffects {
           toObservable(this._widgetCalendarEvents.visibleEvents, {
             injector: this._injector,
           }),
-          toObservable(this._widgetCalendarEvents.haveExpectedProvidersDelivered, {
+          toObservable(this._widgetCalendarEvents.awaitedProviderIds, {
             injector: this._injector,
-          }).pipe(filter(Boolean)),
+          }),
         ).pipe(
           filter(() => !this._hydrationState.isApplyingRemoteOps()),
           debounceTime(500),

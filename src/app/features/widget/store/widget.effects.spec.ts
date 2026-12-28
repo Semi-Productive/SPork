@@ -633,11 +633,11 @@ describe('WidgetEffects - pushOnCalendarEventsChange$', () => {
   let events: ReturnType<typeof signal<string[]>>;
   let isApplyingRemoteOps: boolean;
   let pushCurrent: jasmine.Spy;
-  let isDelivered: ReturnType<typeof signal<boolean>>;
+  let awaitedProviderIds: ReturnType<typeof signal<string[] | undefined>>;
 
   const setup = (isAndroid: boolean): WidgetEffects => {
     events = signal<string[]>([]);
-    isDelivered = signal(false);
+    awaitedProviderIds = signal<string[] | undefined>(['p1', 'p2']);
     isApplyingRemoteOps = false;
     pushCurrent = jasmine.createSpy('pushCurrent').and.resolveTo(true);
     TestBed.configureTestingModule({
@@ -649,7 +649,7 @@ describe('WidgetEffects - pushOnCalendarEventsChange$', () => {
           provide: WidgetCalendarEventsService,
           useValue: {
             visibleEvents: events,
-            haveExpectedProvidersDelivered: isDelivered,
+            awaitedProviderIds,
           },
         },
         { provide: WidgetDataService, useValue: { pushCurrent } },
@@ -705,13 +705,13 @@ describe('WidgetEffects - pushOnCalendarEventsChange$', () => {
     sub.unsubscribe();
   }));
 
-  it('pushes once when the wait for the calendars ends', fakeAsync(() => {
+  it('pushes once when the wait for a calendar ends', fakeAsync(() => {
     const effects = setup(true);
     const sub = (effects.pushOnCalendarEventsChange$ as Observable<unknown>).subscribe();
     settle();
     pushCurrent.calls.reset();
 
-    isDelivered.set(true);
+    awaitedProviderIds.set(['p2']);
     settle();
 
     expect(pushCurrent).toHaveBeenCalledTimes(1);

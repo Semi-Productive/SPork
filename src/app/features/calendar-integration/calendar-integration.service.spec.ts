@@ -3111,19 +3111,34 @@ END:VCALENDAR`;
       expect(createService().oldestSuccessfulFetchAt()).toBeUndefined();
     });
 
-    it('waits for every provider that has succeeded before', fakeAsync(() => {
-      registerPlugin(() => Promise.reject(new Error('offline')));
+    it('waits for the first answer of every provider that has succeeded before, a failed one too', fakeAsync(() => {
+      registerPlugin(() => Promise.reject(new Error('token expired')));
       setStamps({ [ICAL.id]: 1000, [PLUGIN.id]: 1000 });
       setProviders([ICAL], [ICAL, PLUGIN]);
       const s = createService();
       loadData();
-      expect(s.haveExpectedProvidersDelivered()).toBeFalse();
+      expect(s.unansweredProviderIds()).toEqual([ICAL.id, PLUGIN.id]);
 
       poll(s);
       httpMock.expectOne(ICAL.icalUrl).flush(MOCK_ICAL_DATA);
       tick(100);
 
-      expect(s.haveExpectedProvidersDelivered()).toBeFalse();
+      expect(s.unansweredProviderIds()).toEqual([]);
+      expect(readStamps()[PLUGIN.id]).toBe(1000);
+      discardPeriodicTasks();
+    }));
+
+    it('keeps waiting only for a plugin that has not registered', fakeAsync(() => {
+      setStamps({ [ICAL.id]: 1000, [PLUGIN.id]: 1000 });
+      setProviders([ICAL], [ICAL, PLUGIN]);
+      const s = createService();
+      loadData();
+
+      poll(s);
+      httpMock.expectOne(ICAL.icalUrl).flush(MOCK_ICAL_DATA);
+      tick(100);
+
+      expect(s.unansweredProviderIds()).toEqual([PLUGIN.id]);
       discardPeriodicTasks();
     }));
 
@@ -3138,17 +3153,17 @@ END:VCALENDAR`;
       httpMock.expectOne(ICAL.icalUrl).flush(MOCK_ICAL_DATA);
       tick(100);
 
-      expect(s.haveExpectedProvidersDelivered()).toBeTrue();
+      expect(s.unansweredProviderIds()).toEqual([]);
       discardPeriodicTasks();
     }));
 
     it('knows no providers before the data is loaded', () => {
       const s = createService();
-      expect(s.haveExpectedProvidersDelivered()).toBeFalse();
+      expect(s.unansweredProviderIds()).toBeUndefined();
 
       loadData();
 
-      expect(s.haveExpectedProvidersDelivered()).toBeTrue();
+      expect(s.unansweredProviderIds()).toEqual([]);
     });
 
     it('reports the interval the poll uses', fakeAsync(() => {
