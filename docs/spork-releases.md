@@ -43,7 +43,8 @@ SPork inherits workflows that publish to upstream's stores and servers, or that 
 for workflow in auto-publish-google-play-on-release build build-android \
   build-create-windows-store-on-release build-ios build-ios-testflight \
   build-publish-to-mac-store-on-release build-publish-to-snap-on-release \
-  build-update-web-app-on-release cancel-conflicting-pr-runs claude \
+  build-update-web-app-on-release cancel-closed-pr-runs \
+  cancel-conflicting-pr-runs claude \
   community-plugins docs-suggest flathub-update-on-release issue-reproduce \
   issue-triage master-web-deploy pr-preview-build pr-preview-deploy \
   publish-ios-testflight publish-mcp-registry publish-plugin-api \
@@ -54,6 +55,8 @@ done
 ```
 
 After an upstream merge, check for new workflows that publish something.
+
+`cancel-closed-pr-runs` is on the list because it can't start here: GitHub [blocks its trigger, `pull_request_target`, on public repositories by default](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target), so every closed pull request left a failed run. Without it, the checks of a pull request that you close early run to their end.
 
 `ios-pr` is off too, though it publishes nothing. GitHub's macOS arm64 runners rarely picked up its job: between 2026-12-15 and 2026-12-22, 16 of 22 runs waited 15 minutes for a runner and failed. SPork has no iOS release for it to protect. YouTrack task SPORK-3 tracks turning it back on, with `gh workflow enable ios-pr.yml -R Semi-Productive/SPork`. While it's off, it can't be started by hand either.
 
