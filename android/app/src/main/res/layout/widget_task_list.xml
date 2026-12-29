@@ -50,6 +50,21 @@
             android:contentDescription="@string/widget_add_task" />
     </LinearLayout>
 
+    <!-- SPork: how old the calendar events are, on a Today widget once they are
+         over 12 hours old. -->
+    <TextView
+        android:id="@+id/widget_events_as_of"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:paddingBottom="4dp"
+        android:textColor="@color/widget_ink_muted"
+        android:textSize="12sp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:visibility="gone" />
+
     <!-- Currently tracked task (local or, via SuperSync presence, remote); gone when
          nothing is being tracked. -->
     <LinearLayout

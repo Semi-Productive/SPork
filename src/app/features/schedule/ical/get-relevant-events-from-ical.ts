@@ -388,7 +388,7 @@ const getForRecurring = (
   exceptions: ExceptionEvent[] = [],
 ): CalendarIntegrationEvent[] => {
   try {
-    const title: string = vevent.getFirstPropertyValue('summary') as string;
+    const title = (vevent.getFirstPropertyValue('summary') as string) || '';
     const description = vevent.getFirstPropertyValue('description');
     const url = getSafeVEventUrl(vevent);
     const start = vevent.getFirstPropertyValue('dtstart');

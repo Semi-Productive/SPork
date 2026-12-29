@@ -14,7 +14,11 @@ import {
   switchMap,
   tap,
 } from 'rxjs/operators';
-import { IS_ANDROID_WEB_VIEW } from '../../../util/is-android-web-view';
+import {
+  IS_ANDROID_WEB_VIEW,
+  IS_ANDROID_WEB_VIEW_TOKEN,
+} from '../../../util/is-android-web-view';
+import { WidgetCalendarEventsService } from '../widget-calendar-events.service';
 import { IS_IOS_NATIVE } from '../../../util/is-native-platform';
 import { androidInterface } from '../../android/android-interface';
 import { iosInterface } from '../../ios/ios-interface';
@@ -255,6 +259,7 @@ export class WidgetEffects {
   private _store = inject(Store);
   private _injector = inject(Injector);
   private _widgetDataService = inject(WidgetDataService);
+  private _widgetCalendarEvents = inject(WidgetCalendarEventsService);
   private _trackingPresence = inject(TrackingPresenceService);
   private _taskService = inject(TaskService);
   private _snackService = inject(SnackService);
@@ -299,6 +304,28 @@ export class WidgetEffects {
       { dispatch: false },
     );
 
+  // Calendar events live in the holder's signal, not the store. Android only, as is
+  // the holder; the token rather than the constant lets the spec run it. A calendar
+  // leaving the cold-start wait pushes too: until then its last run's events are listed.
+  pushOnCalendarEventsChange$ =
+    inject(IS_ANDROID_WEB_VIEW_TOKEN) &&
+    createEffect(
+      () =>
+        merge(
+          toObservable(this._widgetCalendarEvents.visibleEvents, {
+            injector: this._injector,
+          }),
+          toObservable(this._widgetCalendarEvents.awaitedProviderIds, {
+            injector: this._injector,
+          }),
+        ).pipe(
+          filter(() => !this._hydrationState.isApplyingRemoteOps()),
+          debounceTime(500),
+          tap(() => this._widgetDataService.pushCurrent()),
+        ),
+      { dispatch: false },
+    );
+
   // The guard above drops ALL emissions while remote ops are applied and nothing
   // re-emits afterwards, so without this the widget would miss synced changes
   // until the next local edit. Push once whenever the sync window closes.
@@ -323,7 +350,7 @@ export class WidgetEffects {
     createEffect(
       () =>
         (IS_ANDROID_WEB_VIEW ? androidInterface.onPause$ : iosInterface.onPause$).pipe(
-          tap(() => this._widgetDataService.pushCurrent()),
+          tap(() => this._widgetDataService.pushCurrent({ isPause: true })),
         ),
       { dispatch: false },
     );

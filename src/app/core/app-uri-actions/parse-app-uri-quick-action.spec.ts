@@ -18,6 +18,14 @@ describe('parseAppUriQuickAction', () => {
     });
   });
 
+  it('should recognize the schedule link, with or without a day', () => {
+    expect(parseAppUriQuickAction(`${SCHEME}schedule`)).toEqual({ type: 'schedule' });
+    // `day` is part of the link's contract but not acted on yet (#12237).
+    expect(parseAppUriQuickAction(`${SCHEME}schedule?day=2026-12-27`)).toEqual({
+      type: 'schedule',
+    });
+  });
+
   it('should cover every host listed in QUICK_ACTION_HOSTS', () => {
     // QUICK_ACTION_HOSTS is what the iOS contract test checks Info.plist
     // against, so a host listed there but not parsed here would let a shortcut

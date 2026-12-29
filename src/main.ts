@@ -7,6 +7,7 @@ import {
   Injector,
   createEnvironmentInjector,
   importProvidersFrom,
+  inject,
   provideZonelessChangeDetection,
   SecurityContext,
 } from '@angular/core';
@@ -109,6 +110,7 @@ import { LocalRestApiTagRoutesService } from './app/features/tag/local-rest-api-
 import { PluginOAuthRedirectHandler } from './app/plugins/oauth/plugin-oauth-redirect.handler';
 import { OAuthCallbackHandlerService } from './app/imex/sync/oauth-callback-handler.service';
 import { GlobalConfigService } from './app/features/config/global-config.service';
+import { WidgetCalendarEventsService } from './app/features/widget/widget-calendar-events.service';
 import { LocaleDatePipe } from './app/ui/pipes/locale-date.pipe';
 import { DateTimeFormatService } from './app/core/date-time-format/date-time-format.service';
 import { CustomDateAdapter } from './app/core/date-time-format/custom-date-adapter';
@@ -433,6 +435,8 @@ bootstrapApplication(AppComponent, {
       deps: [LocalDraftService],
       multi: true,
     },
+    // SPork: hold the calendar events for the Android widget (a no-op elsewhere).
+    provideAppInitializer(() => inject(WidgetCalendarEventsService).start()),
     // Learn the own SuperSync server's Plainspace address once data has
     // loaded, so a sign-in during a later outage doesn't go to plainspace.org.
     provideAppInitializer(refreshPlainspaceHostOnceDataLoaded),

@@ -21,7 +21,13 @@ data class WidgetTask(
      * Set by [WidgetData.withPendingCaptures] for the rows it adds, so the Today
      * list can keep quick adds above the habit rows ([WidgetTodayRows]).
      */
-    val isQuickAdd: Boolean = false
+    val isQuickAdd: Boolean = false,
+    /** The task's own time on the listed day, in epoch ms. Only Today's lists send it. */
+    val startsAt: Long? = null,
+    /** The time estimate of a timed task. */
+    val durationMs: Long? = null,
+    /** On a timed subtask: the title of the row it sits under. */
+    val parentTitle: String? = null
 )
 
 /**
@@ -186,15 +192,35 @@ object WidgetData {
     // and the tracking row's two lines of text (14sp + 12sp), which scale.
     private const val TRACKING_FIXED_HEIGHT_DP = 117f
     private const val TRACKING_TEXT_HEIGHT_SP = 35f
+    // The "Events as of" line: its padding, and one line of 12sp text.
+    private const val AS_OF_FIXED_HEIGHT_DP = 4f
+    private const val AS_OF_TEXT_HEIGHT_SP = 16f
+
+    // Everything around the list (61) plus one task row (48).
+    private const val ONE_ROW_HEIGHT_DP = 109f
+
+    /**
+     * Whether a widget [heightDp] high has room for the "Events as of" line and at
+     * least one whole task row; the tasks win, as in [fitsTrackingRow].
+     */
+    fun fitsAsOfLine(heightDp: Int, fontScale: Float): Boolean =
+        heightDp <= 0 ||
+            heightDp >= ONE_ROW_HEIGHT_DP + AS_OF_FIXED_HEIGHT_DP + AS_OF_TEXT_HEIGHT_SP * fontScale
 
     /**
      * Whether a widget [heightDp] high has room for the tracking row and at least one
      * whole task row. Below that the tasks win: they are what the widget is for.
      * 0 means that the launcher has not reported a height; the row then shows.
      */
-    fun fitsTrackingRow(heightDp: Int, fontScale: Float): Boolean =
-        heightDp <= 0 ||
-            heightDp >= TRACKING_FIXED_HEIGHT_DP + TRACKING_TEXT_HEIGHT_SP * fontScale
+    fun fitsTrackingRow(
+        heightDp: Int,
+        fontScale: Float,
+        hasAsOfLine: Boolean = false
+    ): Boolean {
+        val fixedDp = TRACKING_FIXED_HEIGHT_DP + if (hasAsOfLine) AS_OF_FIXED_HEIGHT_DP else 0f
+        val textSp = TRACKING_TEXT_HEIGHT_SP + if (hasAsOfLine) AS_OF_TEXT_HEIGHT_SP else 0f
+        return heightDp <= 0 || heightDp >= fixedDp + textSp * fontScale
+    }
 
     /**
      * Whether [json] is a snapshot this version can read. Without one (the app has
@@ -287,7 +313,12 @@ object WidgetData {
                     isDone = isDone,
                     projectColor = color,
                     isPending = task.optBoolean("isPending", false),
-                    isQuickAdd = task.optBoolean("isQuickAdd", false)
+                    isQuickAdd = task.optBoolean("isQuickAdd", false),
+                    // optLong gives 0 for a missing or null field.
+                    startsAt = task.optLong("startsAt").takeIf { it > 0L },
+                    durationMs = task.optLong("durationMs").takeIf { it > 0L },
+                    parentTitle = if (task.isNull("parentTitle")) null
+                    else task.optString("parentTitle").takeIf { it.isNotEmpty() }
                 )
             )
         }

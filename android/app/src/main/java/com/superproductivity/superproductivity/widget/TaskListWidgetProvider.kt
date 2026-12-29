@@ -36,6 +36,9 @@ import kotlinx.coroutines.launch
  * by Angular. Checkbox taps enqueue the task ID in [WidgetDoneQueue]; Angular
  * drains the queue (instantly via the local drain broadcast when alive, otherwise
  * on next resume/cold start).
+ *
+ * A Today widget also redraws by itself at its next boundary
+ * ([WidgetBoundaryRefresh]) and after a clock or time zone change.
  */
 class TaskListWidgetProvider : AppWidgetProvider() {
 
@@ -60,23 +63,36 @@ class TaskListWidgetProvider : AppWidgetProvider() {
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
         prefs(context).edit().apply {
-            appWidgetIds.forEach { remove(selectionKey(it)) }
+            appWidgetIds.forEach {
+                remove(selectionKey(it))
+                remove(WidgetEventTap.prefKey(it))
+            }
             apply()
         }
         clearPendingProjectToOpen(context)
     }
 
+    /** The last widget is gone. */
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        WidgetBoundaryRefresh.cancel(context)
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == ACTION_DONE_GRACE_REFRESH) {
+        // Our own alarms, and the clock or the time zone being changed.
+        if (intent.action == ACTION_DONE_GRACE_REFRESH ||
+            intent.action == Intent.ACTION_TIME_CHANGED ||
+            intent.action == Intent.ACTION_TIMEZONE_CHANGED
+        ) {
             updateAsync { refreshAll(context) }
             return
         }
         if (intent.action != ACTION_CLICK) {
             return
         }
-        // A collection view has a single PendingIntent template, so both row
-        // outcomes arrive here; the fill-in extras decide which one was tapped.
+        // A collection view has a single PendingIntent template, so every row
+        // outcome arrives here; the fill-in extras decide which one was tapped.
         val taskId = intent.getStringExtra(EXTRA_TASK_ID)
         val habitId = intent.getStringExtra(EXTRA_HABIT_ID)
         when {
@@ -111,6 +127,8 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                     dismissReminderNotificationsForTask(context, taskId)
                 }
             }
+
+            intent.hasExtra(WidgetEventTap.EXTRA_ACTION) -> WidgetEventTap.onTap(context, intent)
 
             intent.getBooleanExtra(EXTRA_OPEN_APP, false) -> {
                 // Queued before the launch: a blocked background launch is silent
@@ -215,7 +233,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         // older snapshot cannot push it after a later one. Direct refreshAll
         // callers (app push, row tap) are not queued here; a rare stale header
         // from that race is redrawn by the next refresh.
-        private val updateScope = CoroutineScope(
+        internal val updateScope = CoroutineScope(
             Executors.newSingleThreadExecutor().asCoroutineDispatcher() + SupervisorJob()
         )
         const val ACTION_CLICK = "com.superproductivity.superproductivity.WIDGET_CLICK"
@@ -248,7 +266,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
          */
         private const val TODAY_URI = "com.super-productivity.app://today"
 
-        private fun openAppIntent(context: Context): Intent =
+        internal fun openAppIntent(context: Context): Intent =
             Intent(context, CapacitorMainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
@@ -258,7 +276,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
          * page can be another view (#11961). A recents relaunch drops the URL
          * (CapacitorMainActivity.onNewIntent), so it is not replayed.
          */
-        private fun openTodayIntent(context: Context): Intent =
+        internal fun openTodayIntent(context: Context): Intent =
             openAppIntent(context).apply {
                 action = Intent.ACTION_VIEW
                 data = Uri.parse(TODAY_URI)
@@ -269,7 +287,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                 ComponentName(context, TaskListWidgetProvider::class.java)
             )
 
-        private fun prefs(context: Context) =
+        internal fun prefs(context: Context) =
             context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
         private fun selectionKey(appWidgetId: Int): String = "project_$appWidgetId"
@@ -282,7 +300,11 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         private data class Snapshot(
             val json: String?,
             val todayHeader: CharSequence,
-            val currentTask: WidgetCurrentTask?
+            val currentTask: WidgetCurrentTask?,
+            /** Today widgets' "Events as of" line; null when there is none. */
+            val eventsAsOfLine: CharSequence?,
+            /** The instant the header and the current task were judged at. */
+            val readAtMs: Long
         )
 
         /**
@@ -305,7 +327,13 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to read widget data for header", e)
                 // Unknown stamp: keep the pre-#9098 behaviour rather than cry stale.
-                return Snapshot(null, context.getString(R.string.widget_header_title), null)
+                return Snapshot(
+                    null,
+                    context.getString(R.string.widget_header_title),
+                    null,
+                    null,
+                    System.currentTimeMillis()
+                )
             }
             val nowMs = System.currentTimeMillis()
             val meta = WidgetData.parseMeta(json, nowMs)
@@ -324,7 +352,37 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                     )
                 } ?: context.getString(R.string.widget_header_outdated_unknown)
             }
-            return Snapshot(json, header, WidgetData.parseCurrentTask(json, nowMs))
+            return Snapshot(
+                json,
+                header,
+                WidgetData.parseCurrentTask(json, nowMs),
+                eventsAsOfLine(context, json, nowMs),
+                nowMs
+            )
+        }
+
+        /** "Events as of 18:40", with the weekday or the date when that wasn't today. */
+        private fun eventsAsOfLine(context: Context, json: String, nowMs: Long): CharSequence? {
+            val asOfMs = try {
+                WidgetTodayRows.staleEventsAsOf(json, nowMs)
+            } catch (e: Exception) {
+                // The class only: a parse error quotes the snapshot, titles included.
+                Log.e(TAG, "Failed to read the events' age: ${e.javaClass.simpleName}")
+                null
+            } ?: return null
+            val day = when (
+                WidgetAgenda.eventsAsOfStyle(asOfMs, nowMs, DateUtils.isToday(asOfMs))
+            ) {
+                EventsAsOfStyle.TIME -> 0
+                EventsAsOfStyle.WEEKDAY ->
+                    DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY
+                EventsAsOfStyle.DATE ->
+                    DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH
+            }
+            return context.getString(
+                R.string.spork_widget_events_as_of,
+                DateUtils.formatDateTime(context, asOfMs, DateUtils.FORMAT_SHOW_TIME or day)
+            )
         }
 
         /**
@@ -424,7 +482,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             )
         }
 
-        private fun doneGraceRefreshPendingIntent(
+        internal fun doneGraceRefreshPendingIntent(
             context: Context,
             uriPrefix: String,
             key: String
@@ -449,40 +507,53 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             appWidgetIds: IntArray
         ) {
             val snapshot = readSnapshot(context)
-            val emptyText = context.getString(
-                if (snapshot.json != null && WidgetData.hasSnapshot(snapshot.json)) {
-                    R.string.widget_empty
-                } else {
-                    R.string.widget_not_loaded
-                }
-            )
+            val isLoaded = snapshot.json != null && WidgetData.hasSnapshot(snapshot.json)
             for (appWidgetId in appWidgetIds) {
                 // A selection can outlive its list (project deleted, archived or
                 // hidden, tag deleted, possibly on another device): header and list
                 // then both fall back to Today, and the selection is kept so
                 // un-hiding restores it.
                 val selected = selectedList(context, appWidgetId, snapshot.json)
+                // MAX_HEIGHT is the height in portrait, MIN_HEIGHT in landscape.
+                val heightDp = appWidgetManager.getAppWidgetOptions(appWidgetId)
+                    .getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+                val fontScale = context.resources.configuration.fontScale
+                // Only a Today widget lists events.
+                val eventsAsOfLine = snapshot.eventsAsOfLine.takeIf {
+                    selected == null && WidgetData.fitsAsOfLine(heightDp, fontScale)
+                }
                 updateWidget(
                     context,
                     appWidgetManager,
                     appWidgetId,
                     header = selected?.second ?: snapshot.todayHeader,
                     source = selected?.first,
-                    emptyText = emptyText,
+                    emptyText = context.getString(
+                        when {
+                            !isLoaded -> R.string.widget_not_loaded
+                            // Null is Today, which lists a day rather than a list.
+                            selected == null -> R.string.spork_widget_empty_today
+                            else -> R.string.widget_empty
+                        }
+                    ),
                     currentTask = snapshot.currentTask?.takeIf {
                         WidgetData.fitsTrackingRow(
-                            // MAX_HEIGHT is the height in portrait, MIN_HEIGHT in landscape.
-                            appWidgetManager.getAppWidgetOptions(appWidgetId)
-                                .getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT),
-                            context.resources.configuration.fontScale
+                            heightDp,
+                            fontScale,
+                            hasAsOfLine = eventsAsOfLine != null
                         )
-                    }
+                    },
+                    eventsAsOfLine = eventsAsOfLine
                 )
             }
             // setRemoteAdapter alone does not re-invoke the factory's onDataSetChanged()
             // when the adapter intent is unchanged (it always is — same widget id, same
             // Uri), so the rows would otherwise be whatever the adapter last built.
             appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.widget_task_list)
+            WidgetBoundaryRefresh.arm(context, snapshot.json, snapshot.readAtMs) {
+                widgetIds(context, appWidgetManager)
+                    .any { selectedList(context, it, snapshot.json) == null }
+            }
         }
 
         /**
@@ -521,12 +592,20 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             header: CharSequence,
             source: WidgetSource?,
             emptyText: CharSequence,
-            currentTask: WidgetCurrentTask?
+            currentTask: WidgetCurrentTask?,
+            eventsAsOfLine: CharSequence?
         ) {
             val views = RemoteViews(context.packageName, R.layout.widget_task_list)
 
             views.setTextViewText(R.id.widget_header_title, header)
             views.setTextViewText(R.id.widget_empty, emptyText)
+
+            if (eventsAsOfLine != null) {
+                views.setTextViewText(R.id.widget_events_as_of, eventsAsOfLine)
+                views.setViewVisibility(R.id.widget_events_as_of, View.VISIBLE)
+            } else {
+                views.setViewVisibility(R.id.widget_events_as_of, View.GONE)
+            }
 
             if (currentTask != null) {
                 views.setViewVisibility(R.id.widget_tracking_row, View.VISIBLE)
@@ -590,6 +669,9 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_header, openSourcePendingIntent)
             views.setOnClickPendingIntent(R.id.widget_empty, openSourcePendingIntent)
             views.setOnClickPendingIntent(R.id.widget_tracking_row, openAppPendingIntent)
+            // Only shown on a Today widget: opening the app refreshes the events. An
+            // activity PendingIntent, as row taps (broadcasts) can be blocked.
+            views.setOnClickPendingIntent(R.id.widget_events_as_of, openTodayPendingIntent)
 
             // "+" → the quick add sheet; the app itself stays closed. The sheet starts
             // from this widget's list (WidgetSource.encode; absent for Today) and the

@@ -17,6 +17,8 @@ import { APP_ROUTES } from '../../app.routes';
 import { PROJECT_CHILD_ROUTES, TAG_CHILD_ROUTES } from '../../routes/context.routes';
 import { NavigateToTaskService } from '../navigate-to-task/navigate-to-task.service';
 import { selectTaskEntities } from '../../features/tasks/store/task.selectors';
+import { selectAppFeaturesConfig } from '../../features/config/store/global-config.reducer';
+import { DEFAULT_GLOBAL_CONFIG } from '../../features/config/default-global-config.const';
 import { setSelectedTask } from '../../features/tasks/store/task.actions';
 import { Task, TaskDetailTargetPanel } from '../../features/tasks/task.model';
 
@@ -30,7 +32,7 @@ describe('AppUriQuickActionsService', () => {
   let navigateToTaskService: jasmine.SpyObj<NavigateToTaskService>;
   let store: MockStore;
 
-  const setUp = (): void => {
+  const setUp = (isSchedulerEnabled = true): void => {
     navigateToTaskService = jasmine.createSpyObj('NavigateToTaskService', ['navigate']);
     navigateToTaskService.navigate.and.returnValue(Promise.resolve(true));
     router = jasmine.createSpyObj('Router', ['navigateByUrl']);
@@ -61,6 +63,10 @@ describe('AppUriQuickActionsService', () => {
         { provide: NavigateToTaskService, useValue: navigateToTaskService },
         provideMockStore({
           selectors: [
+            {
+              selector: selectAppFeaturesConfig,
+              value: { ...DEFAULT_GLOBAL_CONFIG.appFeatures, isSchedulerEnabled },
+            },
             {
               selector: selectTaskEntities,
               value: { live1: { id: 'live1' } as Task },
@@ -119,6 +125,25 @@ describe('AppUriQuickActionsService', () => {
       [`/project/${INBOX_PROJECT.id}/tasks`],
       [`/tag/${TODAY_TAG.id}/tasks`],
     ]);
+  });
+
+  describe('schedule', () => {
+    it('should open Schedule', () => {
+      pendingAction$.next({ type: 'schedule' });
+
+      expect(router.navigateByUrl).toHaveBeenCalledOnceWith('/schedule');
+    });
+
+    it('should open Today when the scheduler feature is off', () => {
+      service.ngOnDestroy();
+      TestBed.resetTestingModule();
+      setUp(false);
+      isAllDataLoadedInitially$.next(true);
+
+      pendingAction$.next({ type: 'schedule' });
+
+      expect(router.navigateByUrl).toHaveBeenCalledOnceWith(`/tag/${TODAY_TAG.id}/tasks`);
+    });
   });
 
   describe('open-task', () => {
@@ -280,6 +305,7 @@ describe('AppUriQuickActionsService', () => {
       expect(matchesDeclaredRoute(`/project/${INBOX_PROJECT.id}/tasks`))
         .withContext('inbox')
         .toBe(true);
+      expect(matchesDeclaredRoute('/schedule')).withContext('schedule').toBe(true);
     });
   });
 });
