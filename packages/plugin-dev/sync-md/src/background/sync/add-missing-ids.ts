@@ -22,7 +22,8 @@ const getStructure = (rows: ParsedTask[]): string => {
  * Add the ID of each task to its row and leave the rest of the text as it is. The file
  * must have just been imported: its rows are in the order of the app's tasks then,
  * which also tells rows with the same title apart.
- * Returns null if the app's tasks changed since the import.
+ * Returns null if the app's tasks changed since the import, or if not every task can get
+ * its ID this way. The file then needs an export, which can also change its indentation.
  */
 export const addMissingIds = (content: string, projectTasks: Task[]): string | null => {
   const taskById = new Map(projectTasks.map((task) => [task.id, task]));
@@ -50,7 +51,7 @@ export const addMissingIds = (content: string, projectTasks: Task[]): string | n
   const lines = content.split('\n');
 
   const addIds = (siblings: ParsedTask[], ids: string[]): void => {
-    // A wrong ID would mix up tasks, a missing one only leaves the file as it was
+    // A wrong ID would mix up tasks, a missing one only leads to an export
     const isSameList =
       siblings.length === ids.length &&
       siblings.every((row, index) => row.title === taskById.get(ids[index])?.title);
@@ -78,5 +79,8 @@ export const addMissingIds = (content: string, projectTasks: Task[]): string | n
   const newContent = lines.join('\n');
   // Rows with an ID decide how unclear indentation is read. If the IDs would turn
   // tasks into notes or move them, the next import would delete or move the tasks.
-  return getStructure(readRows(newContent)) === getStructure(rows) ? newContent : content;
+  const newRows = readRows(newContent);
+  const newRowIds = new Set(newRows.map((row) => row.id));
+  const hasAllIds = projectTasks.every((task) => newRowIds.has(task.id));
+  return hasAllIds && getStructure(newRows) === getStructure(rows) ? newContent : null;
 };

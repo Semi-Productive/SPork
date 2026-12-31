@@ -287,22 +287,45 @@ describe('Writing IDs into the file after the first import', () => {
     expect(app.file).toBe(file);
   });
 
-  it('does not write IDs that would change how notes are read', async () => {
+  it('changes the indentation if the IDs would change how notes are read', async () => {
     app.file = lines('- [ ] A', '- [ ] B');
     await start();
     app.setTask(app.find('A')!.id, { notes: '- a\n  - b' });
     await app.exportFile();
     // An ID in this row would make four spaces the indent of all notes
     app.file += '\n    - [ ] Sub';
+
+    await start();
     const file = app.file;
-
+    jest.mocked(writeTasksFile).mockClear();
     await start();
-    await start();
 
-    expect(app.find('Sub', 'B')).toBeDefined();
+    const subId = app.find('Sub', 'B')!.id;
+    expect(file).toMatch(new RegExp(`^ +- \\[ \\] <!--${subId}--> Sub$`, 'm'));
     expect(app.find('A')!.notes).toBe('- a\n  - b');
     expect(app.getTasks()).toHaveLength(3);
+    expect(writeTasksFile).not.toHaveBeenCalled();
     expect(app.file).toBe(file);
+  });
+
+  it('keeps the task of a renamed row that was added with other indentation while the app was closed', async () => {
+    app.file = lines('- [ ] Alpha', '- [ ] Beta');
+    await start();
+    app.setTask(app.find('Alpha')!.id, { notes: 'some note' });
+    await app.exportFile();
+    app.file += '\n\t- [ ] Tab sub\n- [ ] New root';
+    await start();
+    const newRoot = app.find('New root')!;
+    const tabSub = app.find('Tab sub', 'Beta')!;
+    app.setTask(newRoot.id, { timeSpent: 5 });
+
+    app.file = app.file.replace('New root', 'New root v2').replace('Tab sub', 'Tab v2');
+    await start();
+
+    expect(app.find('New root v2')).toMatchObject({ id: newRoot.id, timeSpent: 5 });
+    expect(app.find('Tab v2', 'Beta')!.id).toBe(tabSub.id);
+    expect(app.find('Alpha')!.notes).toBe('some note');
+    expect(app.getTasks()).toHaveLength(4);
   });
 
   it('adds no second row for a task whose row has no ID', async () => {
@@ -311,7 +334,8 @@ describe('Writing IDs into the file after the first import', () => {
     app.setTask(app.find('A')!.id, { notes: '- a\n  - b' });
     await app.exportFile();
     app.file += '\n    - [ ] Sub';
-    await start();
+    // Only the import, as a start would also write the ID
+    await app.importFile();
     expect(app.file).toMatch(/ {4}- \[ \] Sub$/);
 
     app.setTask(app.find('Sub')!.id, { isDone: true });
