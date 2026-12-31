@@ -28,6 +28,14 @@ class TaskListWidgetService : RemoteViewsService() {
     }
 }
 
+/**
+ * The row at [position], or null when there is none. Calls [readRows] only once:
+ * onDestroy() and onDataSetChanged() can replace the list on another thread
+ * between a bounds check and a second read.
+ */
+internal fun <T> rowAt(position: Int, readRows: () -> List<T>): T? =
+    readRows().getOrNull(position)
+
 private class TaskListRemoteViewsFactory(
     private val context: Context,
     private val appWidgetId: Int
@@ -69,7 +77,8 @@ private class TaskListRemoteViewsFactory(
                 WidgetDoneQueue.peekDoneTapTimes(context),
                 nowMs,
                 captures,
-                shownDay(json, nowMs)
+                shownDay(json, nowMs),
+                RemoteTaskChangeStore.get(context)
             )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to parse widget data", e)
@@ -148,7 +157,8 @@ private class TaskListRemoteViewsFactory(
                 json,
                 nowMs,
                 WidgetDoneQueue.peek(context),
-                WidgetDoneQueue.peekDoneTapTimes(context)
+                WidgetDoneQueue.peekDoneTapTimes(context),
+                RemoteTaskChangeStore.get(context)
             )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to read overdue tasks", e)
@@ -159,7 +169,8 @@ private class TaskListRemoteViewsFactory(
                 json,
                 nowMs,
                 WidgetDoneQueue.peek(context),
-                WidgetDoneQueue.peekDoneTapTimes(context)
+                WidgetDoneQueue.peekDoneTapTimes(context),
+                RemoteTaskChangeStore.get(context)
             )
         } catch (e: Exception) {
             // The class only: a parse error quotes the snapshot, titles included.
@@ -193,7 +204,7 @@ private class TaskListRemoteViewsFactory(
     override fun getCount(): Int = rows.size
 
     override fun getViewAt(position: Int): RemoteViews {
-        return when (val row = rows.getOrNull(position)) {
+        return when (val row = rowAt(position) { rows }) {
             is WidgetRow.Task -> taskRow(row)
             is WidgetRow.Habit -> habitRow(row.habit)
             is WidgetRow.Event -> eventRow(row)
@@ -219,9 +230,19 @@ private class TaskListRemoteViewsFactory(
         }
     }
 
+    /** One title view per color, never setTextColor(): see widget_task_row.xml. */
+    private fun bindTitle(rv: RemoteViews, title: String, isDone: Boolean) {
+        val (titleId, otherTitleId) =
+            if (isDone) R.id.widget_task_title_done to R.id.widget_task_title
+            else R.id.widget_task_title to R.id.widget_task_title_done
+        rv.setTextViewText(titleId, title)
+        rv.setViewVisibility(titleId, android.view.View.VISIBLE)
+        rv.setViewVisibility(otherTitleId, android.view.View.GONE)
+    }
+
     private fun emptyRow(): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_task_row)
-        rv.setTextViewText(R.id.widget_task_title, "")
+        bindTitle(rv, "", isDone = false)
         rv.setViewVisibility(R.id.widget_project_dot, android.view.View.GONE)
         rv.setImageViewResource(R.id.widget_done_checkbox, R.drawable.ic_widget_check_outline)
         rv.setContentDescription(R.id.widget_done_checkbox, "")
@@ -235,12 +256,8 @@ private class TaskListRemoteViewsFactory(
      */
     private fun habitRow(habit: WidgetHabitRow): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_task_row)
-        rv.setTextViewText(R.id.widget_task_title, habit.title)
+        bindTitle(rv, habit.title, habit.isDone)
         bindTimeLine(rv, habit.title, null)
-        rv.setTextColor(
-            R.id.widget_task_title,
-            context.getColor(if (habit.isDone) R.color.widget_ink_muted else R.color.widget_ink)
-        )
         rv.setViewVisibility(R.id.widget_project_dot, android.view.View.VISIBLE)
         rv.setImageViewResource(R.id.widget_project_dot, R.drawable.widget_habit_marker)
         rv.setInt(R.id.widget_project_dot, "setColorFilter", context.getColor(R.color.widget_ink))
@@ -357,12 +374,8 @@ private class TaskListRemoteViewsFactory(
     private fun taskRow(row: WidgetRow.Task): RemoteViews {
         val task = row.task
         val rv = RemoteViews(context.packageName, R.layout.widget_task_row)
-        rv.setTextViewText(R.id.widget_task_title, row.title)
+        bindTitle(rv, row.title, task.isDone)
         bindTimeLine(rv, row.title, row.timeLineAt, row.isLate)
-        rv.setTextColor(
-            R.id.widget_task_title,
-            context.getColor(if (task.isDone) R.color.widget_ink_muted else R.color.widget_ink)
-        )
         // One decision for icon, tap and label: a row that cannot be checked yet
         // must not show the circle of one that can.
         val action = WidgetData.checkboxActionFor(task)

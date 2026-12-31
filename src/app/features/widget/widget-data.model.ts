@@ -260,4 +260,11 @@ export interface WidgetData {
   habits?: WidgetHabit[];
   /** Android only. See WidgetQuickAddConfig. */
   quickAdd?: WidgetQuickAddConfig;
+  /**
+   * Android with SuperSync only: the server sequence number up to which this
+   * snapshot contains other devices' changes. The background worker keeps the later
+   * ones and native lays them over the lists until a newer snapshot arrives
+   * (RemoteTaskChanges.kt). Without the field nothing is laid over them.
+   */
+  syncedSeq?: number;
 }

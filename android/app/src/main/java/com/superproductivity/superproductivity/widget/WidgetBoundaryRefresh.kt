@@ -50,7 +50,8 @@ object WidgetBoundaryRefresh {
                     // then fires at once.
                     readAtMs,
                     WidgetDoneQueue.peek(context),
-                    WidgetDoneQueue.peekDoneTapTimes(context)
+                    WidgetDoneQueue.peekDoneTapTimes(context),
+                    RemoteTaskChangeStore.get(context)
                 )
             }
             schedule(context, nextAtMs)

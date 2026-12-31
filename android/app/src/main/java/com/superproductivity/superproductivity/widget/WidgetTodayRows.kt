@@ -84,38 +84,59 @@ object WidgetTodayRows {
      * more out. Unlike the Overdue widget ([WidgetData.overdueDay]) an outdated Today
      * widget reads the root's list, as it does for its tasks. The day's list falls
      * back to the root's when the entry has none (a snapshot from an older app).
-     * The done overlay and grace are those of task rows.
+     * The done overlay, grace and [remoteChanges] are those of task rows.
      */
     fun overdue(
         json: String,
         nowMs: Long,
         pendingDoneTargets: Map<String, Boolean>,
-        doneTapTimes: Map<String, Long>
+        doneTapTimes: Map<String, Long>,
+        remoteChanges: Map<String, RemoteTaskChange> = emptyMap()
     ): Pair<List<WidgetTask>, Boolean> {
         val root = JSONObject(json).takeIf { it.optInt("v", -1) == WidgetData.SUPPORTED_VERSION }
             ?: return emptyList<WidgetTask>() to false
         val active = WidgetData.activeDay(root, nowMs)
         val day = if (active.has("overdue")) active else root
         val array = day.optJSONArray("overdue") ?: return emptyList<WidgetTask>() to false
-        val tasks = WidgetData.parseTasks(root, array, pendingDoneTargets, doneTapTimes, nowMs)
+        val tasks = WidgetData.parseTasks(
+            root,
+            array,
+            pendingDoneTargets,
+            doneTapTimes,
+            nowMs,
+            WidgetData.changesSince(root, remoteChanges),
+            WidgetSource.Overdue,
+            WidgetDayWindow.of(active)
+        )
         return tasks to day.optBoolean("overdueHasMore")
     }
 
     /**
-     * The timed subtasks of the day [nowMs] falls in, under the done overlay and
-     * grace of task rows.
+     * The timed subtasks of the day [nowMs] falls in, under the done overlay, grace
+     * and [remoteChanges] of task rows. One that lost its time elsewhere is left to
+     * its parent's row, like any untimed subtask.
      */
     fun timedSubTasks(
         json: String,
         nowMs: Long,
         pendingDoneTargets: Map<String, Boolean>,
-        doneTapTimes: Map<String, Long>
+        doneTapTimes: Map<String, Long>,
+        remoteChanges: Map<String, RemoteTaskChange> = emptyMap()
     ): List<WidgetTask> {
         val root = JSONObject(json).takeIf { it.optInt("v", -1) == WidgetData.SUPPORTED_VERSION }
             ?: return emptyList()
-        val array = WidgetData.activeDay(root, nowMs).optJSONArray("timedSubTasks")
-            ?: return emptyList()
-        return WidgetData.parseTasks(root, array, pendingDoneTargets, doneTapTimes, nowMs)
+        val day = WidgetData.activeDay(root, nowMs)
+        val array = day.optJSONArray("timedSubTasks") ?: return emptyList()
+        return WidgetData.parseTasks(
+            root,
+            array,
+            pendingDoneTargets,
+            doneTapTimes,
+            nowMs,
+            WidgetData.changesSince(root, remoteChanges),
+            null,
+            WidgetDayWindow.of(day)
+        ).filter { it.startsAt != null }
     }
 
     /**
@@ -127,14 +148,15 @@ object WidgetTodayRows {
             ?.let { WidgetAgenda.agendaDay(it, timedSubTasks, nowMs) }
 
     /**
-     * [WidgetAgenda.nextRenderAt] read from the snapshot, with the done overlay of
-     * task rows.
+     * [WidgetAgenda.nextRenderAt] read from the snapshot, with the done overlay and
+     * [remoteChanges] of task rows.
      */
     fun nextRenderAt(
         json: String,
         nowMs: Long,
         pendingDoneTargets: Map<String, Boolean>,
-        doneTapTimes: Map<String, Long>
+        doneTapTimes: Map<String, Long>,
+        remoteChanges: Map<String, RemoteTaskChange> = emptyMap()
     ): Long? {
         val root = JSONObject(json).takeIf { it.optInt("v", -1) == WidgetData.SUPPORTED_VERSION }
             ?: return null
@@ -142,9 +164,10 @@ object WidgetTodayRows {
             json,
             pendingDoneTargets,
             doneTapTimes = doneTapTimes,
-            nowMs = nowMs
+            nowMs = nowMs,
+            remoteChanges = remoteChanges
         )
-        val subTasks = timedSubTasks(json, nowMs, pendingDoneTargets, doneTapTimes)
+        val subTasks = timedSubTasks(json, nowMs, pendingDoneTargets, doneTapTimes, remoteChanges)
         val currentTaskExpiresAt =
             root.optJSONObject("currentTask")?.optLong("expiresAt", 0L)?.takeIf { it > 0L }
         return WidgetAgenda.nextRenderAt(
