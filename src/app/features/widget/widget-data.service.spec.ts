@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
+import { BehaviorSubject } from 'rxjs';
 import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../util/is-android-web-view';
 import { selectStartOfNextDayDiffMs } from '../../root-store/app-state/app-state.selectors';
 import { CalendarIntegrationEvent } from '../calendar-integration/calendar-integration.model';
@@ -9,7 +10,13 @@ import { TrackingPresenceService } from '../tracking-presence/tracking-presence.
 import { selectWidgetPushData } from './store/widget-today-extras.selectors';
 import { WidgetCalendarEventsService } from './widget-calendar-events.service';
 import { WidgetData } from './widget-data.model';
-import { WidgetDataService, WidgetPushQueue } from './widget-data.service';
+import {
+  getSuperSyncSeq,
+  WidgetDataService,
+  WidgetPushQueue,
+} from './widget-data.service';
+import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
+import { SyncProviderId } from '../../op-log/sync-providers/provider.const';
 
 describe('WidgetPushQueue', () => {
   it('runs native snapshot writes sequentially', async () => {
@@ -87,8 +94,11 @@ describe('WidgetDataService calendar events', () => {
   let lastRunJson: Promise<string | null>;
   let write: jasmine.Spy;
   let service: WidgetDataService;
+  let activeProviderId$: BehaviorSubject<SyncProviderId | null>;
+  let lastServerSeq: number;
 
   const setup = (isAndroid: boolean): (() => Promise<WidgetData>) => {
+    activeProviderId$ = new BehaviorSubject<SyncProviderId | null>(null);
     events = signal([ev('today', at(10, 9)), ev('tomorrow', at(11, 9))]);
     eventsAsOf = signal<number | undefined>(undefined);
     awaitedProviderIds = signal<string[] | undefined>([]);
@@ -107,6 +117,16 @@ describe('WidgetDataService calendar events', () => {
         {
           provide: TrackingPresenceService,
           useValue: { remoteSessionView: signal(null) },
+        },
+        {
+          provide: SyncProviderManager,
+          useValue: {
+            activeProviderId$,
+            getProviderById: async () => ({
+              getLastServerSeq: async () => lastServerSeq,
+            }),
+            isLocalDataFromOtherTarget: async () => false,
+          },
         },
       ],
     });
@@ -346,5 +366,54 @@ describe('WidgetDataService calendar events', () => {
     awaitedProviderIds.set(undefined);
 
     expect(idsOf(await push())).toEqual(['p1:today']);
+  });
+
+  it('writes the sync position with the events, also when only it changed', async () => {
+    const push = setup(true);
+    activeProviderId$.next(SyncProviderId.SuperSync);
+    lastServerSeq = 42;
+    const payload = await push();
+    expect(payload.syncedSeq).toBe(42);
+    expect(idsOf(payload)).toEqual(['p1:today']);
+
+    lastServerSeq = 43;
+    expect((await push()).syncedSeq).toBe(43);
+  });
+});
+
+describe('getSuperSyncSeq', () => {
+  const managerFor = (
+    activeId: SyncProviderId | null,
+    getLastServerSeq: () => Promise<number>,
+    isFromOtherTarget = false,
+  ): SyncProviderManager =>
+    ({
+      activeProviderId$: new BehaviorSubject(activeId),
+      getProviderById: async (id: SyncProviderId) => ({ id, getLastServerSeq }),
+      isLocalDataFromOtherTarget: async () => isFromOtherTarget,
+    }) as unknown as SyncProviderManager;
+
+  it('returns how far this device has applied SuperSync changes', async () => {
+    const manager = managerFor(SyncProviderId.SuperSync, async () => 42);
+    expect(await getSuperSyncSeq(manager)).toBe(42);
+  });
+
+  it('returns null without SuperSync, whose numbers mean nothing elsewhere', async () => {
+    expect(await getSuperSyncSeq(managerFor(null, async () => 42))).toBeNull();
+    expect(
+      await getSuperSyncSeq(managerFor(SyncProviderId.WebDAV, async () => 42)),
+    ).toBeNull();
+  });
+
+  it('returns null while the tasks here are still those of another account', async () => {
+    const manager = managerFor(SyncProviderId.SuperSync, async () => 42, true);
+    expect(await getSuperSyncSeq(manager)).toBeNull();
+  });
+
+  it('returns null when the read fails, so the snapshot is still pushed', async () => {
+    const manager = managerFor(SyncProviderId.SuperSync, async () => {
+      throw new Error('no storage');
+    });
+    expect(await getSuperSyncSeq(manager)).toBeNull();
   });
 });

@@ -302,7 +302,7 @@ describe('buildQuickAddTask', () => {
     expect(task.dueWithTime).toBe(at(16, 2));
   });
 
-  it('should treat a typed midnight as a day without a time', () => {
+  it('should keep a typed midnight as a time', () => {
     const { task } = buildQuickAddTask(
       {
         title: 'Call Anna',
@@ -327,8 +327,19 @@ describe('buildQuickAddTask', () => {
       },
     );
 
-    expect(task.dueDay).toBe('2026-01-20');
-    expect(task.dueWithTime).toBeUndefined();
+    expect(task.dueDay).toBeUndefined();
+    expect(task.dueWithTime).toBe(at(20, 0));
+  });
+
+  it('should set no reminder for a time that had passed when it was picked', async () => {
+    const day = '2026-01-15';
+    const past = await build('Call Anna', { day, time: '08:00' });
+    expect(past.task.dueWithTime).toBe(at(15, 8));
+    expect(past.task.remindAt).toBeUndefined();
+
+    // ahead when picked, long past now: the reminder shows late
+    const missed = await build('Call Anna', { day, time: '23:00' });
+    expect(missed.task.remindAt).toBe(at(15, 23));
   });
 
   it('should apply the default reminder', async () => {
