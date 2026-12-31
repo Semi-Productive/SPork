@@ -39,6 +39,16 @@ test('autostart and relaunch use the packaged Linux names', () => {
   assert.ok(appControl.includes(`'${name}.desktop'`));
 });
 
+test('the package scripts use the install folder named after productName', () => {
+  const folder = `opt/${BUILDER.productName}/`;
+  assert.ok(
+    read('tools/assert-linux-chrome-sandbox.sh').includes(
+      `SANDBOX='${folder}chrome-sandbox'`,
+    ),
+  );
+  assert.ok(read('build/linux/rpm-posttrans.sh').includes(`APP_BIN='/${folder}`));
+});
+
 test('the spork Android flavor has its own app ID', () => {
   const flavor = GRADLE.match(/\n {8}spork \{([\s\S]*?)\n {8}\}/);
   assert.ok(flavor, 'no spork flavor in build.gradle');

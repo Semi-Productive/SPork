@@ -8,7 +8,7 @@
 set -euo pipefail
 
 FILE="${1:?usage: assert-linux-chrome-sandbox.sh <file.deb|file.rpm|file.snap>}"
-SANDBOX='opt/Super Productivity/chrome-sandbox'
+SANDBOX='opt/SPork/chrome-sandbox'
 
 case "$FILE" in
   *.deb) listing=$(dpkg-deb -c "$FILE" | sed -E 's/^([^ ]+ +){5}//') ;;
