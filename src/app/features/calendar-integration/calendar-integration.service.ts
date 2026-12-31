@@ -1,4 +1,5 @@
-import { inject, Injectable } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { HttpClient } from '@angular/common/http';
 import {
   catchError,
@@ -8,6 +9,7 @@ import {
   shareReplay,
   switchMap,
   tap,
+  withLatestFrom,
 } from 'rxjs/operators';
 import { getRelevantEventsForCalendarIntegrationFromIcal } from '../schedule/ical/get-relevant-events-from-ical';
 import {
@@ -72,6 +74,7 @@ import { isCalendarProviderDisabledOnCurrentPlatform } from '../issue/providers/
 import { withPluginOAuthTokenKey } from '../../plugins/oauth/plugin-oauth-token-key.util';
 import { IS_ONLINE$ } from '../../util/is-online.token';
 import { pollWhileOnline } from '../../util/poll-while-online';
+import { DataInitStateService } from '../../core/data-init/data-init-state.service';
 
 const ONE_MONTHS = 60 * 60 * 1000 * 24 * 31;
 const ONE_WEEK = 60 * 60 * 1000 * 24 * 7;
@@ -90,6 +93,44 @@ export class CalendarIntegrationService {
   private _taskArchiveService = inject(TaskArchiveService);
   private _isOnline$ = inject(IS_ONLINE$);
   private _refreshTrigger$ = new Subject<void>();
+
+  private _fetchedAt = signal(
+    lsGetJSON<Record<string, number>>(LS.CAL_EVENTS_FETCHED_AT) ?? {},
+  );
+  private _answeredProviderIds = signal<ReadonlySet<string>>(new Set());
+  private _enabledProviders = toSignal(this._store.select(selectEnabledIssueProviders), {
+    initialValue: [],
+  });
+  private _isDataLoaded = toSignal(
+    inject(DataInitStateService).isAllDataLoadedInitially$,
+    { initialValue: false },
+  );
+  private _pollIntervalMs?: number;
+
+  /** The oldest of the enabled providers' last successful fetches. */
+  readonly oldestSuccessfulFetchAt = computed(() => {
+    const fetchedAt = this._fetchedAt();
+    const stamps = this._enabledProviders().flatMap(({ id }) => fetchedAt[id] ?? []);
+    return stamps.length ? Math.min(...stamps) : undefined;
+  });
+
+  /**
+   * The enabled providers that have succeeded on this device before and whose first
+   * fetch this session hasn't come back. A failed fetch counts as an answer: the
+   * provider's cached events stand in for it. Undefined before the data is loaded,
+   * when the store has no providers to expect. An id may stay (offline, a plugin that
+   * is switched off): the widget bounds its wait.
+   */
+  readonly unansweredProviderIds = computed<string[] | undefined>(() => {
+    if (!this._isDataLoaded()) {
+      return undefined;
+    }
+    const fetchedAt = this._fetchedAt();
+    const answeredIds = this._answeredProviderIds();
+    return this._enabledProviders()
+      .map(({ id }) => id)
+      .filter((id) => fetchedAt[id] !== undefined && !answeredIds.has(id));
+  });
 
   /**
    * Event ids of every calendar task the user has already handled — both live tasks
@@ -158,6 +199,7 @@ export class CalendarIntegrationService {
         icalProviders,
         pluginCalProviders,
       );
+      this._pollIntervalMs = minInterval;
       return merge(
         // Emit from the raw cache immediately on subscription and provider changes.
         this._getFilteredCalProviderFromCache$(icalProviders, pluginCalProviders).pipe(
@@ -179,6 +221,11 @@ export class CalendarIntegrationService {
     this._refreshTrigger$.next();
   }
 
+  /** How often `calendarEvents$` polls. */
+  pollIntervalMs(): number {
+    return this._pollIntervalMs ?? this._getCombinedRefreshInterval([], []);
+  }
+
   private _fetchAllCombined(
     icalProviders: IssueProviderCalendar[],
     pluginCalProviders: IssueProviderPluginType[],
@@ -189,6 +236,8 @@ export class CalendarIntegrationService {
           itemsForProvider: [] as CalendarIntegrationEvent[],
           providerId: calProvider.id,
           didError: false,
+          // An empty answer without a request is not a successful fetch.
+          isFetched: false,
         });
       }
       return this.requestEventsForSchedule$(calProvider, true).pipe(
@@ -197,23 +246,30 @@ export class CalendarIntegrationService {
           itemsForProvider,
           providerId: calProvider.id,
           didError: false,
+          isFetched: true,
         })),
         catchError(() =>
           of({
             itemsForProvider: [] as CalendarIntegrationEvent[],
             providerId: calProvider.id,
             didError: true,
+            isFetched: true,
           }),
         ),
       );
     });
 
-    const pluginFetches = pluginCalProviders.map((pluginProvider) =>
-      from(this._fetchPluginCalendarEvents(pluginProvider)).pipe(
+    const pluginFetches = pluginCalProviders.map((pluginProvider) => {
+      // Without a registered provider the fetch answers [] without a request.
+      const isFetched = !!this._pluginRegistry.getProvider(
+        pluginProvider.issueProviderKey,
+      )?.definition.getNewIssuesForBacklog;
+      return from(this._fetchPluginCalendarEvents(pluginProvider)).pipe(
         map((itemsForProvider) => ({
           itemsForProvider,
           providerId: pluginProvider.id,
           didError: false,
+          isFetched,
         })),
         catchError((err) => {
           Log.warn('Failed to fetch plugin calendar events', err);
@@ -221,10 +277,11 @@ export class CalendarIntegrationService {
             itemsForProvider: [] as CalendarIntegrationEvent[],
             providerId: pluginProvider.id,
             didError: true,
+            isFetched,
           });
         }),
-      ),
-    );
+      );
+    });
 
     const allFetches = [...icalFetches, ...pluginFetches];
     if (!allFetches.length) {
@@ -232,7 +289,8 @@ export class CalendarIntegrationService {
     }
 
     return forkJoin(allFetches).pipe(
-      switchMap((resultForProviders) => {
+      withLatestFrom(this._store.select(selectEnabledIssueProviders)),
+      switchMap(([resultForProviders, enabledProviders]) => {
         const cachedByProviderId = this._groupCachedEventsByProvider(
           this._getCalProviderFromCache(),
         );
@@ -247,14 +305,47 @@ export class CalendarIntegrationService {
               : (itemsForProvider as ScheduleFromCalendarEvent[]),
           }),
         );
-        saveToRealLs(LS.CAL_EVENTS_CACHE, unfilteredEntries);
+        // A fetch can leave out an enabled provider, e.g. a plugin that has not
+        // registered yet on a cold start. Its cached events must survive the save.
+        const fetchedIds = new Set(resultForProviders.map((r) => r.providerId));
+        const notFetchedEntries: ScheduleCalendarMapEntry[] = enabledProviders
+          .filter(({ id }) => !fetchedIds.has(id) && cachedByProviderId.has(id))
+          .map(({ id }) => ({ items: cachedByProviderId.get(id)! }));
+        saveToRealLs(LS.CAL_EVENTS_CACHE, [...unfilteredEntries, ...notFetchedEntries]);
+        let answers = resultForProviders.filter(({ isFetched }) => isFetched);
 
+        // Recorded as the events come out, not before: whoever reads the stamp or
+        // "unanswered" must already hold the events they describe.
         return this._getViewFilteredCalendarEntries$(
           unfilteredEntries,
           icalProviders,
           pluginCalProviders,
+        ).pipe(
+          tap(() => {
+            this._recordAnswers(answers);
+            answers = [];
+          }),
         );
       }),
+    );
+  }
+
+  /** Every answer ends the wait for its provider; only a success gets a stamp. */
+  private _recordAnswers(answers: { providerId: string; didError: boolean }[]): void {
+    if (!answers.length) {
+      return;
+    }
+    const succeeded = answers.filter(({ didError }) => !didError);
+    if (succeeded.length) {
+      const now = Date.now();
+      this._fetchedAt.update((fetchedAt) => ({
+        ...fetchedAt,
+        ...Object.fromEntries(succeeded.map(({ providerId }) => [providerId, now])),
+      }));
+      lsSetJSON(LS.CAL_EVENTS_FETCHED_AT, this._fetchedAt());
+    }
+    this._answeredProviderIds.update(
+      (ids) => new Set([...ids, ...answers.map(({ providerId }) => providerId)]),
     );
   }
 
@@ -379,6 +470,7 @@ export class CalendarIntegrationService {
         dueWithTime: r.dueWithTime,
         color: getCalendarProviderColor(pluginProvider, r.color),
         ...(typeof r.color === 'string' ? { calendarColor: r.color } : {}),
+        ...(typeof r.url === 'string' ? { url: r.url } : {}),
       }));
   }
 

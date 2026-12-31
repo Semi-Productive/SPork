@@ -293,6 +293,8 @@ export const TaskSharedActions = createActionGroup({
       remindAt?: number;
       isMoveToBacklog: boolean;
       isSkipAutoRemoveFromToday?: boolean;
+      /** Not a date the user picked (a Planner move): issue sync doesn't push it. */
+      isIndirectDateChange?: boolean;
     }) => ({
       ...taskProps,
       meta: {
@@ -309,6 +311,8 @@ export const TaskSharedActions = createActionGroup({
       remindAt?: number;
       isMoveToBacklog: boolean;
       isSkipAutoRemoveFromToday?: boolean;
+      /** Not a date the user picked (a snooze): issue sync doesn't push it. */
+      isIndirectDateChange?: boolean;
     }) => ({
       ...taskProps,
       meta: {
@@ -324,6 +328,8 @@ export const TaskSharedActions = createActionGroup({
       isSkipToast?: boolean;
       isLeaveInToday?: boolean;
       today?: string;
+      /** Comes with another change, not the user's own clear: issue sync doesn't push it. */
+      isIndirectDateChange?: boolean;
     }) => ({
       ...taskProps,
       meta: {
@@ -353,6 +359,8 @@ export const TaskSharedActions = createActionGroup({
       autoPlanToday?: string;
       autoPlanStartOfNextDayDiffMs?: number;
       isSkipSnack?: boolean;
+      /** Not a date the user picked (a snooze, a board move): issue sync doesn't push it. */
+      isIndirectDateChange?: boolean;
     }) => ({
       ...taskProps,
       meta: {
@@ -378,7 +386,12 @@ export const TaskSharedActions = createActionGroup({
       } satisfies PersistentActionMeta,
     }),
 
-    removeDeadline: (taskProps: { taskId: string; isSkipSnack?: boolean }) => ({
+    removeDeadline: (taskProps: {
+      taskId: string;
+      isSkipSnack?: boolean;
+      /** Not the user's own clear (a board move): issue sync doesn't push it. */
+      isIndirectDateChange?: boolean;
+    }) => ({
       ...taskProps,
       meta: {
         isPersistent: true,
@@ -527,6 +540,9 @@ export const TaskSharedActions = createActionGroup({
       } satisfies PersistentActionMeta,
     }),
 
+    // Replay only, do not dispatch or remove: a drag in the Planner now writes
+    // moveTaskInTodayList, but stored op logs hold this op and released clients
+    // still send it.
     moveTaskInTodayTagList: (taskProps: { toTaskId: string; fromTaskId: string }) => ({
       ...taskProps,
       meta: {
@@ -543,7 +559,10 @@ export const TaskSharedActions = createActionGroup({
       projectId: string;
       operations: BatchOperation[];
       createdTaskIds: { [tempId: string]: string };
-      /** Captured before dispatch so replay creates identical task state. */
+      /**
+       * Captured before dispatch so replay creates identical task state. Also
+       * the completion date of the tasks this batch marks as done.
+       */
       createdTaskTimestamp?: number;
     }) => ({
       ...taskProps,
@@ -606,6 +625,13 @@ export const TaskSharedActions = createActionGroup({
       };
       autoPlanToday?: string;
       autoPlanStartOfNextDayDiffMs?: number;
+      /** Read from an imported title, not typed: issue sync doesn't push the dates. */
+      isIndirectDateChange?: boolean;
+      /**
+       * Where a new task was added, so it gets the same position in the lists its
+       * title puts it into. Not set for a title edit.
+       */
+      isAddToBottom?: boolean;
     }) => ({
       ...props,
       meta: {

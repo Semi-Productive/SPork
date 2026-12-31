@@ -29,9 +29,9 @@ When things compete for space, SPork's three main jobs come first: **planning th
 
 ## Capabilities and Constraints
 
-**Today:** a widget shows up to 20 tasks from Today, Overdue, Inbox, a project or a tag. It can tick tasks off, add one with a title and a date, project, tags and priority, show the task being tracked, and (Today widgets) tick off habits and show up to three overdue tasks. A quick add with a time and a reminder rings at that time, even before the app imports it.
+**Today:** a widget shows Today, or up to 20 tasks from Overdue, Inbox, a project or a tag. A Today widget lists up to 30 rows, with timed tasks in time order and the day's calendar events, and lets you choose what tapping an event opens. A widget can tick tasks off, add one with a title and a date, project, tags and priority, show the task being tracked, and (Today widgets) tick off habits and show up to three overdue tasks. A quick add with a time and a reminder rings at that time, even before the app imports it.
 
-**Idea, not a commitment:** a better widget. Don't design around it until the maintainer confirms what it should do.
+**Better widget:** the Today widget's agenda (the day's timed tasks and calendar events) is its first part. Don't design around further parts until the maintainer confirms what they should do.
 
 **Constraints:**
 

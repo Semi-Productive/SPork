@@ -24,9 +24,6 @@ To turn off time tracking this way, right-click the play button in the header wh
 
 ## Turn off any feature in the settings
 
-> [!NOTE]
-> Not released yet: new installs start with the Donate page off from the first stable release after v20.3.2-spork.1.
-
 1. Open **Settings → General**.
 2. Under **App Features**, switch off each feature that you do not use.
 
@@ -45,9 +42,6 @@ To turn off time tracking this way, right-click the play button in the header wh
 | Sync button          | The sync button in the header; sync itself keeps running if you set it up |
 | Search               | The search entry in the side menu                                         |
 | Donate page          | The donate entry in the side menu                                         |
-
-> [!NOTE]
-> Not released yet: the **Habits on the widget** switch ships in the first stable release after spork-v20.3.2-spork.2.
 
 The **Time tracking** switch also sits at the top of **Settings → Time & Tracking**.
 

@@ -25,7 +25,7 @@ import {
 import { rollWeekendDateForRepeat } from '../tasks/add-task-bar/roll-weekend-date-for-repeat';
 import { shortSyntax, ShortSyntaxRepeat } from '../tasks/short-syntax';
 import { Task, TaskPriority, TaskReminderOptionId } from '../tasks/task.model';
-import { remindOptionToMilliseconds } from '../tasks/util/remind-option-to-milliseconds';
+import { getRemindAtForPickedTime } from '../tasks/util/remind-option-to-milliseconds';
 
 type QuickAddRepeat = Exclude<RepeatQuickSetting, 'CUSTOM'>;
 
@@ -210,8 +210,7 @@ const typedSchedule = (
   const time =
     changes.dueTimeStr ??
     `${String(due.getHours()).padStart(2, '0')}:${String(due.getMinutes()).padStart(2, '0')}`;
-  // as in the add bar, midnight means no time
-  if (changes.hasPlannedTime === false || time === '00:00') {
+  if (changes.hasPlannedTime === false) {
     return { day };
   }
   return {
@@ -225,16 +224,18 @@ const scheduleFields = (
   remindOption: TaskReminderOptionId,
   offsetMs: number,
   isRepeating: boolean,
+  createdAt: number,
 ): Partial<Task> => {
   if (!day || !time) {
     // an own key even for No date, so that no Today context fills it in
     return { dueDay: day };
   }
   const dueWithTime = getRepeatDueWithTime(time, dateStrToUtcDate(day), offsetMs);
-  // a repeating task is scheduled, with its reminder, by the repeat effect
+  // a repeating task is scheduled, with its reminder, by the repeat effect. Judged
+  // when captured: a time that passed before the import still reminds, late.
   const remindAt = isRepeating
     ? undefined
-    : remindOptionToMilliseconds(dueWithTime, remindOption);
+    : getRemindAtForPickedTime(dueWithTime, remindOption, createdAt);
   return {
     dueDay: undefined,
     dueWithTime,
@@ -386,7 +387,13 @@ export const buildQuickAddTask = (
     created: capture.createdAt,
     timeEstimate: parsed?.taskChanges.timeEstimate || ctx.defaultEstimate,
     attachments: parsed?.attachments ?? [],
-    ...scheduleFields({ day: startDay, time }, remindOption, offsetMs, !!repeat),
+    ...scheduleFields(
+      { day: startDay, time },
+      remindOption,
+      offsetMs,
+      !!repeat,
+      capture.createdAt,
+    ),
     ...typedExtras(capture, offsetMs),
     projectId: resolveProjectId(capture, ctx),
     tagIds,

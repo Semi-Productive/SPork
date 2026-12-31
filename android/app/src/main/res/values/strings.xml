@@ -54,8 +54,9 @@
   <!-- Screen-reader labels of a habit row's checkbox; %1$s is the habit title -->
   <string name="widget_habit_mark_done">Mark habit as done: %1$s</string>
   <string name="widget_habit_mark_undone">Mark habit as not done: %1$s</string>
-  <!-- A recurring task the app has not created yet; its checkbox opens the app -->
-  <string name="widget_task_open_pending">Open the app to add: %1$s</string>
+  <!-- A recurring task the app has not created yet, or a change from another device
+       it has not synced yet; its checkbox opens the app -->
+  <string name="widget_task_open_pending">Open in the app: %1$s</string>
   <!-- Currently tracked task row; %1$s is the task title -->
   <string name="widget_tracking_title">Tracking: %1$s</string>
   <!-- Device currently tracking it, e.g. "on Desktop"; %1$s is the device label -->

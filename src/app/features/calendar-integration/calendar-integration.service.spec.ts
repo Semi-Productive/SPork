@@ -38,6 +38,8 @@ import { HiddenCalendarEventsService } from './hidden-calendar-events.service';
 import { ScheduleCalendarMapEntry } from '../schedule/schedule.model';
 import { TaskArchiveService } from '../archive/task-archive.service';
 import { IS_ONLINE$ } from '../../util/is-online.token';
+import { DataInitStateService } from '../../core/data-init/data-init-state.service';
+import { LS } from '../../core/persistence/storage-keys.const';
 
 describe('CalendarIntegrationService', () => {
   let service: CalendarIntegrationService;
@@ -2674,6 +2676,7 @@ END:VCALENDAR`;
           dueWithTime: 1701700000000,
           duration: 3600000,
           color: '#fbe983',
+          url: 'https://example.com/evt-with-time',
         },
         {
           id: 'evt-without-time',
@@ -2741,6 +2744,8 @@ END:VCALENDAR`;
         jasmine.objectContaining({ color: '#fbe983', calendarColor: '#fbe983' }),
       );
       expect(allDay.calendarColor).toBeUndefined();
+      expect(timed.url).toBe('https://example.com/evt-with-time');
+      expect('url' in allDay).toBe(false);
     });
   });
 
@@ -2841,6 +2846,340 @@ END:VCALENDAR`;
       expect(emissions[emissions.length - 1]).toContain('gcal-evt-1');
 
       sub.unsubscribe();
+      discardPeriodicTasks();
+    }));
+  });
+
+  // On a cold start the first poll runs before plugins register, so it only holds
+  // the iCal providers. It must not drop what it did not fetch.
+  describe('cache entries of providers missing from a fetch', () => {
+    const ICAL_PROVIDER = createMockProvider({ id: 'ical-provider' });
+    const PLUGIN_PROVIDER = {
+      id: 'gcal-provider',
+      issueProviderKey: 'plugin:gcal',
+      isEnabled: true,
+      pluginConfig: {},
+    } as unknown as IssueProviderPluginType;
+
+    const cachedEvent = (calProviderId: string): CalendarIntegrationEvent => ({
+      id: `${calProviderId}-evt`,
+      calProviderId,
+      title: 'Cached Event',
+      start: Date.now() + 3600000,
+      duration: 30 * 60 * 1000,
+      issueProviderKey: 'plugin:gcal',
+    });
+
+    const pollIcalOnly = (
+      enabledProviders: unknown[],
+      { icalFails = false } = {},
+    ): string[] => {
+      store.overrideSelector(selectCalendarProviders, [ICAL_PROVIDER]);
+      store.overrideSelector(selectEnabledIssueProviders, enabledProviders as never);
+      store.refreshState();
+      subscriptions.push(service.calendarEvents$.subscribe());
+
+      tick(0);
+      const req = httpMock.expectOne(ICAL_PROVIDER.icalUrl);
+      if (icalFails) {
+        req.error(new ProgressEvent('error'));
+      } else {
+        req.flush(MOCK_ICAL_DATA);
+      }
+      tick(100);
+
+      const cached = JSON.parse(
+        localStorage.getItem('SUP_CAL_EVENTS_CACHE') ?? '[]',
+      ) as ScheduleCalendarMapEntry[];
+      discardPeriodicTasks();
+      return cached.flatMap((entry) => entry.items.map((item) => item.id));
+    };
+
+    beforeEach(() => {
+      localStorage.setItem(
+        'SUP_CAL_EVENTS_CACHE',
+        JSON.stringify([{ items: [cachedEvent(PLUGIN_PROVIDER.id)] }]),
+      );
+    });
+
+    it('keeps the entries of an enabled plugin provider that has not registered yet', fakeAsync(() => {
+      expect(pollIcalOnly([ICAL_PROVIDER, PLUGIN_PROVIDER])).toEqual([
+        'test-event-1',
+        'gcal-provider-evt',
+      ]);
+    }));
+
+    it('keeps the entries of a registered plugin provider that the fetch leaves out', fakeAsync(() => {
+      TestBed.inject(PluginIssueProviderRegistryService).register({
+        pluginId: 'gcal',
+        issueProviderKey: 'plugin:gcal',
+        definition: {} as unknown as IssueProviderPluginDefinition,
+        name: 'Google Calendar',
+        humanReadableName: 'Google Calendar',
+        icon: 'calendar',
+        pollIntervalMs: 60000,
+        issueStrings: { singular: 'Event', plural: 'Events' },
+        useAgendaView: false,
+      });
+
+      expect(pollIcalOnly([ICAL_PROVIDER, PLUGIN_PROVIDER])).toEqual([
+        'test-event-1',
+        'gcal-provider-evt',
+      ]);
+    }));
+
+    it('keeps the entries of a failed provider exactly once', fakeAsync(() => {
+      localStorage.setItem(
+        'SUP_CAL_EVENTS_CACHE',
+        JSON.stringify([{ items: [cachedEvent(ICAL_PROVIDER.id)] }]),
+      );
+
+      expect(pollIcalOnly([ICAL_PROVIDER], { icalFails: true })).toEqual([
+        'ical-provider-evt',
+      ]);
+    }));
+
+    it('drops the entries of disabled and removed providers', fakeAsync(() => {
+      // Neither is among the enabled providers of the store any more.
+      expect(pollIcalOnly([ICAL_PROVIDER])).toEqual(['test-event-1']);
+    }));
+
+    it('does not add the entries of a fetched provider a second time', fakeAsync(() => {
+      localStorage.setItem(
+        'SUP_CAL_EVENTS_CACHE',
+        JSON.stringify([{ items: [cachedEvent(ICAL_PROVIDER.id)] }]),
+      );
+
+      expect(pollIcalOnly([ICAL_PROVIDER, PLUGIN_PROVIDER])).toEqual(['test-event-1']);
+    }));
+  });
+
+  describe('successful fetch stamps', () => {
+    const NOW_TOLERANCE = 5000;
+    const ICAL = createMockProvider({ id: 'ical-provider' });
+    const PLUGIN = {
+      id: 'gcal-provider',
+      issueProviderKey: 'plugin:gcal',
+      isEnabled: true,
+      pluginConfig: {},
+    } as unknown as IssueProviderPluginType;
+
+    const readStamps = (): Record<string, number> =>
+      JSON.parse(localStorage.getItem(LS.CAL_EVENTS_FETCHED_AT) ?? '{}');
+
+    const setStamps = (stamps: Record<string, number>): void =>
+      localStorage.setItem(LS.CAL_EVENTS_FETCHED_AT, JSON.stringify(stamps));
+
+    const setProviders = (ical: unknown[], enabled: unknown[] = ical): void => {
+      store.overrideSelector(selectCalendarProviders, ical as never);
+      store.overrideSelector(selectEnabledIssueProviders, enabled as never);
+      store.refreshState();
+    };
+
+    // The stamps are read on creation, so a test seeds them first.
+    const createService = (): CalendarIntegrationService =>
+      TestBed.runInInjectionContext(() => new CalendarIntegrationService());
+
+    const loadData = (): void =>
+      TestBed.inject(DataInitStateService)._neverUpdateOutsideDataInitService$.next(true);
+
+    const poll = (s: CalendarIntegrationService): void => {
+      subscriptions.push(s.calendarEvents$.subscribe());
+      tick(0);
+    };
+
+    const registerPlugin = (
+      getNewIssuesForBacklog: () => Promise<unknown[]>,
+      pollIntervalMs = 60000,
+    ): void => {
+      spyOn(TestBed.inject(PluginHttpService), 'createHttpHelper').and.returnValue(
+        {} as never,
+      );
+      TestBed.inject(PluginIssueProviderRegistryService).register({
+        pluginId: 'gcal',
+        issueProviderKey: 'plugin:gcal',
+        definition: {
+          getHeaders: () => ({}),
+          getNewIssuesForBacklog,
+        } as unknown as IssueProviderPluginDefinition,
+        name: 'Google Calendar',
+        humanReadableName: 'Google Calendar',
+        icon: 'calendar',
+        pollIntervalMs,
+        issueStrings: { singular: 'Event', plural: 'Events' },
+        useAgendaView: true,
+      });
+    };
+
+    it('stamps no earlier than the fetched events come out', fakeAsync(() => {
+      mockTaskArchiveService.load.and.callFake(
+        () =>
+          new Promise((resolve) =>
+            setTimeout(() => resolve({ ids: [], entities: {} }), 500),
+          ),
+      );
+      setProviders([ICAL]);
+      const stampedAtEmit: boolean[] = [];
+      subscriptions.push(
+        service.calendarEvents$.subscribe(() =>
+          stampedAtEmit.push(service.oldestSuccessfulFetchAt() !== undefined),
+        ),
+      );
+      tick(1000);
+
+      httpMock.expectOne(ICAL.icalUrl).flush(MOCK_ICAL_DATA);
+      tick(100);
+      // the events are still being filtered, so nothing is stamped yet
+      expect(service.oldestSuccessfulFetchAt()).toBeUndefined();
+
+      tick(500);
+      expect(stampedAtEmit).toEqual([false, true]);
+      discardPeriodicTasks();
+    }));
+
+    it('stamps an iCal provider when its fetch succeeds', fakeAsync(() => {
+      setProviders([ICAL]);
+      poll(service);
+      expect(readStamps()).toEqual({});
+
+      httpMock.expectOne(ICAL.icalUrl).flush(MOCK_ICAL_DATA);
+      tick(100);
+
+      expect(Math.abs(readStamps()[ICAL.id] - Date.now())).toBeLessThan(NOW_TOLERANCE);
+      expect(service.oldestSuccessfulFetchAt()).toBe(readStamps()[ICAL.id]);
+      discardPeriodicTasks();
+    }));
+
+    it('keeps the old stamp when a fetch fails', fakeAsync(() => {
+      setStamps({ [ICAL.id]: 1000 });
+      setProviders([ICAL]);
+      const s = createService();
+      poll(s);
+
+      httpMock.expectOne(ICAL.icalUrl).error(new ProgressEvent('error'));
+      tick(100);
+
+      expect(readStamps()).toEqual({ [ICAL.id]: 1000 });
+      expect(s.oldestSuccessfulFetchAt()).toBe(1000);
+      discardPeriodicTasks();
+    }));
+
+    it('stamps a plugin provider when its fetch succeeds', fakeAsync(() => {
+      registerPlugin(() => Promise.resolve([]));
+      setProviders([], [PLUGIN]);
+      poll(service);
+      flushMicrotasks();
+
+      expect(Object.keys(readStamps())).toEqual([PLUGIN.id]);
+      discardPeriodicTasks();
+    }));
+
+    it('does not stamp a disabled iCal provider', fakeAsync(() => {
+      setProviders([createMockProvider({ id: 'off', isEnabled: false })], []);
+      poll(service);
+      tick(100);
+
+      expect(readStamps()).toEqual({});
+      discardPeriodicTasks();
+    }));
+
+    it('does not stamp a plugin whose provider is not registered', fakeAsync(() => {
+      // Listed as a calendar, but gone by the time it is fetched.
+      spyOn(
+        TestBed.inject(PluginIssueProviderRegistryService),
+        'getUseAgendaView',
+      ).and.returnValue(true);
+      setProviders([], [PLUGIN]);
+      poll(service);
+      flushMicrotasks();
+
+      expect(readStamps()).toEqual({});
+      discardPeriodicTasks();
+    }));
+
+    it('takes the oldest stamp of the enabled providers', () => {
+      setStamps({ [ICAL.id]: 3000, [PLUGIN.id]: 2000, removed: 1000 });
+      setProviders([ICAL], [ICAL, PLUGIN, createMockProvider({ id: 'never-fetched' })]);
+
+      expect(createService().oldestSuccessfulFetchAt()).toBe(2000);
+    });
+
+    it('has no oldest stamp when no enabled provider has one', () => {
+      setStamps({ removed: 1000 });
+      setProviders([ICAL]);
+
+      expect(createService().oldestSuccessfulFetchAt()).toBeUndefined();
+    });
+
+    it('waits for the first answer of every provider that has succeeded before, a failed one too', fakeAsync(() => {
+      registerPlugin(() => Promise.reject(new Error('token expired')));
+      setStamps({ [ICAL.id]: 1000, [PLUGIN.id]: 1000 });
+      setProviders([ICAL], [ICAL, PLUGIN]);
+      const s = createService();
+      loadData();
+      expect(s.unansweredProviderIds()).toEqual([ICAL.id, PLUGIN.id]);
+
+      poll(s);
+      httpMock.expectOne(ICAL.icalUrl).flush(MOCK_ICAL_DATA);
+      tick(100);
+
+      expect(s.unansweredProviderIds()).toEqual([]);
+      expect(readStamps()[PLUGIN.id]).toBe(1000);
+      discardPeriodicTasks();
+    }));
+
+    it('keeps waiting only for a plugin that has not registered', fakeAsync(() => {
+      setStamps({ [ICAL.id]: 1000, [PLUGIN.id]: 1000 });
+      setProviders([ICAL], [ICAL, PLUGIN]);
+      const s = createService();
+      loadData();
+
+      poll(s);
+      httpMock.expectOne(ICAL.icalUrl).flush(MOCK_ICAL_DATA);
+      tick(100);
+
+      expect(s.unansweredProviderIds()).toEqual([PLUGIN.id]);
+      discardPeriodicTasks();
+    }));
+
+    it('does not wait for a provider that never succeeded', fakeAsync(() => {
+      registerPlugin(() => Promise.reject(new Error('offline')));
+      setStamps({ [ICAL.id]: 1000 });
+      setProviders([ICAL], [ICAL, PLUGIN]);
+      const s = createService();
+      loadData();
+
+      poll(s);
+      httpMock.expectOne(ICAL.icalUrl).flush(MOCK_ICAL_DATA);
+      tick(100);
+
+      expect(s.unansweredProviderIds()).toEqual([]);
+      discardPeriodicTasks();
+    }));
+
+    it('knows no providers before the data is loaded', () => {
+      const s = createService();
+      expect(s.unansweredProviderIds()).toBeUndefined();
+
+      loadData();
+
+      expect(s.unansweredProviderIds()).toEqual([]);
+    });
+
+    it('reports the interval the poll uses', fakeAsync(() => {
+      const threeMinutes = 3 * 60 * 1000;
+      registerPlugin(() => Promise.resolve([]), threeMinutes);
+      setProviders([ICAL], [ICAL, PLUGIN]);
+      poll(service);
+      httpMock.expectOne(ICAL.icalUrl).flush(MOCK_ICAL_DATA);
+      flushMicrotasks();
+
+      expect(service.pollIntervalMs()).toBe(threeMinutes);
+
+      tick(threeMinutes - 1);
+      httpMock.expectNone(ICAL.icalUrl);
+      tick(1);
+      httpMock.expectOne(ICAL.icalUrl);
       discardPeriodicTasks();
     }));
   });

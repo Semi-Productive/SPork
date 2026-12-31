@@ -469,7 +469,7 @@ const groupCalendarEventsByDay = (
  *
  * Days after `lastDayDate` are not needed by the caller and are skipped.
  */
-const getCalendarEventDayKeys = (
+export const getCalendarEventDayKeys = (
   calEv: ScheduleFromCalendarEvent,
   startOfNextDayDiffMs: number,
   lastDayDate: string,

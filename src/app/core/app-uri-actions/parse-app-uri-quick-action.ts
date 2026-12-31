@@ -7,16 +7,16 @@
  * to live — which only holds if this array is what the parser actually branches
  * on, hence the types below being derived from it rather than repeated.
  */
-export const QUICK_ACTION_HOSTS = ['add-task', 'today', 'inbox'] as const;
+export const QUICK_ACTION_HOSTS = ['add-task', 'today', 'inbox', 'schedule'] as const;
 
 type QuickActionHost = (typeof QUICK_ACTION_HOSTS)[number];
 
 /**
- * Everything except `add-task`, which opens UI instead of navigating. Only the
- * two never-gated work contexts are here on purpose — see NAVIGATE_ROUTES in
- * `app-uri-quick-actions.service.ts`.
+ * The two never-gated work contexts — see NAVIGATE_ROUTES in
+ * `app-uri-quick-actions.service.ts`. `add-task` opens UI instead of navigating,
+ * and `schedule` is feature-gated, so each is its own action.
  */
-export type AppUriQuickActionTarget = Exclude<QuickActionHost, 'add-task'>;
+export type AppUriQuickActionTarget = Exclude<QuickActionHost, 'add-task' | 'schedule'>;
 
 export interface AppUriAddTaskBarAction {
   type: 'add-task';
@@ -27,15 +27,23 @@ export interface AppUriNavigateAction {
   target: AppUriQuickActionTarget;
 }
 
-export type AppUriQuickAction = AppUriAddTaskBarAction | AppUriNavigateAction;
+export interface AppUriScheduleAction {
+  type: 'schedule';
+}
+
+export type AppUriQuickAction =
+  | AppUriAddTaskBarAction
+  | AppUriNavigateAction
+  | AppUriScheduleAction;
 
 const isQuickActionHost = (host: string): host is QuickActionHost =>
   (QUICK_ACTION_HOSTS as readonly string[]).includes(host);
 
 /**
  * Parses the UI-only actions on the app's custom URL scheme
- * (`com.super-productivity.app://`, or `superproductivity://` on desktop): `add-task` (opens the quick-add-task input bar) and the two
- * navigation actions `today` / `inbox`. These are what the iOS home
+ * (`com.super-productivity.app://`, or `superproductivity://` on desktop): `add-task` (opens the quick-add-task input bar), the two
+ * navigation actions `today` / `inbox`, and `schedule` (the Android widget's
+ * event taps). The first three are what the iOS home
  * screen quick actions and the Android launcher shortcuts (long-press the app
  * icon) resolve to — each `UIApplicationShortcutItem` / `res/xml/shortcuts.xml`
  * entry carries one of these URLs and the native side just opens it, so the
@@ -51,8 +59,9 @@ const isQuickActionHost = (host: string): host is QuickActionHost =>
  *
  * Unlike `create-task`/`complete-task` (see `parse-app-uri-task-action.ts`)
  * these never write anything: they only open UI the user could have reached by
- * tapping. That is why they take no parameters and need no validation, length
- * caps, or snack feedback — the navigation itself is the feedback.
+ * tapping. That is why they need no validation, length caps, or snack feedback —
+ * the navigation itself is the feedback. None reads a parameter:
+ * `schedule?day=YYYY-MM-DD` is accepted, but Schedule opens on today (#12237).
  *
  * `add-task` (not `create-task`) matches the desktop Electron protocol action
  * of the same name, which already means "open the quick-add bar"
@@ -77,5 +86,8 @@ export const parseAppUriQuickAction = (url: string): AppUriQuickAction | null =>
     return null;
   }
 
-  return host === 'add-task' ? { type: 'add-task' } : { type: 'navigate', target: host };
+  if (host === 'add-task' || host === 'schedule') {
+    return { type: host };
+  }
+  return { type: 'navigate', target: host };
 };

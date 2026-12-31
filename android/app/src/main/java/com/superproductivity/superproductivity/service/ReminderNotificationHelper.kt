@@ -413,15 +413,11 @@ object ReminderNotificationHelper {
 
         val category = if (useAlarmStyle) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER
 
+        val texts = ReminderNotificationTextsStore.get(context)
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_sp)
             .setContentTitle(title)
-            .setContentText(when (reminderType) {
-                "TASK" -> "Task reminder"
-                "DUE_DATE" -> "Due date reminder"
-                "DEADLINE" -> "Deadline reminder"
-                else -> "Task reminder"
-            })
+            .setContentText(texts.bodyFor(reminderType))
             .setContentIntent(contentPendingIntent)
             .setAutoCancel(true)
             .setGroup(GROUP_KEY)
@@ -432,9 +428,9 @@ object ReminderNotificationHelper {
         // A quick add's reminder ring has no actions: it rings until a tap, the shade or the cap.
         if (opensTaskOnTap(reminderType)) {
             builder
-                .addAction(0, "Done", donePendingIntent)
-                .addAction(0, "Snooze 10m", snoozePendingIntent)
-                .addAction(0, "Snooze 1h", snooze1hPendingIntent)
+                .addAction(0, texts.done, donePendingIntent)
+                .addAction(0, texts.snooze10m, snoozePendingIntent)
+                .addAction(0, texts.snooze1h, snooze1hPendingIntent)
         }
 
         if (fullScreenPendingIntent != null) {
@@ -469,7 +465,7 @@ object ReminderNotificationHelper {
         val summaryNotification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_sp)
             .setContentTitle("Super Productivity")
-            .setContentText("Task reminders")
+            .setContentText(texts.summary)
             .setGroup(GROUP_KEY)
             .setGroupSummary(true)
             // Only the reminder itself sounds: a summary alert posted right after

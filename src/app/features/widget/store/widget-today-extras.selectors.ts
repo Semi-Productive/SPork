@@ -31,6 +31,7 @@ import { selectProjectFeatureState } from '../../project/store/project.selectors
 import { IS_ANDROID_WEB_VIEW } from '../../../util/is-android-web-view';
 import {
   getDueSortKey,
+  getTimedRowFields,
   MAX_WIDGET_PROJECT_TASKS,
   selectWidgetData,
 } from './widget.selectors';
@@ -258,9 +259,9 @@ const NO_CFG_IDS: ReadonlySet<string> = new Set();
 
 /**
  * What the Android app pushes: the base blob plus the habits and the overdue list of
- * each next day, and the habits of today. With habits off for the widget no `habits`
- * field is written; the per-day overdue lists are written regardless. A day's overdue
- * list leaves out the instances the app's first run that day would delete
+ * each next day, the habits of today, and each day's timed subtasks. With habits off
+ * for the widget no `habits` field is written; the per-day overdue lists are written
+ * regardless. A day's overdue list leaves out the instances the app's first run that day would delete
  * (`isDeletedOnFirstRun`), so a daily "skip overdue" task is not listed twice:
  * overdue, and as that day's pending row.
  *
@@ -279,6 +280,7 @@ export const selectWidgetSnapshot = createSelector(
   selectLocalizationConfig,
   selectReminderConfig,
   selectTasksConfig,
+  selectStartOfNextDayDiffMs,
   (
     base,
     habitsByDay,
@@ -289,6 +291,7 @@ export const selectWidgetSnapshot = createSelector(
     localization,
     reminder,
     tasksCfg,
+    startOfNextDayDiffMs,
   ): WidgetData => {
     const projectColors = { ...base.projectColors };
     const skipOverdueCfgIdsByDay = getSkipOverdueCfgIdsByDay(nextDayPlans);
@@ -307,11 +310,35 @@ export const selectWidgetSnapshot = createSelector(
         ...(projectId && { projectId }),
       };
     };
+    // Subtasks of a listed task have no row of their own in `tasks`. A next day's ids
+    // come from its plan, so a parent cut off `tasks` keeps its timed subtasks.
+    const getTimedSubTasks = (
+      listedIds: readonly string[],
+      dayStr: string,
+    ): WidgetTask[] =>
+      listedIds.flatMap((parentId) =>
+        (taskEntities[parentId]?.subTaskIds ?? []).flatMap((id) => {
+          const task = taskEntities[id];
+          const timed =
+            task && getTimedRowFields(task, dayStr, startOfNextDayDiffMs, taskEntities);
+          return timed ? [{ ...toWidgetTask(task), ...timed }] : [];
+        }),
+      );
+    const planIdsByDay = new Map(nextDayPlans.map((p) => [p.dayStr, p.taskIds]));
+    const timedSubTasks = getTimedSubTasks(
+      base.tasks.map((task) => task.id),
+      base.dayStr,
+    );
     const nextDays = base.nextDays.map((day) => {
+      const daySubTasks = getTimedSubTasks(
+        planIdsByDay.get(day.dayStr) ?? [],
+        day.dayStr,
+      );
       const overdue = overdueByDay[day.dayStr];
       const skipOverdueCfgIds = skipOverdueCfgIdsByDay.get(day.dayStr) ?? NO_CFG_IDS;
       return {
         ...day,
+        ...(daySubTasks.length && { timedSubTasks: daySubTasks }),
         ...(habitsByDay?.[day.dayStr] && { habits: habitsByDay[day.dayStr] }),
         ...(overdue && {
           overdue: overdue.ids.flatMap((id) => {
@@ -326,6 +353,7 @@ export const selectWidgetSnapshot = createSelector(
     });
     return {
       ...base,
+      ...(timedSubTasks.length && { timedSubTasks }),
       ...(habitsByDay && { habits: habitsByDay[base.dayStr] ?? [] }),
       projectColors,
       nextDays,
