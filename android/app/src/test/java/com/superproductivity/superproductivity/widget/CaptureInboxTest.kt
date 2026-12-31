@@ -65,6 +65,17 @@ class CaptureInboxTest {
     }
 
     @Test
+    fun storesTheEarlyReminderTimeOnlyWhenGiven() {
+        val inbox = inbox()
+        inbox.add("Old", "widget", createdAt = 1_000)
+        inbox.add("Early", "widget", createdAt = 2_000, earlyReminderAt = 1_700_000_000_000L)
+
+        val pending = JSONArray(inbox.pendingJson())
+        assertFalse(pending.getJSONObject(0).has("earlyReminderAt"))
+        assertEquals(1_700_000_000_000L, pending.getJSONObject(1).getLong("earlyReminderAt"))
+    }
+
+    @Test
     fun acknowledgeRemovesOnlyThatEntryAndIsIdempotent() {
         val inbox = inbox()
         val a = inbox.add("A", "overlay")

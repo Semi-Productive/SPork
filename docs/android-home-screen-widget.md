@@ -335,10 +335,11 @@ date math.
 
 One named exception to "native does no date math": for quick add picks, native
 applies the start-of-day offset it already mirrors for the
-reminder worker to find the widget's day (`QuickAddDays.today`) and to tell
+reminder worker to find the widget's day (`QuickAddDays.today`), to tell
 whether the next full hour is still on it, the date dialog's default time
-(`QuickAddDateRules.defaultTime`). It never uses it to judge the snapshot's list
-or staleness.
+(`QuickAddDateRules.defaultTime`), and to turn a picked day into a time
+(`QuickAddDays.dueAtMs`). It never uses it to judge the snapshot's list or
+staleness.
 
 So that a Today widget survives a day change without the app (#11944), Angular
 also supplies `nextDays`: the Today list of each of the next seven days as far as
@@ -378,6 +379,32 @@ the process is dead it cannot create a new day's recurring tasks. Its 30-minute 
 deferred by Doze, so the move to a new day can lag its boundary by that much. A
 pre-`validUntil` snapshot cannot be classified as stale until the widget
 re-renders.
+
+## Reminder before the import
+
+A quick add with a time and a reminder can ring before the app imports it. The
+sheet decides when it saves the capture (`QuickAddSheetActivity.save`, with the
+pure rules in `QuickAddReminder`):
+
+- It arms only when reminders are on, notifications are allowed and the trigger
+  is still in the future. The capture then stores the time as `earlyReminderAt`.
+- The alarm is a `QUICK_ADD` reminder under the capture's notification id
+  (`generateNotificationId(captureId)`), so the app can find it again.
+- A `QUICK_ADD` notification has no Done or Snooze action, and a tap only opens
+  the app. Alarm style keeps its insistent sound and the 10-minute cap.
+- With a repeat it arms only when the first instance is the picked day, and a
+  lead longer than an hour is capped at an hour.
+- At import, the ring stays when the task has the same future reminder and no
+  repeat: the app's own reminder for the task then replaces it under the same
+  id. Otherwise `createTask` cancels it before the task is added, so a new task
+  reminder is never removed.
+- The receiver and the alarm store are unchanged, so the ring is re-armed after a
+  reboot like any other reminder.
+
+Check these on a phone, since the JVM and E2E tests cover the decisions and not
+the alarm: it rings at the picked time with the screen off, in both normal and
+alarm style; a tap opens the app; with reminders off or notifications blocked
+it does not ring.
 
 ## Changes from other devices
 
@@ -453,6 +480,17 @@ get new tasks, and keep one that moved to another project or lost the tag. The a
   last snapshot's list labelled outdated.
 - A reminder notification's "Done" (`ReminderDoneQueue`) is not shown on the
   widget until the app has applied it.
+- Only a picked time rings before the import: native does not parse the title,
+  so a time typed there (`@10:44pm`) rings only once the app has imported the
+  task (YouTrack SPORK-8).
+- A quick add's early reminder only opens the app and shows the raw title. It
+  rings at the picked time even when typed syntax moves the time, and the import
+  then cancels it. With a repeat it is cancelled at import, and the app arms the
+  instance's reminder.
+- With SuperSync on, the early reminder waits for one server check before it
+  rings.
+- Restoring a phone backup can bring back an early reminder whose capture is
+  gone. It rings once and opens the app.
 - Changes from other devices reach a closed app's widget with SuperSync only, and
   as late as Android runs the worker (at best every 15 minutes, less often in
   Doze). See [Android background sync improvements](long-term-plans/android-background-sync-improvements.md).

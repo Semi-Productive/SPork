@@ -3,6 +3,7 @@ import { expect, test as base } from '../../fixtures/test.fixture';
 import { ProjectPage } from '../../pages/project.page';
 import { TagPage } from '../../pages/tag.page';
 import { installAndroidTimerBridge } from '../focus-mode/android-timer-bridge';
+import { generateNotificationId } from '../../../src/app/features/android/android-notification-id.util';
 import { skipOnboardingForE2E, waitForAppReady } from '../../utils/waits';
 import {
   assertNoRuntimeBrowserErrors,
@@ -75,6 +76,34 @@ const installCaptureInbox = (): void => {
   });
 };
 
+type NativeCall = { op: 'schedule' | 'cancel'; id: number; reminderType?: string };
+
+/** Records the alarm calls the app makes through the native bridge. */
+const installNativeCallRecorder = (): void => {
+  if (window !== window.top) return;
+  const calls: NativeCall[] = [];
+  Object.assign((window as unknown as { SUPAndroid: object }).SUPAndroid, {
+    scheduleNativeReminder: (
+      id: number,
+      _reminderId: string,
+      _relatedId: string,
+      _title: string,
+      reminderType: string,
+    ): void => {
+      calls.push({ op: 'schedule', id, reminderType });
+    },
+    cancelNativeReminder: (id: number): void => {
+      calls.push({ op: 'cancel', id });
+    },
+  });
+  (window as unknown as { __nativeCalls: NativeCall[] }).__nativeCalls = calls;
+};
+
+const readNativeCalls = (page: Page): Promise<NativeCall[]> =>
+  page.evaluate(
+    () => (window as unknown as { __nativeCalls: NativeCall[] }).__nativeCalls,
+  );
+
 // The native bridge must precede Angular bootstrap: Android detection is
 // module-level.
 const test = base.extend({
@@ -85,6 +114,7 @@ const test = base.extend({
     await page.addInitScript(skipOnboardingForE2E);
     await page.addInitScript(installAndroidTimerBridge);
     await page.addInitScript(installCaptureInbox);
+    await page.addInitScript(installNativeCallRecorder);
     try {
       await page.goto('/#/tag/TODAY/tasks');
       await waitForAppReady(page);
@@ -207,6 +237,59 @@ test.describe('Android widget quick add import', () => {
 
     await page.goto(`/#/project/${projectId}/tasks`);
     await expect(page.locator('task', { hasText: 'Call Anna' })).toBeVisible();
+  });
+
+  test('keeps the early reminder when the import takes its time unchanged', async ({
+    page,
+  }) => {
+    const tomorrow = await getDay(page, 1);
+    const captureId = 'capture-early-kept';
+
+    await queueCapturesAndReload(page, [
+      {
+        id: captureId,
+        title: 'Call Anna',
+        createdAt: Date.now(),
+        projectId: 'INBOX_PROJECT',
+        picks: { day: tomorrow.dayStr, time: '15:00', remindOption: 'AtStart' },
+        // the widget rang at the task's own reminder time
+        earlyReminderAt: tomorrow.at15,
+      },
+    ]);
+
+    await expect.poll(() => readAcked(page), { timeout: 15000 }).toEqual([captureId]);
+    const id = generateNotificationId(captureId);
+    await expect
+      .poll(() => readNativeCalls(page))
+      .toContainEqual(
+        expect.objectContaining({ op: 'schedule', id, reminderType: 'TASK' }),
+      );
+    expect(await readNativeCalls(page)).not.toContainEqual(
+      expect.objectContaining({ op: 'cancel', id }),
+    );
+  });
+
+  test('cancels the early reminder when a typed time moves it', async ({ page }) => {
+    const tomorrow = await getDay(page, 1);
+    const captureId = 'capture-early-moved';
+
+    await queueCapturesAndReload(page, [
+      {
+        id: captureId,
+        title: 'Call Anna @5pm',
+        createdAt: Date.now(),
+        projectId: 'INBOX_PROJECT',
+        picks: { day: tomorrow.dayStr, time: '15:00', remindOption: 'AtStart' },
+        earlyReminderAt: tomorrow.at15,
+      },
+    ]);
+
+    await expect.poll(() => readAcked(page), { timeout: 15000 }).toEqual([captureId]);
+    await expect
+      .poll(() => readNativeCalls(page))
+      .toContainEqual(
+        expect.objectContaining({ op: 'cancel', id: generateNotificationId(captureId) }),
+      );
   });
 
   test('imports an old capture without picks as before', async ({ page }) => {

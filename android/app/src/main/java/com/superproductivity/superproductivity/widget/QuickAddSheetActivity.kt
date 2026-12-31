@@ -18,6 +18,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsAnimationCompat
@@ -579,12 +580,25 @@ class QuickAddSheetActivity : AppCompatActivity() {
             finish()
             return
         }
+        // The reminder before the import (design §4.13). The sheet's default option
+        // applies here as the import would apply it.
+        val trigger = QuickAddReminder.triggerAtMs(
+            picks.copy(remindOption = picks.remindOption ?: config.defaultRemindOption),
+            offsetMs,
+            System.currentTimeMillis(),
+            TimeZone.getDefault(),
+        )
+        val armed = trigger != null && QuickAddReminder.shouldArm(
+            BackgroundReminderSettingsStore.get(this),
+            NotificationManagerCompat.from(this).areNotificationsEnabled(),
+        )
         val id = try {
             CaptureInbox.forContext(this).add(
                 title,
                 CaptureInbox.SOURCE_WIDGET,
                 projectId = projectId,
-                picks = picks.toJson()
+                picks = picks.toJson(),
+                earlyReminderAt = if (armed) trigger else null,
             )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to save quick add", e)
@@ -594,6 +608,14 @@ class QuickAddSheetActivity : AppCompatActivity() {
         }
         // Id only, never the title or the picks: logcat ends up in bug reports.
         Log.d(TAG, "Saved quick add $id")
+        // Own try: the capture is already saved, so a failed alarm must not lose it.
+        if (armed && trigger != null) {
+            try {
+                QuickAddReminder.arm(this, id, title.trim(), trigger)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to arm the early reminder for $id", e)
+            }
+        }
         // Own try: the capture is already saved, so a failed redraw must not crash.
         try {
             TaskListWidgetProvider.refreshAll(this)

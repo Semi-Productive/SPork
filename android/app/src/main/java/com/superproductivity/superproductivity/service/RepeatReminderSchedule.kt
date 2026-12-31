@@ -287,7 +287,7 @@ private fun nthWeekdayOfMonth(year: Int, month: Int, weekday: Int, n: Int, zone:
     return result
 }
 
-private fun getRepeatDueWithTime(startTime: String, logicalDayMs: Long, startOfNextDayDiffMs: Long, zone: TimeZone): Long {
+internal fun getRepeatDueWithTime(startTime: String, logicalDayMs: Long, startOfNextDayDiffMs: Long, zone: TimeZone): Long {
     val parts = startTime.split(':')
     val hour = parts[0].toInt()
     val minute = parts[1].toInt()
@@ -301,7 +301,7 @@ private fun getRepeatDueWithTime(startTime: String, logicalDayMs: Long, startOfN
     return day.timeMs
 }
 
-private fun remindOptionToMilliseconds(due: Long, remindAt: String?): Long? = when (remindAt) {
+internal fun remindOptionToMilliseconds(due: Long, remindAt: String?): Long? = when (remindAt) {
     "AtStart" -> due
     "m5" -> due - 5 * MINUTE_MS
     "m10" -> due - 10 * MINUTE_MS

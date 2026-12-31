@@ -2,6 +2,9 @@ package com.superproductivity.superproductivity.widget
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.GregorianCalendar
 import java.util.Locale
@@ -99,5 +102,55 @@ class QuickAddDaysTest {
         assertEquals(3, QuickAddDays.ordinalOfWeekday("2026-12-21"))
         assertEquals(4, QuickAddDays.ordinalOfWeekday("2026-12-22"))
         assertEquals(4, QuickAddDays.ordinalOfWeekday("2026-12-29"))
+    }
+
+    @Test
+    fun lastDayOfMonthKnowsLeapYears() {
+        assertTrue(QuickAddDays.isLastDayOfMonth("2026-12-31"))
+        assertTrue(QuickAddDays.isLastDayOfMonth("2028-02-29"))
+        assertFalse(QuickAddDays.isLastDayOfMonth("2028-02-28"))
+        assertTrue(QuickAddDays.isLastDayOfMonth("2027-02-28"))
+        assertTrue(QuickAddDays.isLastDayOfMonth("2026-04-30"))
+        assertFalse(QuickAddDays.isLastDayOfMonth("2026-04-29"))
+    }
+
+    // due time and reminder
+
+    @Test
+    fun dueAtIsTheLocalClockTime() {
+        assertEquals(ms(berlin, 2026, 12, 22, 15), QuickAddDays.dueAtMs("2026-12-22", "15:00", 0L, berlin))
+        assertEquals(ms(berlin, 2026, 12, 22, 9, 30), QuickAddDays.dueAtMs("2026-12-22", "09:30", 4 * hour, berlin))
+    }
+
+    @Test
+    fun dueAtBeforeTheOffsetBelongsToTheNextCalendarDay() {
+        // 02:00 is part of the logical day 12-22 when the day starts at 04:00
+        assertEquals(ms(berlin, 2026, 12, 23, 2), QuickAddDays.dueAtMs("2026-12-22", "02:00", 4 * hour, berlin))
+        assertEquals(ms(berlin, 2026, 12, 22, 4), QuickAddDays.dueAtMs("2026-12-22", "04:00", 4 * hour, berlin))
+    }
+
+    @Test
+    fun dueAtOnADstDay() {
+        // Europe/Berlin springs forward 2027-03-28 02:00 -> 03:00
+        assertEquals(ms(berlin, 2027, 3, 28, 15), QuickAddDays.dueAtMs("2027-03-28", "15:00", 0L, berlin))
+        assertEquals(ms(berlin, 2027, 3, 28, 9), QuickAddDays.dueAtMs("2027-03-28", "09:00", 0L, berlin))
+        // and falls back 2026-10-25
+        assertEquals(ms(berlin, 2026, 10, 25, 15), QuickAddDays.dueAtMs("2026-10-25", "15:00", 0L, berlin))
+        // 24 h later on the wall clock is 25 h on the instant
+        val before = QuickAddDays.dueAtMs("2026-10-24", "15:00", 0L, berlin)
+        val after = QuickAddDays.dueAtMs("2026-10-25", "15:00", 0L, berlin)
+        assertEquals(25 * hour, after - before)
+    }
+
+    @Test
+    fun remindAtSubtractsTheLead() {
+        val due = ms(berlin, 2026, 12, 22, 15)
+        assertEquals(due, QuickAddDays.remindAtMs(due, "AtStart"))
+        assertEquals(due - 5 * 60_000L, QuickAddDays.remindAtMs(due, "m5"))
+        assertEquals(due - hour, QuickAddDays.remindAtMs(due, "h1"))
+        assertEquals(due - 24 * hour, QuickAddDays.remindAtMs(due, "d1"))
+        assertEquals(due - 7 * 24 * hour, QuickAddDays.remindAtMs(due, "w1"))
+        assertNull(QuickAddDays.remindAtMs(due, "DoNotRemind"))
+        assertNull(QuickAddDays.remindAtMs(due, "unknown"))
     }
 }

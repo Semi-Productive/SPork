@@ -18,4 +18,13 @@ class NotificationIdParityTest {
             SuperSyncBackgroundProvider.generateNotificationId("instr-deadline-task_deadline"),
         )
     }
+
+    @Test
+    fun `capture uuid ids match the frontend`() {
+        // a widget quick add's reminder is keyed by its capture id (a UUID)
+        assertEquals(
+            37430600,
+            SuperSyncBackgroundProvider.generateNotificationId("7DCC80FA-577A-4D99-B16E-15D4B8787B62"),
+        )
+    }
 }

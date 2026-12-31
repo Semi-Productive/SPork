@@ -57,6 +57,9 @@ export const getCaptureImportErrorReason = (e: unknown): string =>
  * id is the task id, so redelivery after a crash is recognised instead of
  * creating a duplicate. Short-lived id-only receipts bridge a failed
  * acknowledgement even if the user deletes the task in between.
+ *
+ * A native side effect of a create, such as cancelling the widget's early reminder,
+ * is made by the caller's createTask, not as a store action.
  */
 @Injectable({ providedIn: 'root' })
 export class NativeCaptureImporter {
